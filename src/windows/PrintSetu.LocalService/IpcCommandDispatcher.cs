@@ -71,7 +71,9 @@ public sealed partial class IpcCommandDispatcher
             return request.Command switch
             {
                 IpcCommands.Ping => OkResponse(request.RequestId, new { status = "pong", utcNow = DateTimeOffset.UtcNow }),
-                IpcCommands.GetHealth => OkResponse(request.RequestId, _diagnostics.BuildHealth(_state.CurrentSettings)),
+                IpcCommands.GetHealth => OkResponse(
+                    request.RequestId,
+                    _diagnostics.BuildHealth(_state.CurrentSettings, _state.DatabaseStatus, _state.VaultStatus)),
                 IpcCommands.GetSettings => OkResponse(request.RequestId, _state.CurrentSettings),
                 IpcCommands.GetDiagnostics => OkResponse(
                     request.RequestId,

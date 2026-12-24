@@ -1,7 +1,12 @@
 using System.Net;
 using System.Reflection;
+using Microsoft.EntityFrameworkCore;
 using PrintSetu.Contracts;
 using PrintSetu.Core;
+using PrintSetu.Data;
+using PrintSetu.Data.Audit;
+using PrintSetu.Data.Backup;
+using PrintSetu.Data.Storage;
 using PrintSetu.LocalService;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -47,12 +52,27 @@ string serviceVersion = typeof(Program).Assembly
     .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
     ?? "0.1.0";
 
+string dbPath = PrintSetuPaths.GetDatabaseFilePath(settingsStore.DataDirectory);
+string vaultPath = PrintSetuPaths.GetVaultDirectory(settingsStore.DataDirectory);
+Directory.CreateDirectory(Path.GetDirectoryName(dbPath)!);
+
 LocalServiceState serviceState = new(settingsStore, settings, startupWarnings);
 ServiceDiagnosticsProvider diagnosticsProvider = new(serviceVersion);
+DocumentVault documentVault = new(vaultPath);
 
 builder.Services.AddSingleton(settingsStore);
 builder.Services.AddSingleton(serviceState);
 builder.Services.AddSingleton(diagnosticsProvider);
+builder.Services.AddSingleton(documentVault);
+builder.Services.AddSingleton<SqlitePragmaInterceptor>();
+builder.Services.AddDbContext<PrintSetuDbContext>((sp, options) =>
+{
+    options.UseSqlite($"Data Source={dbPath}")
+        .AddInterceptors(sp.GetRequiredService<SqlitePragmaInterceptor>());
+});
+builder.Services.AddScoped<AuditLogger>();
+builder.Services.AddScoped<RetentionService>();
+builder.Services.AddScoped<EncryptedBackupService>();
 builder.Services.AddSingleton<IpcCommandDispatcher>();
 
 if (!disablePipe)
@@ -60,7 +80,7 @@ if (!disablePipe)
     builder.Services.AddHostedService<IpcNamedPipeHostedService>();
 }
 
-// Enforce loopback-only Kestrel binding in Phase 2 unless running inside TestServer.
+// Enforce loopback-only Kestrel binding in Phase 2/3 unless running inside TestServer.
 if (!string.Equals(builder.Configuration["PrintSetu:UseConfiguredUrls"], "false", StringComparison.OrdinalIgnoreCase))
 {
     IPAddress bindIp = IPAddress.Parse(settings.BindHost);
@@ -73,8 +93,30 @@ if (!string.Equals(builder.Configuration["PrintSetu:UseConfiguredUrls"], "false"
 
 var app = builder.Build();
 
+// Initialize SQLite migrations + integrity check and vault root directory.
+using (IServiceScope scope = app.Services.CreateScope())
+{
+    PrintSetuDbContext db = scope.ServiceProvider.GetRequiredService<PrintSetuDbContext>();
+    await db.Database.MigrateAsync();
+    var (dbOk, dbMsg) = await db.RunIntegrityCheckAsync();
+    string dbStatus = dbOk ? "ok" : $"integrity_error: {dbMsg}";
+
+    string vaultStatus;
+    try
+    {
+        documentVault.EnsureInitialized();
+        vaultStatus = "ok";
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+    {
+        vaultStatus = $"error: {ex.Message}";
+    }
+
+    serviceState.SetStorageHealth(dbStatus, vaultStatus);
+}
+
 app.MapGet("/health", (LocalServiceState state, ServiceDiagnosticsProvider diagnostics) =>
-    Results.Ok(diagnostics.BuildHealth(state.CurrentSettings)));
+    Results.Ok(diagnostics.BuildHealth(state.CurrentSettings, state.DatabaseStatus, state.VaultStatus)));
 
 app.MapGet("/api/v1/system/info", (LocalServiceState state) =>
     Results.Ok(new SystemInfoResponse(

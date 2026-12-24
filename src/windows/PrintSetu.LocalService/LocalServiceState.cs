@@ -23,7 +23,41 @@ public sealed class LocalServiceState
         _startupWarnings = [.. startupWarnings];
     }
 
+    private string _databaseStatus = "initializing";
+    private string _vaultStatus = "initializing";
+
     public string DataDirectory => _settingsStore.DataDirectory;
+
+    public string DatabaseStatus
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _databaseStatus;
+            }
+        }
+    }
+
+    public string VaultStatus
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _vaultStatus;
+            }
+        }
+    }
+
+    public void SetStorageHealth(string databaseStatus, string vaultStatus)
+    {
+        lock (_lock)
+        {
+            _databaseStatus = databaseStatus;
+            _vaultStatus = vaultStatus;
+        }
+    }
 
     public LocalServiceSettings CurrentSettings
     {

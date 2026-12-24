@@ -30,17 +30,23 @@ public sealed class ServiceDiagnosticsProvider
         return Math.Max(0, (long)elapsed.TotalSeconds);
     }
 
-    public ServiceHealthSnapshot BuildHealth(LocalServiceSettings settings)
+    public ServiceHealthSnapshot BuildHealth(
+        LocalServiceSettings settings,
+        string databaseStatus = "not_initialized",
+        string vaultStatus = "not_initialized")
     {
         ArgumentNullException.ThrowIfNull(settings);
 
         return new ServiceHealthSnapshot(
-            Status: "ok",
+            Status: string.Equals(databaseStatus, "ok", StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(vaultStatus, "ok", StringComparison.OrdinalIgnoreCase)
+                ? "ok"
+                : "degraded",
             Version: _version,
             StartedAtUtc: _startedAtUtc,
             UptimeSeconds: GetUptimeSeconds(),
-            DatabaseStatus: "not_initialized_phase3",
-            VaultStatus: "not_initialized_phase3",
+            DatabaseStatus: databaseStatus,
+            VaultStatus: vaultStatus,
             CloudEnabled: settings.CloudEnabled,
             Mode: "local-only",
             BindEndpoint: $"http://{settings.BindHost}:{settings.BindPort}");

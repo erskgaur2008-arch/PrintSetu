@@ -30,8 +30,14 @@ public static class PrintSetuPaths
     public static string GetSettingsFilePath(string dataDirectory) =>
         Path.Combine(dataDirectory, "config", "service-settings.json");
 
+    public static string GetDatabaseFilePath(string dataDirectory) =>
+        Path.Combine(dataDirectory, "data", "printsetu.db");
+
     public static string GetVaultDirectory(string dataDirectory) =>
         Path.Combine(dataDirectory, "vault");
+
+    public static string GetBackupDirectory(string dataDirectory) =>
+        Path.Combine(dataDirectory, "backups");
 }
 
 /// <summary>

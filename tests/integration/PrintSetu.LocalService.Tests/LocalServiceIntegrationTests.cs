@@ -41,6 +41,8 @@ public sealed class LocalServiceIntegrationTests : IDisposable
         ServiceHealthSnapshot? health = await healthRes.Content.ReadFromJsonAsync<ServiceHealthSnapshot>(JsonOptions);
         Assert.NotNull(health);
         Assert.Equal("ok", health.Status);
+        Assert.Equal("ok", health.DatabaseStatus);
+        Assert.Equal("ok", health.VaultStatus);
         Assert.Equal("local-only", health.Mode);
         Assert.False(health.CloudEnabled);
 
@@ -68,6 +70,7 @@ public sealed class LocalServiceIntegrationTests : IDisposable
         settings = settings with { PipeName = pipeName };
 
         LocalServiceState state = new(store, settings, warnings);
+        state.SetStorageHealth("ok", "ok");
         ServiceDiagnosticsProvider diagnostics = new("0.1.0-ipc");
         IpcCommandDispatcher dispatcher = new(state, diagnostics, NullLogger<IpcCommandDispatcher>.Instance);
         using IpcNamedPipeHostedService pipeServer = new(state, dispatcher, NullLogger<IpcNamedPipeHostedService>.Instance);

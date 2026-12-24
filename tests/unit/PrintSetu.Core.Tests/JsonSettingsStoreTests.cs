@@ -88,13 +88,17 @@ public sealed class JsonSettingsStoreTests : IDisposable
         clock.Advance(TimeSpan.FromSeconds(125));
 
         LocalServiceSettings settings = new();
-        ServiceHealthSnapshot health = provider.BuildHealth(settings);
+        ServiceHealthSnapshot degradedHealth = provider.BuildHealth(settings);
+        ServiceHealthSnapshot healthy = provider.BuildHealth(settings, databaseStatus: "ok", vaultStatus: "ok");
         DiagnosticsReport report = provider.BuildDiagnostics(settings, _tempDir, ["sample warning"]);
 
-        Assert.Equal("ok", health.Status);
-        Assert.Equal(125, health.UptimeSeconds);
-        Assert.Equal("local-only", health.Mode);
-        Assert.False(health.CloudEnabled);
+        Assert.Equal("degraded", degradedHealth.Status);
+        Assert.Equal("ok", healthy.Status);
+        Assert.Equal("ok", healthy.DatabaseStatus);
+        Assert.Equal("ok", healthy.VaultStatus);
+        Assert.Equal(125, healthy.UptimeSeconds);
+        Assert.Equal("local-only", healthy.Mode);
+        Assert.False(healthy.CloudEnabled);
         Assert.Equal(125, report.UptimeSeconds);
         Assert.Contains("sample warning", report.Warnings);
     }

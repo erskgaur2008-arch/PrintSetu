@@ -12,5 +12,6 @@
   <ItemGroup>
     <ProjectReference Include="..\PrintSetu.Contracts\PrintSetu.Contracts.csproj" />
     <ProjectReference Include="..\PrintSetu.Core\PrintSetu.Core.csproj" />
+    <ProjectReference Include="..\PrintSetu.Data\PrintSetu.Data.csproj" />
   </ItemGroup>
 </Project>
