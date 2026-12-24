@@ -58,24 +58,34 @@ PrintSetu/
   ARCHITECTURE.md
   TESTING.md
   SECURITY.md
+  README.md
+  global.json
+  Directory.Build.props
+  Directory.Packages.props
+  contracts/
+    openapi/
   docs/
     decisions/
     operator-guide/
     release/
   src/
     windows/
-      PrintSetu.Desktop/
+      PrintSetu.Contracts/   # net10.0 (cross-platform DTOs)
+      PrintSetu.Core/        # net10.0 (domain, pricing, state machine)
+      PrintSetu.Data/        # net10.0 (EF Core 10 + SQLite)
+      PrintSetu.Printing/    # net10.0 (+ net10.0-windows adapter)
       PrintSetu.LocalService/
-      PrintSetu.Printing/
-      PrintSetu.Data/
+      PrintSetu.Desktop/     # WPF (net10.0-windows)
     web/
+      packages/
       shop-site/
       customer-page/
     android/
-      customer/
-      counter/
-      admin/
-    cloud/                 # optional; isolated and disabled by default
+      core/
+      app-customer/
+      app-counter/
+      app-admin/
+    cloud/                   # optional; isolated and disabled by default
   tests/
     unit/
     integration/
@@ -106,11 +116,25 @@ Release only after:
 - Installer and APK artifacts are reproducible and versioned.
 - User explicitly approves release.
 
-## Deferred / decision-required items
-- Final Windows UI framework.
-- Final Android framework and minimum Android version.
-- Remote relay provider and ongoing operating cost.
-- Payment gateway and tax/invoice requirements by launch region.
-- Exact passport photo presets and official compliance validation.
-- Document retention defaults and backup encryption/key recovery.
-- Initial supported printer models and test hardware.
+## Canonical numbering and naming note
+- This repository uses **Phases 0–18** as the canonical numbering (expanding `MASTER_PROMPT.md` §19 by separating Phase 0 Discovery from Phase 1 Repository Foundation).
+- The canonical repository name is `PrintSetu` (superseding the legacy workspace label `PrintSetu-Android` in `MASTER_PROMPT.md` line 4).
+
+## Accepted baseline decisions (see `docs/decisions/`)
+- Windows stack: `.NET 10 LTS` + WPF (`PrintSetu.Desktop`) + headless `PrintSetu.LocalService` (Named Pipe IPC), targeting Windows 10 22H2 / Windows 11 (x64).
+- Local storage: SQLite + EF Core 10 (`WAL`, `synchronous=FULL`, integer paise) + opaque UUID vault outside web roots.
+- Web & Android stacks: Vite + React + TypeScript + Tailwind (static) and Native Kotlin + Jetpack Compose (Material 3, AGP 9.x).
+- Local Wi-Fi TLS: Hybrid trust model (cert pinning for staff apps; ACME DNS-01 domain cert for LAN QR browsers).
+- Remote printing: Deferred to Phase 9 (after local-first MVP Phases 0–8).
+- Region / retention / initial payments: India / `INR`, 24-hour configurable completed-job retention, Cash + manual UPI QR first (gateway in Phase 15).
+- Installer target: WiX Toolset `.msi` (Phase 18).
+
+## Still open / decision-required before later phases
+- Finalize physical printer makes/models and test Windows hardware (**before Phase 4**).
+- Finalize PDF rasterizer (`Windows.Data.Pdf` vs `PDFium`) during hardware verification (**Phase 4 / ADR 0009**).
+- Confirm minimum Android API level (proposed: API 26 / Android 8.0) (**before Phase 10**).
+- Confirm whether `MASTER_PROMPT.md` has additional sections beyond the current 21 sections.
+- Select remote relay/TURN provider and cost model (**before Phase 9**).
+- Select payment gateway and tax/invoice rules (**before Phase 15**).
+- Confirm official Indian passport photo presets (`35×45 mm` domestic vs `2"×2"` overseas/OCI) (**before Phase 13**).
+- Select optional cloud provider for isolated PrintSetu project (**before Phase 16 / ADR 0010**).

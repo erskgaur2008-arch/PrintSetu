@@ -1,14 +1,14 @@
 # PrintSetu — Progress Tracker
 
-**Current status:** Planning / Phase 0 not yet approved  
+**Current status:** Phase 1 complete (ready for review / approval before Phase 2)  
 **Last updated:** 2026-12-25  
-**Source of truth:** This file must be updated by the development agent after each meaningful task.
+**Source of truth:** Updated by the development agent after each meaningful task.
 
 ## Overall status
 
-- [ ] Phase 0 — Discovery and architecture
-- [ ] Phase 1 — Repository foundation
-- [ ] Phase 2 — Windows desktop foundation
+- [x] Phase 0 — Discovery and architecture (approved 2026-12-25)
+- [x] Phase 1 — Repository foundation (on branch `phase-1/repo-foundation`)
+- [ ] Phase 2 — Windows desktop and local service foundation
 - [ ] Phase 3 — SQLite and local storage
 - [ ] Phase 4 — Printer integration
 - [ ] Phase 5 — Durable job engine
@@ -27,10 +27,11 @@
 - [ ] Phase 18 — Release
 
 ## Completed work
-No implementation work has been verified yet. Do not mark tasks complete based only on plans, generated UI or untested code.
+- **Phase 0:** Inspected repository (`6` specification docs, clean `main`), verified installed toolchains and `.NET` lifecycle (identified `.NET 8` EOL Nov 10, 2026 → standardized on `.NET 10 LTS`), produced architecture proposal, threat model, technology comparisons, and harmonized roadmap (approved by user).
+- **Phase 1:** Added root build/repo configs (`README.md`, `.gitignore`, `.editorconfig`, `global.json`, `Directory.Build.props`, `Directory.Packages.props`), ADR suite (`docs/decisions/0001`–`0008`), OpenAPI workspace README (`contracts/openapi/README.md`), repository hygiene/isolation check script (`scripts/check_repo_hygiene.py`), GitHub Actions CI skeleton (`.github/workflows/ci.yml`), and harmonized `ARCHITECTURE.md`, `PROJECT_PLAN.md`, and `PROGRESS.md`. No runtime application code or placeholder `src/` projects added yet.
 
 ## Current task
-Phase 0: inspect the dedicated PrintSetu workspace and produce an architecture proposal, technology comparison, repository plan, threat-model outline, phased roadmap and open questions.
+Await user review of branch `phase-1/repo-foundation` and approval to begin **Phase 2 (Windows desktop and local service foundation)**.
 
 ## Decisions
 | Date | Decision | Rationale / reference |
@@ -38,24 +39,31 @@ Phase 0: inspect the dedicated PrintSetu workspace and produce an architecture p
 | 2026-12-25 | PrintSetu is a standalone product, separate from Ashiana Attendance | Product boundary |
 | 2026-12-25 | Local-first; cloud optional | Shop must keep printing during internet/cloud outages |
 | 2026-12-25 | Windows shop PC is the primary local print server | Direct access to Windows printer spooler |
-| 2026-12-25 | SQLite stores local shop/job/queue data | Local operation and resilience |
-| 2026-12-25 | Basic QR printing requires no customer registration | Minimize friction and customer data |
-| 2026-12-25 | Support both local Wi-Fi and remote internet workflows | Customer access requirements |
+| 2026-12-25 | Standardize on `.NET 10 LTS` (no EOL `.NET 8`/`9`) | [ADR 0001](docs/decisions/0001-dotnet-10-lts-and-runtime-policy.md) |
+| 2026-12-25 | WPF thin shell + headless `PrintSetu.LocalService` (Named Pipe IPC) | [ADR 0002](docs/decisions/0002-windows-ui-and-service-process-boundary.md) |
+| 2026-12-25 | SQLite + EF Core 10 (WAL, `synchronous=FULL`, integer paise) + UUID vault | [ADR 0003](docs/decisions/0003-sqlite-ef-core-and-document-vault.md) |
+| 2026-12-25 | Hybrid local Wi-Fi TLS (cert pinning for Android staff; ACME DNS-01 for LAN QR) | [ADR 0004](docs/decisions/0004-local-wifi-tls-and-device-pairing.md) |
+| 2026-12-25 | Permissive PDF/image pipeline (`PdfPig`, `Windows.Data.Pdf`/`PDFium`, `SkiaSharp`; no AGPL) | [ADR 0005](docs/decisions/0005-document-rendering-and-licensing-policy.md) |
+| 2026-12-25 | Vite+React+TS+Tailwind web & Kotlin+Jetpack Compose (AGP 9.x) Android | [ADR 0006](docs/decisions/0006-web-and-android-client-stacks.md) |
+| 2026-12-25 | Remote connectivity deferred to Phase 9 (after local-first MVP Phases 0–8) | [ADR 0007](docs/decisions/0007-remote-connectivity-deferred-strategy.md) |
+| 2026-12-25 | India/INR, 24h configurable retention, Cash+UPI QR first, AES-256-GCM backups | [ADR 0008](docs/decisions/0008-backup-encryption-and-retention-defaults.md) |
+| 2026-12-25 | Canonical phase numbering: Phases 0–18; repo name: `PrintSetu` | `PROJECT_PLAN.md` |
 
 ## Blockers and open questions
-- [ ] Confirm target Windows versions and hardware.
-- [ ] Confirm initial printer makes/models for physical compatibility testing.
-- [ ] Select Windows UI framework after comparison.
-- [ ] Select Android implementation framework and minimum OS version.
-- [ ] Approve local browser-to-PC secure connection/onboarding design.
-- [ ] Decide whether remote printing is in the first release or a later phase.
-- [ ] Decide document retention period and backup policy.
-- [ ] Decide initial payment methods and launch geography.
+- [ ] Confirm whether `MASTER_PROMPT.md` has additional sections beyond the current 21 sections.
+- [ ] Confirm initial physical printer makes/models and Windows test PC (**required before Phase 4**).
+- [ ] Confirm minimum Android API level (proposed: API 26 / Android 8.0) (**before Phase 10**).
+- [ ] Confirm PDF rasterizer (`Windows.Data.Pdf` vs `PDFium`) during hardware verification (**Phase 4 / ADR 0009**).
+- [ ] Confirm optional cloud provider (**before Phase 16 / ADR 0010**).
 
 ## Test evidence log
 | Date | Component/build | Test | Result | Evidence / issue |
 |---|---|---|---|---|
-| — | — | No tests run yet | Not tested | Implementation has not started |
+| 2026-12-25 | Phase 1 repo foundation | `python3 scripts/check_repo_hygiene.py` | Pass | Checked 24 files: required docs, configs, isolation, secrets, and markdown links OK |
+| 2026-12-25 | Phase 1 `.NET` SDK pin | `dotnet --version` | Pass | Resolved to `10.0.115` via `global.json` |
+| 2026-12-25 | Phase 1 CI YAML | `ruby -ryaml -e "YAML.load_file('.github/workflows/ci.yml')..."` | Pass | Valid YAML syntax (not yet executed on GitHub Actions) |
+| 2026-12-25 | Phase 1 MSBuild props | XML parse of `Directory.Build.props` & `Directory.Packages.props` | Pass | Valid XML (no `.csproj` yet) |
 
 ## Change log
 - 2026-12-25: Created initial project tracking file. No code or tests implied.
+- 2026-12-25: Phase 0 approved; completed Phase 1 repository foundation on branch `phase-1/repo-foundation`.

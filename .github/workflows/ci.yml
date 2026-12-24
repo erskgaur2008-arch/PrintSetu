@@ -1,0 +1,98 @@
+name: PrintSetu CI
+
+on:
+  push:
+    branches: [main, "phase-*/**"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  hygiene:
+    name: Hygiene, Isolation & Links
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run repository hygiene checks
+        run: python3 scripts/check_repo_hygiene.py
+
+  secret-scan:
+    name: Secret Scan (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  dotnet-cross-platform:
+    name: .NET 10 Cross-Platform Build & Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check for .NET solution
+        id: check
+        run: |
+          if [ -f "src/windows/PrintSetu.sln" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up .NET 10 LTS
+        if: steps.check.outputs.exists == 'true'
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore, build and test cross-platform projects
+        if: steps.check.outputs.exists == 'true'
+        run: |
+          dotnet restore src/windows/PrintSetu.sln
+          dotnet build src/windows/PrintSetu.sln --no-restore -c Release
+          dotnet test src/windows/PrintSetu.sln --no-build -c Release --verbosity normal
+
+  windows-build:
+    name: Windows Build (Phase 2+)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check for .NET solution
+        id: check
+        shell: pwsh
+        run: |
+          if (Test-Path "src/windows/PrintSetu.sln") {
+            "exists=true" >> $env:GITHUB_OUTPUT
+          } else {
+            "exists=false" >> $env:GITHUB_OUTPUT
+          }
+
+      - name: Set up .NET 10 LTS
+        if: steps.check.outputs.exists == 'true'
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Build Windows solution
+        if: steps.check.outputs.exists == 'true'
+        run: |
+          dotnet restore src/windows/PrintSetu.sln
+          dotnet build src/windows/PrintSetu.sln --no-restore -c Release

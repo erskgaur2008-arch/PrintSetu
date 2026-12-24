@@ -1,0 +1,118 @@
+# =========================
+# PrintSetu — .gitignore
+# =========================
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+.vs/
+
+# .NET / Visual Studio / MSBuild
+bin/
+obj/
+out/
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+*.nupkg
+*.snupkg
+*.pdb
+publish/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+ARM64/
+artifacts/
+*.DotSettings.user
+project.lock.json
+project.fragment.lock.json
+
+# Windows Installer (WiX / Inno Setup)
+*.msi
+*.wixpdb
+*.wixobj
+Output/
+
+# Node / Web (Vite / React / pnpm)
+node_modules/
+dist/
+dist-ssr/
+.vite/
+*.tsbuildinfo
+coverage/
+.turbo/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Android / Gradle / Kotlin
+.gradle/
+build/
+!build/README.md
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.jks
+*.keystore
+google-services.json
+firebase-debug.log
+
+# Local databases, vaults & runtime data
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+vault/
+printsetu-data/
+backups/
+*.psbak
+*.log
+logs/
+
+# Secrets, certificates & environment files
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.key
+*.pem
+*.crt
+*.cer
+*.csr
+secrets.json
+appsettings.Local.json
+appsettings.*.local.json
+service-account*.json
+*.secret
+
+# Temporary files
+tmp/
+temp/
+*.tmp

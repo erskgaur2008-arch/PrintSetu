@@ -1,0 +1,15 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+
+  <!--
+    NuGet package versions will be added here as each phase introduces real dependencies.
+    Policy:
+      - Stable, currently supported releases only (no prerelease or EOL packages).
+      - Verify commercial-friendly licenses (avoid AGPL unless commercially licensed).
+  -->
+  <ItemGroup>
+  </ItemGroup>
+</Project>
