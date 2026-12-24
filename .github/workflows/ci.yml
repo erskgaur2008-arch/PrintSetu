@@ -64,12 +64,12 @@ jobs:
       - name: Restore, build and test cross-platform projects
         if: steps.check.outputs.exists == 'true'
         run: |
-          dotnet restore src/windows/PrintSetu.sln
-          dotnet build src/windows/PrintSetu.sln --no-restore -c Release
-          dotnet test src/windows/PrintSetu.sln --no-build -c Release --verbosity normal
+          dotnet restore src/windows/PrintSetu.CrossPlatform.slnf
+          dotnet build src/windows/PrintSetu.CrossPlatform.slnf --no-restore -c Release
+          dotnet test src/windows/PrintSetu.CrossPlatform.slnf --no-build -c Release --verbosity normal
 
   windows-build:
-    name: Windows Build (Phase 2+)
+    name: Windows Build & Tests (Phase 2+)
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -91,8 +91,9 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Build Windows solution
+      - name: Build and test Windows solution
         if: steps.check.outputs.exists == 'true'
         run: |
           dotnet restore src/windows/PrintSetu.sln
           dotnet build src/windows/PrintSetu.sln --no-restore -c Release
+          dotnet test src/windows/PrintSetu.sln --no-build -c Release --verbosity normal

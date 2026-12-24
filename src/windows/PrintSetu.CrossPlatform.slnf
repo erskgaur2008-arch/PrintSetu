@@ -1,0 +1,12 @@
+{
+  "solution": {
+    "path": "PrintSetu.sln",
+    "projects": [
+      "PrintSetu.Contracts\\PrintSetu.Contracts.csproj",
+      "PrintSetu.Core\\PrintSetu.Core.csproj",
+      "PrintSetu.LocalService\\PrintSetu.LocalService.csproj",
+      "..\\..\\tests\\unit\\PrintSetu.Core.Tests\\PrintSetu.Core.Tests.csproj",
+      "..\\..\\tests\\integration\\PrintSetu.LocalService.Tests\\PrintSetu.LocalService.Tests.csproj"
+    ]
+  }
+}

@@ -5,11 +5,20 @@
   </PropertyGroup>
 
   <!--
-    NuGet package versions will be added here as each phase introduces real dependencies.
+    NuGet package versions — pinned to currently supported stable releases.
     Policy:
-      - Stable, currently supported releases only (no prerelease or EOL packages).
+      - No prerelease or EOL packages (.NET 10 LTS band).
       - Verify commercial-friendly licenses (avoid AGPL unless commercially licensed).
   -->
   <ItemGroup>
+    <!-- Runtime / Hosting -->
+    <PackageVersion Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.16" />
+
+    <!-- Testing -->
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
+    <PackageVersion Include="coverlet.collector" Version="8.0.1" />
   </ItemGroup>
 </Project>

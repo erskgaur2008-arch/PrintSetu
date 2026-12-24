@@ -33,6 +33,9 @@ dotnet_diagnostic.CS8600.severity = warning
 dotnet_diagnostic.CS8602.severity = warning
 dotnet_diagnostic.CS8603.severity = warning
 
+[tests/**/*.cs]
+dotnet_diagnostic.CA1707.severity = none
+
 [*.{ps1,psm1,bat,cmd}]
 end_of_line = crlf
 

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>PrintSetu.Core</RootNamespace>
+    <AssemblyName>PrintSetu.Core</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PrintSetu.Contracts\PrintSetu.Contracts.csproj" />
+  </ItemGroup>
+</Project>

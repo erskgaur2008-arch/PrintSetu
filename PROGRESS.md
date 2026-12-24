@@ -1,14 +1,14 @@
 # PrintSetu — Progress Tracker
 
-**Current status:** Phase 1 complete (ready for review / approval before Phase 2)  
+**Current status:** Phase 2 complete on Linux (WPF build pending Windows runner/PC)  
 **Last updated:** 2026-12-25  
 **Source of truth:** Updated by the development agent after each meaningful task.
 
 ## Overall status
 
 - [x] Phase 0 — Discovery and architecture (approved 2026-12-25)
-- [x] Phase 1 — Repository foundation (on branch `phase-1/repo-foundation`)
-- [ ] Phase 2 — Windows desktop and local service foundation
+- [x] Phase 1 — Repository foundation (branch `phase-1/repo-foundation`)
+- [x] Phase 2 — Windows desktop and local service foundation (branch `phase-2/windows-foundation`; WPF compilation awaiting Windows runner/PC)
 - [ ] Phase 3 — SQLite and local storage
 - [ ] Phase 4 — Printer integration
 - [ ] Phase 5 — Durable job engine
@@ -27,11 +27,12 @@
 - [ ] Phase 18 — Release
 
 ## Completed work
-- **Phase 0:** Inspected repository (`6` specification docs, clean `main`), verified installed toolchains and `.NET` lifecycle (identified `.NET 8` EOL Nov 10, 2026 → standardized on `.NET 10 LTS`), produced architecture proposal, threat model, technology comparisons, and harmonized roadmap (approved by user).
-- **Phase 1:** Added root build/repo configs (`README.md`, `.gitignore`, `.editorconfig`, `global.json`, `Directory.Build.props`, `Directory.Packages.props`), ADR suite (`docs/decisions/0001`–`0008`), OpenAPI workspace README (`contracts/openapi/README.md`), repository hygiene/isolation check script (`scripts/check_repo_hygiene.py`), GitHub Actions CI skeleton (`.github/workflows/ci.yml`), and harmonized `ARCHITECTURE.md`, `PROJECT_PLAN.md`, and `PROGRESS.md`. No runtime application code or placeholder `src/` projects added yet.
+- **Phase 0:** Inspected repository, verified toolchains and `.NET` lifecycle (`.NET 8`/`9` EOL Nov 10, 2026 → standardized on `.NET 10 LTS`), delivered approved architecture proposal, threat model, technology comparisons, and harmonized roadmap.
+- **Phase 1:** Added root configs (`README.md`, `.gitignore`, `.editorconfig`, `global.json`, `Directory.Build.props`, `Directory.Packages.props`), ADRs `0001`–`0008`, OpenAPI workspace README, `scripts/check_repo_hygiene.py`, `.github/workflows/ci.yml`, and harmonized docs.
+- **Phase 2:** Implemented `PrintSetu.sln` + `PrintSetu.CrossPlatform.slnf` (`.NET 10 LTS`), `PrintSetu.Contracts`, `PrintSetu.Core` (`SettingsValidator`, atomic `JsonSettingsStore` with corrupt-file preservation, `ServiceDiagnosticsProvider`), `PrintSetu.LocalService` (loopback-only Kestrel `/health` & `/api/v1/system/info`, Windows Service hosting, ACL-hardened Named Pipe IPC server), thin WPF `PrintSetu.Desktop` shell, unit/integration tests, and updated `ci.yml`. Caught and fixed a real Named Pipe `StreamWriter.DisposeAsync` broken-pipe bug during integration testing.
 
 ## Current task
-Await user review of branch `phase-1/repo-foundation` and approval to begin **Phase 2 (Windows desktop and local service foundation)**.
+Await review / proceed to **Phase 3 (SQLite schema, EF Core 10 migrations, managed document vault, audit log, and encrypted backup/restore)**.
 
 ## Decisions
 | Date | Decision | Rationale / reference |
@@ -48,8 +49,10 @@ Await user review of branch `phase-1/repo-foundation` and approval to begin **Ph
 | 2026-12-25 | Remote connectivity deferred to Phase 9 (after local-first MVP Phases 0–8) | [ADR 0007](docs/decisions/0007-remote-connectivity-deferred-strategy.md) |
 | 2026-12-25 | India/INR, 24h configurable retention, Cash+UPI QR first, AES-256-GCM backups | [ADR 0008](docs/decisions/0008-backup-encryption-and-retention-defaults.md) |
 | 2026-12-25 | Canonical phase numbering: Phases 0–18; repo name: `PrintSetu` | `PROJECT_PLAN.md` |
+| 2026-12-25 | Direct UTF-8 byte writes on Named Pipes instead of `StreamWriter.DisposeAsync` | Avoids `IOException: Pipe is broken` on peer disconnect |
 
 ## Blockers and open questions
+- [ ] `PrintSetu.Desktop` (`net10.0-windows` WPF) compile & UI launch must be verified on Windows CI (`windows-latest`) or a Windows PC.
 - [ ] Confirm whether `MASTER_PROMPT.md` has additional sections beyond the current 21 sections.
 - [ ] Confirm initial physical printer makes/models and Windows test PC (**required before Phase 4**).
 - [ ] Confirm minimum Android API level (proposed: API 26 / Android 8.0) (**before Phase 10**).
@@ -59,11 +62,17 @@ Await user review of branch `phase-1/repo-foundation` and approval to begin **Ph
 ## Test evidence log
 | Date | Component/build | Test | Result | Evidence / issue |
 |---|---|---|---|---|
-| 2026-12-25 | Phase 1 repo foundation | `python3 scripts/check_repo_hygiene.py` | Pass | Checked 24 files: required docs, configs, isolation, secrets, and markdown links OK |
+| 2026-12-25 | Phase 1 repo foundation | `python3 scripts/check_repo_hygiene.py` | Pass | Checked 24 files OK |
 | 2026-12-25 | Phase 1 `.NET` SDK pin | `dotnet --version` | Pass | Resolved to `10.0.115` via `global.json` |
-| 2026-12-25 | Phase 1 CI YAML | `ruby -ryaml -e "YAML.load_file('.github/workflows/ci.yml')..."` | Pass | Valid YAML syntax (not yet executed on GitHub Actions) |
-| 2026-12-25 | Phase 1 MSBuild props | XML parse of `Directory.Build.props` & `Directory.Packages.props` | Pass | Valid XML (no `.csproj` yet) |
+| 2026-12-25 | Phase 1 CI YAML | `ruby -ryaml -e "YAML.load_file('.github/workflows/ci.yml')..."` | Pass | Valid YAML syntax |
+| 2026-12-25 | Phase 2 build | `dotnet build src/windows/PrintSetu.CrossPlatform.slnf --no-restore -c Release` | Pass | 0 warnings, 0 errors (Release, strict analyzers enabled) |
+| 2026-12-25 | Phase 2 unit tests | `PrintSetu.Core.Tests` (`net10.0`) | Pass | 26 passed, 0 failed, 0 skipped (186 ms) |
+| 2026-12-25 | Phase 2 integration tests | `PrintSetu.LocalService.Tests` (`net10.0`) | Pass | 3 passed, 0 failed, 0 skipped (908 ms); HTTP + live Named Pipe IPC + abuse guards |
+| 2026-12-25 | Phase 2 live Kestrel smoke test | `curl http://127.0.0.1:5149/health` & `/api/v1/system/info` | Pass | Real loopback Kestrel returned `status: ok`, `mode: local-only`, `cloudEnabled: false` |
+| 2026-12-25 | Phase 2 hygiene check | `python3 scripts/check_repo_hygiene.py` | Pass | Checked 50 files OK |
+| 2026-12-25 | Phase 2 WPF build | `PrintSetu.Desktop` (`net10.0-windows`) | Not tested | Linux VM cannot compile/run WPF; queued for `windows-latest` CI |
 
 ## Change log
 - 2026-12-25: Created initial project tracking file. No code or tests implied.
 - 2026-12-25: Phase 0 approved; completed Phase 1 repository foundation on branch `phase-1/repo-foundation`.
+- 2026-12-25: Completed Phase 2 Windows desktop & local service foundation on branch `phase-2/windows-foundation`.
