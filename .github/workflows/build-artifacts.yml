@@ -38,11 +38,11 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Publish Windows service and desktop binaries
+      - name: Publish self-contained Windows service and desktop binaries
         shell: pwsh
         run: |
-          dotnet publish src/windows/PrintSetu.LocalService -c Release -r win-x64 --self-contained false -o build/windows/publish/service
-          dotnet publish src/windows/PrintSetu.Desktop -c Release -r win-x64 --self-contained false -o build/windows/publish/desktop
+          dotnet publish src/windows/PrintSetu.LocalService -c Release -r win-x64 --self-contained true -o build/windows/publish/service
+          dotnet publish src/windows/PrintSetu.Desktop -c Release -r win-x64 --self-contained true -o build/windows/publish/desktop
 
       - name: Build and stage static web bundles
         shell: pwsh
@@ -55,7 +55,7 @@ jobs:
           Copy-Item -Recurse -Force src/web/customer-page/dist/* build/windows/publish/web/customer/
           Copy-Item -Recurse -Force src/web/shop-site/dist/* build/windows/publish/web/site/
 
-      - name: Install WiX Toolset v5 and build unsigned MSI
+      - name: Install WiX Toolset v5 and build unsigned self-contained MSIs
         shell: pwsh
         run: |
           dotnet tool install --global wix --version 5.0.2
@@ -63,7 +63,9 @@ jobs:
           New-Item -ItemType Directory -Force -Path artifacts | Out-Null
           Push-Location build/windows
           try {
-            wix build PrintSetu.wxs -arch x64 -ext WixToolset.Util.wixext -o ../../artifacts/PrintSetu-Setup-unsigned.msi
+            wix build PrintSetu.wxs -arch x64 -ext WixToolset.Util.wixext -d ProductVersion=0.1.0.0 -o ../../artifacts/PrintSetu-Setup-unsigned.msi
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            wix build PrintSetu.wxs -arch x64 -ext WixToolset.Util.wixext -d ProductVersion=0.1.1.0 -o ../../artifacts/PrintSetu-Setup-upgrade-test.msi
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           } finally {
             Pop-Location
@@ -72,74 +74,89 @@ jobs:
           "$hash  PrintSetu-Setup-unsigned.msi" | Out-File -Encoding ascii artifacts/SHA256SUMS.txt
           Get-Content artifacts/SHA256SUMS.txt
 
-      - name: Smoke test MSI install, service startup, web endpoints and uninstall retention
+      - name: Smoke test MSI install, repair, major upgrade and uninstall retention
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $msi = (Resolve-Path "artifacts/PrintSetu-Setup-unsigned.msi").Path
-          $installProc = Start-Process -FilePath "msiexec.exe" -ArgumentList "/i `"$msi`" /qn /norestart /l*v install.log" -Wait -PassThru
-          if ($installProc.ExitCode -ne 0) {
-            Write-Host "MSI install failed with exit code $($installProc.ExitCode)"
-            if (Test-Path install.log) { Get-Content install.log -Tail 120 }
-            exit 1
+          $upgradeMsi = (Resolve-Path "artifacts/PrintSetu-Setup-upgrade-test.msi").Path
+          $dbFile = "C:\ProgramData\PrintSetu\data\printsetu.db"
+          $vaultDir = "C:\ProgramData\PrintSetu\vault"
+          $customerIndex = "C:\Program Files\PrintSetu\Web\customer\index.html"
+
+          function Wait-PrintSetuHealthy {
+            $svc = Get-Service -Name "PrintSetu.LocalService"
+            if ($svc.Status -ne "Running") { throw "Service did not start: $($svc.Status)" }
+            $health = $null
+            for ($i = 0; $i -lt 30; $i++) {
+              try {
+                $health = Invoke-RestMethod -Uri "http://127.0.0.1:5140/health" -TimeoutSec 2
+                break
+              } catch {
+                Start-Sleep -Milliseconds 500
+              }
+            }
+            if ($null -eq $health) { throw "Service /health did not respond in time." }
+            if ($health.status -ne "ok" -or $health.databaseStatus -ne "ok" -or $health.vaultStatus -ne "ok" -or $health.cloudEnabled -ne $false) {
+              throw "Unexpected health payload: $($health | ConvertTo-Json -Compress)"
+            }
+            $customer = Invoke-WebRequest -Uri "http://127.0.0.1:5140/" -UseBasicParsing
+            if ($customer.StatusCode -ne 200 -or $customer.Content -notmatch "PrintSetu") {
+              throw "Customer page check failed: HTTP $($customer.StatusCode)"
+            }
+            $site = Invoke-WebRequest -Uri "http://127.0.0.1:5140/site/" -UseBasicParsing
+            if ($site.StatusCode -ne 200 -or $site.Content -notmatch "PrintSetu") {
+              throw "Shop site check failed: HTTP $($site.StatusCode)"
+            }
           }
 
-          # Verify installed payload layout
+          # 1. Install 0.1.0.0
+          $installProc = Start-Process -FilePath "msiexec.exe" -ArgumentList "/i `"$msi`" /qn /norestart /l*v install.log" -Wait -PassThru
+          if ($installProc.ExitCode -ne 0) {
+            if (Test-Path install.log) { Get-Content install.log -Tail 120 }
+            throw "MSI install failed with exit code $($installProc.ExitCode)"
+          }
           @(
             "C:\Program Files\PrintSetu\Service\PrintSetu.LocalService.exe",
             "C:\Program Files\PrintSetu\Desktop\PrintSetu.Desktop.exe",
-            "C:\Program Files\PrintSetu\Web\customer\index.html",
+            $customerIndex,
             "C:\Program Files\PrintSetu\Web\site\index.html"
           ) | ForEach-Object {
             if (-not (Test-Path $_)) { throw "Missing installed file: $_" }
           }
+          Wait-PrintSetuHealthy
+          if (-not (Test-Path $dbFile) -or -not (Test-Path $vaultDir)) {
+            throw "Expected SQLite DB and vault directory in C:\ProgramData\PrintSetu"
+          }
+          Write-Host "1/4 Install 0.1.0.0 PASSED"
 
-          # Verify Windows Service is running as NT SERVICE\PrintSetu.LocalService
-          $svc = Get-Service -Name "PrintSetu.LocalService"
-          Write-Host "Service status: $($svc.Status)"
-          if ($svc.Status -ne "Running") { throw "Service did not start: $($svc.Status)" }
+          # 2. Repair (/fa): delete a staged web file and verify repair restores it without losing data
+          Remove-Item -Force $customerIndex
+          $repairProc = Start-Process -FilePath "msiexec.exe" -ArgumentList "/fa `"$msi`" /qn /norestart /l*v repair.log" -Wait -PassThru
+          if ($repairProc.ExitCode -ne 0) {
+            if (Test-Path repair.log) { Get-Content repair.log -Tail 120 }
+            throw "MSI repair failed with exit code $($repairProc.ExitCode)"
+          }
+          if (-not (Test-Path $customerIndex)) { throw "Repair did not restore $customerIndex" }
+          Wait-PrintSetuHealthy
+          if (-not (Test-Path $dbFile) -or -not (Test-Path $vaultDir)) { throw "Repair deleted data!" }
+          Write-Host "2/4 Repair (/fa) PASSED"
 
-          # Poll /health and verify SQLite + vault + cloud-off
-          $health = $null
-          for ($i = 0; $i -lt 30; $i++) {
-            try {
-              $health = Invoke-RestMethod -Uri "http://127.0.0.1:5140/health" -TimeoutSec 2
-              break
-            } catch {
-              Start-Sleep -Milliseconds 500
-            }
+          # 3. In-place MajorUpgrade (0.1.0.0 -> 0.1.1.0) preserving SQLite DB & vault
+          $upgradeProc = Start-Process -FilePath "msiexec.exe" -ArgumentList "/i `"$upgradeMsi`" /qn /norestart /l*v upgrade.log" -Wait -PassThru
+          if ($upgradeProc.ExitCode -ne 0) {
+            if (Test-Path upgrade.log) { Get-Content upgrade.log -Tail 120 }
+            throw "MSI major upgrade failed with exit code $($upgradeProc.ExitCode)"
           }
-          if ($null -eq $health) { throw "Service /health did not respond in time." }
-          Write-Host ($health | ConvertTo-Json -Compress)
-          if ($health.status -ne "ok" -or $health.databaseStatus -ne "ok" -or $health.vaultStatus -ne "ok" -or $health.cloudEnabled -ne $false) {
-            throw "Unexpected health payload."
-          }
+          Wait-PrintSetuHealthy
+          if (-not (Test-Path $dbFile) -or -not (Test-Path $vaultDir)) { throw "MajorUpgrade deleted data!" }
+          Write-Host "3/4 MajorUpgrade (0.1.0.0 -> 0.1.1.0) PASSED"
 
-          # Verify auto-discovered QR customer page and shop website
-          $customer = Invoke-WebRequest -Uri "http://127.0.0.1:5140/" -UseBasicParsing
-          if ($customer.StatusCode -ne 200 -or $customer.Content -notmatch "PrintSetu") {
-            throw "Customer page check failed: HTTP $($customer.StatusCode)"
-          }
-          $site = Invoke-WebRequest -Uri "http://127.0.0.1:5140/site/" -UseBasicParsing
-          if ($site.StatusCode -ne 200 -or $site.Content -notmatch "PrintSetu") {
-            throw "Shop site check failed: HTTP $($site.StatusCode)"
-          }
-
-          $dbFile = "C:\ProgramData\PrintSetu\data\printsetu.db"
-          $vaultDir = "C:\ProgramData\PrintSetu\vault"
-          if (-not (Test-Path $dbFile)) {
-            throw "Expected SQLite DB at $dbFile"
-          }
-          if (-not (Test-Path $vaultDir)) {
-            throw "Expected vault directory at $vaultDir"
-          }
-
-          # Uninstall and verify binaries removed while ProgramData\PrintSetu is preserved
-          $uninstProc = Start-Process -FilePath "msiexec.exe" -ArgumentList "/x `"$msi`" /qn /norestart /l*v uninstall.log" -Wait -PassThru
+          # 4. Uninstall 0.1.1.0 and verify binaries removed while ProgramData\PrintSetu is preserved
+          $uninstProc = Start-Process -FilePath "msiexec.exe" -ArgumentList "/x `"$upgradeMsi`" /qn /norestart /l*v uninstall.log" -Wait -PassThru
           if ($uninstProc.ExitCode -ne 0) {
-            Write-Host "MSI uninstall failed with exit code $($uninstProc.ExitCode)"
             if (Test-Path uninstall.log) { Get-Content uninstall.log -Tail 120 }
-            exit 1
+            throw "MSI uninstall failed with exit code $($uninstProc.ExitCode)"
           }
           if (Test-Path "C:\Program Files\PrintSetu\Service\PrintSetu.LocalService.exe") {
             throw "Service executable remained after uninstall."
@@ -147,7 +164,7 @@ jobs:
           if (-not (Test-Path $dbFile) -or -not (Test-Path $vaultDir)) {
             throw "DATA LOSS BUG: printsetu.db or vault directory was deleted during uninstall!"
           }
-          Write-Host "MSI install, service health, web auto-discovery, and uninstall data preservation PASSED!"
+          Write-Host "4/4 Uninstall data preservation PASSED!"
 
       - name: Upload unsigned Windows MSI artifact
         uses: actions/upload-artifact@v4

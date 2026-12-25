@@ -23,3 +23,6 @@
 - Encrypted backups (`PSBK01`, AES-256-GCM + PBKDF2-SHA256 600k iterations) capture live WAL-safe SQLite snapshots.
 - Store your backup **recovery passphrase** offline separately from the shop PC.
 - Test restoring into an **isolated directory** periodically; PrintSetu refuses to overwrite an existing DB path.
+
+## 6. Hardware Qualification
+- Before releasing to production shops, complete [HARDWARE_ACCEPTANCE_CHECKLIST.md](HARDWARE_ACCEPTANCE_CHECKLIST.md) on real Windows 10/11 hardware, physical printers, and Android/iPhone devices.

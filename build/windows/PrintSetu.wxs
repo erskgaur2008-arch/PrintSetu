@@ -8,9 +8,12 @@
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <?ifndef ProductVersion?>
+  <?define ProductVersion = "0.1.0.0" ?>
+  <?endif?>
   <Package Name="PrintSetu Local Print Server"
            Manufacturer="PrintSetu"
-           Version="0.1.0.0"
+           Version="$(var.ProductVersion)"
            UpgradeCode="7A9F4D2E-8C11-4E56-9B0A-4F62C3D8E901"
            Compressed="yes"
            Scope="perMachine">

@@ -16,6 +16,35 @@ android {
         versionName = "0.1.0"
     }
 
+    val keystorePath = System.getenv("PRINTSETU_KEYSTORE_PATH")
+    val keystorePassword = System.getenv("PRINTSETU_KEYSTORE_PASSWORD")
+    val keyAliasName = System.getenv("PRINTSETU_KEY_ALIAS")
+    val keyPasswordValue = System.getenv("PRINTSETU_KEY_PASSWORD")
+    val hasReleaseSigning = !keystorePath.isNullOrBlank() &&
+        !keystorePassword.isNullOrBlank() &&
+        !keyAliasName.isNullOrBlank() &&
+        !keyPasswordValue.isNullOrBlank()
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(keystorePath!!)
+                storePassword = keystorePassword
+                keyAlias = keyAliasName
+                keyPassword = keyPasswordValue
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
