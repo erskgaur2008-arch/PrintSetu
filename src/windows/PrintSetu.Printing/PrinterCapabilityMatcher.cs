@@ -47,10 +47,15 @@ public static class PrinterCapabilityMatcher
             reasons.Add($"Printer '{printer.DisplayName}' does not support duplex printing.");
         }
 
-        if (!string.IsNullOrWhiteSpace(request.PaperSize) &&
-            !printer.SupportedPaperSizes.Any(p => string.Equals(p, request.PaperSize, StringComparison.OrdinalIgnoreCase)))
+        if (!string.IsNullOrWhiteSpace(request.PaperSize))
         {
-            reasons.Add($"Printer '{printer.DisplayName}' does not support paper size '{request.PaperSize}'.");
+            string requestedCanonical = VendorPrinterProfileResolver.NormalizePaperSize(request.PaperSize);
+            bool matchesPaper = printer.SupportedPaperSizes.Any(p =>
+                string.Equals(VendorPrinterProfileResolver.NormalizePaperSize(p), requestedCanonical, StringComparison.OrdinalIgnoreCase));
+            if (!matchesPaper)
+            {
+                reasons.Add($"Printer '{printer.DisplayName}' does not support paper size '{request.PaperSize}'.");
+            }
         }
 
         return reasons.Count == 0

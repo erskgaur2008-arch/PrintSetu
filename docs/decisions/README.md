@@ -12,8 +12,8 @@ Major technical decisions are tracked here with context, decision, trade-offs, a
 | [0006](0006-web-and-android-client-stacks.md) | Web and Android Client Technology Stacks | Accepted | 2026-12-25 |
 | [0007](0007-remote-connectivity-deferred-strategy.md) | Deferred Remote Connectivity Strategy (Phase 9) | Accepted | 2026-12-25 |
 | [0008](0008-backup-encryption-and-retention-defaults.md) | Backup Encryption and Document Retention Defaults | Accepted | 2026-12-25 |
+| [0009](0009-multi-vendor-printer-and-rasterizer-strategy.md) | Multi-Vendor Printer Capability, Rasterizer & Status Strategy | Accepted (pending physical verification per model) | 2026-12-25 |
 | [0011](0011-remote-relay-architecture-and-security-review.md) | Remote Connectivity Architecture & Security Review | Accepted | 2026-12-25 |
 
 *Open ADRs to be written in later phases:*
-- `0009` — Physical Printer Capability, Rasterizer & Status Strategy (Phase 4 hardware lock, once target printers are confirmed)
 - `0010` — Optional Cloud Provider Selection (Phase 16)
