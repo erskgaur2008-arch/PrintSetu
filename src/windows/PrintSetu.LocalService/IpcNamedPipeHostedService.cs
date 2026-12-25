@@ -30,36 +30,50 @@ public sealed partial class IpcNamedPipeHostedService : BackgroundService
         string pipeName = _state.CurrentSettings.PipeName;
         LogListenerStarting(_logger, pipeName);
 
-        while (!stoppingToken.IsCancellationRequested)
+        NamedPipeServerStream? listener = CreateServerStream(pipeName);
+        try
         {
-            NamedPipeServerStream? server = null;
-            try
+            while (!stoppingToken.IsCancellationRequested)
             {
-                server = CreateServerStream(pipeName);
-                await server.WaitForConnectionAsync(stoppingToken).ConfigureAwait(false);
+                NamedPipeServerStream accepted = listener!;
+                listener = null;
 
-                // Handle one request/response connection cleanly without stalling shutdown.
-                await HandleClientAsync(server, stoppingToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-            {
-                break;
-            }
-            catch (IOException ex)
-            {
-                LogClientDisconnected(_logger, ex);
-            }
-            catch (Exception ex)
-            {
-                LogUnexpectedLoopError(_logger, ex);
-                await Task.Delay(TimeSpan.FromMilliseconds(250), stoppingToken).ConfigureAwait(false);
-            }
-            finally
-            {
-                if (server is not null)
+                try
                 {
-                    await server.DisposeAsync().ConfigureAwait(false);
+                    await accepted.WaitForConnectionAsync(stoppingToken).ConfigureAwait(false);
+
+                    // Pre-create the next listener BEFORE handling/disposing the accepted stream so the
+                    // underlying OS pipe/socket listener refcount never drops to 0 between requests.
+                    listener = CreateServerStream(pipeName);
+
+                    await HandleClientAsync(accepted, stoppingToken).ConfigureAwait(false);
                 }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    await accepted.DisposeAsync().ConfigureAwait(false);
+                    break;
+                }
+                catch (IOException ex)
+                {
+                    LogClientDisconnected(_logger, ex);
+                }
+                catch (Exception ex)
+                {
+                    LogUnexpectedLoopError(_logger, ex);
+                    await Task.Delay(TimeSpan.FromMilliseconds(100), stoppingToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    await accepted.DisposeAsync().ConfigureAwait(false);
+                    listener ??= CreateServerStream(pipeName);
+                }
+            }
+        }
+        finally
+        {
+            if (listener is not null)
+            {
+                await listener.DisposeAsync().ConfigureAwait(false);
             }
         }
 
@@ -94,6 +108,30 @@ public sealed partial class IpcNamedPipeHostedService : BackgroundService
         byte[] responseBytes = Encoding.UTF8.GetBytes(IpcCommandDispatcher.SerializeResponse(response) + "\n");
         await server.WriteAsync(responseBytes, timeoutCts.Token).ConfigureAwait(false);
         await server.FlushAsync(timeoutCts.Token).ConfigureAwait(false);
+        await WaitForClientDrainAsync(server, timeoutCts.Token).ConfigureAwait(false);
+    }
+
+    private static async Task WaitForClientDrainAsync(NamedPipeServerStream server, CancellationToken cancellationToken)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            server.WaitForPipeDrain();
+            return;
+        }
+
+        // On Linux (Unix Domain Sockets), closing immediately after WriteAsync can trigger ECONNRESET
+        // before the client reads the response. Wait briefly for client EOF after reading the reply.
+        using CancellationTokenSource drainCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        drainCts.CancelAfter(TimeSpan.FromMilliseconds(500));
+        byte[] dummy = new byte[1];
+        try
+        {
+            _ = await server.ReadAsync(dummy, drainCts.Token).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException)
+        {
+            // Client finished or timed out; safe to close server side.
+        }
     }
 
     private static NamedPipeServerStream CreateServerStream(string pipeName)

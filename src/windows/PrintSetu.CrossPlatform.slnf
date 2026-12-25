@@ -5,8 +5,10 @@
       "PrintSetu.Contracts\\PrintSetu.Contracts.csproj",
       "PrintSetu.Core\\PrintSetu.Core.csproj",
       "PrintSetu.Data\\PrintSetu.Data.csproj",
+      "PrintSetu.Printing\\PrintSetu.Printing.csproj",
       "PrintSetu.LocalService\\PrintSetu.LocalService.csproj",
       "..\\..\\tests\\unit\\PrintSetu.Core.Tests\\PrintSetu.Core.Tests.csproj",
+      "..\\..\\tests\\unit\\PrintSetu.Printing.Tests\\PrintSetu.Printing.Tests.csproj",
       "..\\..\\tests\\integration\\PrintSetu.Data.Tests\\PrintSetu.Data.Tests.csproj",
       "..\\..\\tests\\integration\\PrintSetu.LocalService.Tests\\PrintSetu.LocalService.Tests.csproj"
     ]
