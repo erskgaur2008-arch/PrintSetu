@@ -174,8 +174,11 @@ jobs:
         with:
           gradle-version: "8.8"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Accept Android SDK licenses and ensure API 35
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Run unit tests and assemble debug APKs
         run: gradle --no-daemon :core:common:test :app-customer:assembleDebug :app-counter:assembleDebug :app-admin:assembleDebug

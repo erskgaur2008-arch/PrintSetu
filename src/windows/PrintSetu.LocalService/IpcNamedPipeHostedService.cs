@@ -144,7 +144,7 @@ public sealed partial class IpcNamedPipeHostedService : BackgroundService
             {
                 security.AddAccessRule(new PipeAccessRule(
                     currentUser,
-                    PipeAccessRights.ReadWrite,
+                    PipeAccessRights.FullControl,
                     AccessControlType.Allow));
             }
 
@@ -159,7 +159,7 @@ public sealed partial class IpcNamedPipeHostedService : BackgroundService
                 PipeDirection.InOut,
                 NamedPipeServerStream.MaxAllowedServerInstances,
                 PipeTransmissionMode.Byte,
-                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly,
+                PipeOptions.Asynchronous,
                 inBufferSize: 0,
                 outBufferSize: 0,
                 security);

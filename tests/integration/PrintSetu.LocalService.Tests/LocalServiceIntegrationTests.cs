@@ -192,11 +192,15 @@ public sealed class LocalServiceIntegrationTests : IDisposable
         string? payloadJson,
         CancellationToken cancellationToken)
     {
+        PipeOptions options = OperatingSystem.IsWindows()
+            ? PipeOptions.Asynchronous
+            : PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly;
+
         await using NamedPipeClientStream client = new(
             ".",
             pipeName,
             PipeDirection.InOut,
-            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            options);
         await client.ConnectAsync(cancellationToken);
 
         IpcRequest req = new(IpcCommands.CurrentProtocolVersion, Guid.NewGuid().ToString("N"), command, payloadJson);
@@ -216,6 +220,7 @@ public sealed class LocalServiceIntegrationTests : IDisposable
 
     public void Dispose()
     {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         if (Directory.Exists(_tempDir))
         {
             Directory.Delete(_tempDir, recursive: true);

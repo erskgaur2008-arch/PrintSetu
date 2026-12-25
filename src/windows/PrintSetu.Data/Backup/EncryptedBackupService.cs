@@ -282,8 +282,8 @@ public sealed class EncryptedBackupService(
         string destinationPath,
         CancellationToken cancellationToken)
     {
-        string sourceCs = new SqliteConnectionStringBuilder { DataSource = sourcePath, Mode = SqliteOpenMode.ReadOnly }.ToString();
-        string destCs = new SqliteConnectionStringBuilder { DataSource = destinationPath, Mode = SqliteOpenMode.ReadWriteCreate }.ToString();
+        string sourceCs = new SqliteConnectionStringBuilder { DataSource = sourcePath, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString();
+        string destCs = new SqliteConnectionStringBuilder { DataSource = destinationPath, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false }.ToString();
 
         await using SqliteConnection source = new(sourceCs);
         await using SqliteConnection destination = new(destCs);
@@ -297,7 +297,7 @@ public sealed class EncryptedBackupService(
         string databasePath,
         CancellationToken cancellationToken)
     {
-        string cs = new SqliteConnectionStringBuilder { DataSource = databasePath, Mode = SqliteOpenMode.ReadOnly }.ToString();
+        string cs = new SqliteConnectionStringBuilder { DataSource = databasePath, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString();
         await using SqliteConnection conn = new(cs);
         await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
 
