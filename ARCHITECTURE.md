@@ -146,16 +146,17 @@ Recorded in [docs/decisions/](docs/decisions/README.md):
 - [ADR 0006](docs/decisions/0006-web-and-android-client-stacks.md) — Static React 19 / Vite 8 / TS 7 + Vanilla CSS web apps and Native Kotlin 2.0.21 + Jetpack Compose (Material 3, AGP 8.5.2) multi-module Android monorepo (`src/android/`).
 - [ADR 0007](docs/decisions/0007-remote-connectivity-deferred-strategy.md) — Outbound-only remote connectivity strategy (implemented as disabled-by-default adapter).
 - [ADR 0008](docs/decisions/0008-backup-encryption-and-retention-defaults.md) — India/INR baseline, 24h configurable retention, AES-256-GCM backups with DPAPI + recovery passphrase.
+- [ADR 0009](docs/decisions/0009-multi-vendor-printer-and-rasterizer-strategy.md) — Multi-vendor printer capability, `Windows.Data.Pdf` rasterizer default, safe `RAW` opt-in, and paper normalization (Canon, Epson, Kyocera, Brother, HP, Konica Minolta; physical verification pending per model).
 - [ADR 0011](docs/decisions/0011-remote-relay-architecture-and-security-review.md) — Outbound `wss://` relay architecture, `ECDH P-256` / `HKDF-SHA256` / `AES-256-GCM` E2EE envelope crypto, and security review.
 
 Implemented domain & delivery extensions:
 - `PrintSetu.Core`: `PassportAndIdLayoutEngine` (35×45 mm domestic & 51×51 mm overseas/OCI presets), `UpiQrPayloadBuilder`, `RemoteEnvelopeCrypto`, `ShopProfileSignatureService`.
+- `PrintSetu.Printing`: `VendorPrinterProfileResolver`, `PageScaleCalculator`, `IDocumentRasterPrintAdapter`, normalized paper-size matching.
 - `PrintSetu.Data.Operations`: `BillingService`, `LoyaltyService`, `ReportsService` (100% offline SQLite).
 - `PrintSetu.LocalService`: `OperationsEndpoints` + disabled-by-default `DisabledCloudSyncAdapter` / `DisabledRemoteRelayClient`.
 - Packaging & docs: `build/windows/PrintSetu.wxs`, `src/cloud/README.md`, `docs/operator-guide/README.md`, `docs/release/README.md`, `scripts/audit_licenses_and_readiness.py`.
 
-Remaining ADRs to author during hardware/cloud qualification:
-- `0009` — Physical printer capability, rasterizer (`Windows.Data.Pdf` vs `PDFium`), and status strategy (requires Windows + real printers).
+Remaining ADRs to author during cloud qualification:
 - `0010` — Optional cloud provider selection and exact optional features (requires explicit approval before provisioning).
 
 ## 10. Explicit non-goals

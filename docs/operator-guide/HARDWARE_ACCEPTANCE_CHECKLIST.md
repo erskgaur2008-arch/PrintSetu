@@ -31,7 +31,17 @@ Use this checklist when qualifying a build on real shop hardware (**Windows 10 2
 - [ ] Verify photocopy flow from scan/upload to quote and physical output.
 - [ ] Simulate printer offline / paper out mid-dispatch; verify job moves to `spooler_uncertain` (no blind auto-reprint) and resolves cleanly via **Confirm Printed** or cancel.
 - [ ] Verify consumables show accurate hardware status or explicitly `unavailable`.
-- [ ] Finalize PDF rasterizer choice in `docs/decisions/0009-*.md`.
+- [ ] Finalize PDF rasterizer choice in `docs/decisions/0009-multi-vendor-printer-and-rasterizer-strategy.md` (`Windows.Data.Pdf` default vs `PDFium` fallback).
+
+### Target Vendor Recording Matrix (fill in during physical testing)
+| Vendor | Exact Model | Driver Name & Version | Connection (USB/LAN) | Fit/Actual/Shrink | Duplex/Colour | Consumables | Status |
+|---|---|---|---|---|---|---|---|
+| Canon | `____` | `____` | `____` | `____` | `____` | `____` | Not yet tested |
+| Epson | `____` | `____` | `____` | `____` | `____` | `____` | Not yet tested |
+| Kyocera | `____` | `____` | `____` | `____` | `____` | `____` | Not yet tested |
+| Brother | `____` | `____` | `____` | `____` | `____` | `____` | Not yet tested |
+| HP | `____` | `____` | `____` | `____` | `____` | `____` | Not yet tested |
+| Konica Minolta | `____` | `____` | `____` | `____` | `____` | `____` | Not yet tested |
 
 ## 4. Local Wi-Fi TLS (`ADR 0004`) & Mobile Clients
 - [ ] Disconnect shop internet (WAN); keep local Wi-Fi router online.

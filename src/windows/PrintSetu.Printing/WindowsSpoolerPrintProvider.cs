@@ -32,6 +32,17 @@ public sealed class WindowsSpoolerPrintProvider : IPrintProvider
     private const int PaperNameChars = 64;
     private const uint JobControlCancel = 3;
 
+    private readonly IDocumentRasterPrintAdapter? _rasterAdapter;
+    private readonly bool _allowRawPdfDirect;
+
+    public WindowsSpoolerPrintProvider(
+        IDocumentRasterPrintAdapter? rasterAdapter = null,
+        bool allowRawPdfDirect = false)
+    {
+        _rasterAdapter = rasterAdapter;
+        _allowRawPdfDirect = allowRawPdfDirect;
+    }
+
     public Task<IReadOnlyList<PrinterInfo>> DiscoverPrintersAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -66,11 +77,27 @@ public sealed class WindowsSpoolerPrintProvider : IPrintProvider
             return SpoolerDispatchResult.FailedBeforeDispatch("Document file is missing from managed vault.");
         }
 
-        byte[] payload = await File.ReadAllBytesAsync(request.DocumentPath, cancellationToken).ConfigureAwait(false);
-        return SendRawDocument(targetPrinter.SystemName, request.DocumentName, "RAW", payload);
+        VendorPrinterProfile profile = VendorPrinterProfileResolver.Resolve(
+            targetPrinter.DisplayName, targetPrinter.DriverName, targetPrinter.PortName);
+
+        if (_rasterAdapter is not null)
+        {
+            return await _rasterAdapter.PrintRasterizedAsync(targetPrinter, request, profile, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        if (VendorPrinterProfileResolver.CanUseRawPdfDirect(profile, _allowRawPdfDirect) &&
+            string.Equals(request.ContentType, "application/pdf", StringComparison.OrdinalIgnoreCase))
+        {
+            byte[] payload = await File.ReadAllBytesAsync(request.DocumentPath, cancellationToken).ConfigureAwait(false);
+            return SendRawDocument(targetPrinter.SystemName, request.DocumentName, "RAW", payload);
+        }
+
+        return SpoolerDispatchResult.FailedBeforeDispatch(
+            $"Printer '{targetPrinter.DisplayName}' ({profile.VendorDisplayName} / {profile.DriverFamily}) requires rasterized driver dispatch (ADR 0009). Configure a Windows.Data.Pdf raster adapter before printing.");
     }
 
-    public Task<SpoolerDispatchResult> PrintTestPageAsync(
+    public async Task<SpoolerDispatchResult> PrintTestPageAsync(
         PrinterInfo targetPrinter,
         string shopName,
         CancellationToken cancellationToken = default)
@@ -80,12 +107,52 @@ public sealed class WindowsSpoolerPrintProvider : IPrintProvider
 
         if (targetPrinter.Availability != PrinterAvailability.Online)
         {
-            return Task.FromResult(SpoolerDispatchResult.Unavailable(
-                $"Printer '{targetPrinter.DisplayName}' is not online ({targetPrinter.Availability})."));
+            return SpoolerDispatchResult.Unavailable(
+                $"Printer '{targetPrinter.DisplayName}' is not online ({targetPrinter.Availability}).");
         }
 
-        byte[] pdf = TestPageGenerator.CreateTestPagePdf(shopName, targetPrinter.DisplayName, DateTimeOffset.UtcNow);
-        return Task.FromResult(SendRawDocument(targetPrinter.SystemName, "PrintSetu Test Page", "RAW", pdf));
+        VendorPrinterProfile profile = VendorPrinterProfileResolver.Resolve(
+            targetPrinter.DisplayName, targetPrinter.DriverName, targetPrinter.PortName);
+
+        if (_rasterAdapter is not null)
+        {
+            string tempPdf = Path.Combine(Path.GetTempPath(), $"printsetu-test-{Guid.NewGuid():N}.pdf");
+            try
+            {
+                byte[] pdfBytes = TestPageGenerator.CreateTestPagePdf(shopName, targetPrinter.DisplayName, DateTimeOffset.UtcNow);
+                await File.WriteAllBytesAsync(tempPdf, pdfBytes, cancellationToken).ConfigureAwait(false);
+                PrintJobRequest req = new(
+                    JobId: $"test-{Guid.NewGuid():N}",
+                    DocumentPath: tempPdf,
+                    ContentType: "application/pdf",
+                    ColorMode: targetPrinter.IsColourCapable ? "colour" : "bw",
+                    PaperSize: "A4",
+                    Orientation: "portrait",
+                    DuplexMode: "simplex",
+                    ScalingMode: "fit",
+                    Copies: 1,
+                    PageRange: "all",
+                    DocumentName: "PrintSetu Test Page");
+                return await _rasterAdapter.PrintRasterizedAsync(targetPrinter, req, profile, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            finally
+            {
+                if (File.Exists(tempPdf))
+                {
+                    File.Delete(tempPdf);
+                }
+            }
+        }
+
+        if (VendorPrinterProfileResolver.CanUseRawPdfDirect(profile, _allowRawPdfDirect))
+        {
+            byte[] pdf = TestPageGenerator.CreateTestPagePdf(shopName, targetPrinter.DisplayName, DateTimeOffset.UtcNow);
+            return SendRawDocument(targetPrinter.SystemName, "PrintSetu Test Page", "RAW", pdf);
+        }
+
+        return SpoolerDispatchResult.FailedBeforeDispatch(
+            $"Test page blocked for '{targetPrinter.DisplayName}' ({profile.VendorDisplayName} / {profile.DriverFamily}): raw PDF passthrough is disabled unless explicitly verified (ADR 0009).");
     }
 
     public Task<bool> TryCancelSpoolerJobAsync(
@@ -120,6 +187,7 @@ public sealed class WindowsSpoolerPrintProvider : IPrintProvider
             return [];
         }
 
+        string? defaultPrinter = GetDefaultPrinterName();
         nint buffer = Marshal.AllocHGlobal((int)needed);
         try
         {
@@ -144,12 +212,14 @@ public sealed class WindowsSpoolerPrintProvider : IPrintProvider
                 bool isColour = QueryBooleanCapability(raw.PrinterName, portName, DcColorDevice);
                 bool supportsDuplex = QueryBooleanCapability(raw.PrinterName, portName, DcDuplex);
                 IReadOnlyList<string> papers = QueryPaperSizes(raw.PrinterName, portName);
+                bool isDefault = !string.IsNullOrWhiteSpace(defaultPrinter) &&
+                    string.Equals(raw.PrinterName, defaultPrinter, StringComparison.OrdinalIgnoreCase);
 
                 results.Add(new PrinterInfo(
                     SystemName: raw.PrinterName,
                     DisplayName: raw.PrinterName,
                     DriverName: raw.DriverName ?? string.Empty,
-                    PortName: raw.PortName ?? string.Empty,
+                    PortName: portName,
                     IsColourCapable: isColour,
                     SupportsDuplex: supportsDuplex,
                     SupportedPaperSizes: papers,
@@ -157,7 +227,7 @@ public sealed class WindowsSpoolerPrintProvider : IPrintProvider
                     StatusText: statusText,
                     ConsumablesStatus: "unavailable",
                     QueueLength: (int)raw.Jobs,
-                    IsDefault: false));
+                    IsDefault: isDefault));
             }
 
             return results;
@@ -166,6 +236,21 @@ public sealed class WindowsSpoolerPrintProvider : IPrintProvider
         {
             Marshal.FreeHGlobal(buffer);
         }
+    }
+
+    private static string? GetDefaultPrinterName()
+    {
+        uint size = 0;
+        _ = GetDefaultPrinterW(null, ref size);
+        if (size == 0)
+        {
+            return null;
+        }
+
+        char[] buffer = new char[size];
+        return GetDefaultPrinterW(buffer, ref size)
+            ? new string(buffer).TrimEnd('\0')
+            : null;
     }
 
     private static SpoolerDispatchResult SendRawDocument(string printerName, string docName, string dataType, byte[] data)
@@ -420,4 +505,9 @@ public sealed class WindowsSpoolerPrintProvider : IPrintProvider
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("winspool.drv", EntryPoint = "DeviceCapabilitiesW", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern int DeviceCapabilitiesW(string pDevice, string pPort, ushort fwCapability, nint pOutput, nint pDevMode);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("winspool.drv", EntryPoint = "GetDefaultPrinterW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetDefaultPrinterW(char[]? pszBuffer, ref uint pcchBuffer);
 }
