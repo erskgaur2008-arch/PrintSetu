@@ -54,18 +54,19 @@ Await explicit user review/approval before pushing branches, merging to `main`, 
 ## Blockers and open questions
 - [ ] `PrintSetu.Desktop` interactive UI launch on a Windows PC (compile already passed on `windows-latest` CI run `51755012195`).
 - [ ] Physical printer testing (**ADR 0009** rasterizer choice + real paper scaling/duplex/photocopy) pending real printer models & Windows PC.
-- [ ] WiX MSI **repair/upgrade, self-contained runtime bundling & Authenticode signing** pending Windows release machine (real `msiexec /i` install, `NT SERVICE\PrintSetu.LocalService` start, `/health`, `/`, `/site/`, and `msiexec /x` data-preservation PASSED on `windows-latest` run `51760420858`).
+- [ ] WiX MSI **Authenticode code signing** pending commercial signing certificate (self-contained `.NET 10` runtime bundling + `install`, `repair (/fa)`, `MajorUpgrade (0.1.0.0 -> 0.1.1.0)`, and `uninstall` data-preservation all PASSED on `windows-latest` run `51789871467`).
 - [ ] LAN HTTPS TLS onboarding (`ADR 0004`) & real Android Chrome / iOS Safari QR + Android APK device tests pending physical devices.
 - [ ] External cellular-network remote printing & optional cloud provider selection (**ADR 0010**) pending PrintSetu-owned cloud approval.
-- [ ] Android release keystore signing before store/production distribution.
+- [ ] Android release keystore secrets (`PRINTSETU_KEYSTORE_*` env vars already wired) before store/production distribution.
 - [ ] External security review / penetration test before commercial distribution.
 - [ ] `MASTER_PROMPT.md` confirmed to contain 21 numbered sections (lines 1–326); confirm if sections 22–30 exist elsewhere outside the repo.
 
 ## Test evidence log
 | Date | Component/build | Test | Result | Evidence / issue |
 |---|---|---|---|---|
-| 2026-12-25 | PR #3 MSI smoke test | `PrintSetu Unsigned Test Artifacts` run `51760420858` | Pass | `msiexec /i` → `NT SERVICE\PrintSetu.LocalService` Running → `/health` ok + `/` & `/site/` 200 → `msiexec /x` preserved `data\printsetu.db` & `vault` (SHA-256 `5dd9f7f2...89cd`) |
-| 2026-12-25 | PR #3 full CI | `PrintSetu CI` run `51760420802` (`ffd83e1`) | Pass | **7/7 jobs green** |
+| 2026-12-25 | PR #4 self-contained MSI | `PrintSetu Unsigned Test Artifacts` run `51789871467` | Pass | **88.39 MB** zip (SHA-256 `a0ee0713...1a62`); **4/4 lifecycle stages passed**: install `0.1.0.0`, repair (`/fa`), `MajorUpgrade` (`0.1.0.0→0.1.1.0`), uninstall preserving `data\printsetu.db` & `vault` |
+| 2026-12-25 | PR #4 full CI | `PrintSetu CI` run `51789871474` (`d1afc58`) | Pass | **7/7 jobs green** incl. Android `signingConfigs.release` DSL |
+| 2026-12-25 | PR #3 merged | `main` commit `909baff` | Pass | 9/9 checks green (`ProgramData` ACLs + live MSI install/uninstall smoke test) |
 | 2026-12-25 | PR #2 merged | `main` commit `82ebeba` | Pass | 9/9 checks green (`PrintSetu.Desktop` pairing UI + WiX v5 bundle + artifact workflow) |
 | 2026-12-25 | PR #1 merged | `main` commit `10885f1` (`2026-12-25T08:50:36Z`) | Pass | 14/14 pre-merge checks passed (push + PR runs on `708c095`) |
 | 2026-12-25 | `.NET 10` Release build | `dotnet build src/windows/PrintSetu.CrossPlatform.slnf --no-restore -c Release` | Pass | 0 warnings, 0 errors across 9 projects |
@@ -78,7 +79,7 @@ Await explicit user review/approval before pushing branches, merging to `main`, 
 | 2026-12-25 | Android debug APKs | `assembleDebug` (`customer`, `counter`, `admin`) | Pass | `BUILD SUCCESSFUL`; 0 Kotlin warnings; 8.5 MB each; uploaded in CI |
 | 2026-12-25 | License & EOL audit | `python3 scripts/audit_licenses_and_readiness.py` | Pass | 10 NuGet + 18 npm + 7 Android Gradle coords; zero AGPL/EOL/prerelease issues |
 | 2026-12-25 | Sensitive-log audit | `rg` scan across `src/` | Pass | 5 clean `[LoggerMessage]` calls; zero tokens, passwords, or document contents logged |
-| 2026-12-25 | Hygiene check | `python3 scripts/check_repo_hygiene.py` | Pass | Checked 148 files OK |
+| 2026-12-25 | Hygiene check | `python3 scripts/check_repo_hygiene.py` | Pass | Checked 149 files OK |
 | 2026-12-25 | Physical printers | Real spooler & paper output tests | Not tested | Requires physical printers & Windows PC (`ADR 0009`) |
 | 2026-12-25 | External cellular relay | Live remote printing test | Not tested | No cloud relay deployed yet (disabled by default) |
 
@@ -87,4 +88,5 @@ Await explicit user review/approval before pushing branches, merging to `main`, 
 - 2026-12-25: Completed Phases 10–18 software deliverables on branch `phase-10-18/clients-operations-release`.
 - 2026-12-25: Fixed Android `URL(String)` deprecation, extended license audit to Gradle coords, verified source logs, passed 7/7 CI on PR #1, fixed real Windows bugs, and **merged PR #1 to `main` (`10885f1`)**.
 - 2026-12-25: Added `PrintSetu.Desktop` pairing code UI + SQLite/Vault status rows, full WiX v5 `<Files>` harvesting + Start Menu shortcut, MSI `Web/customer` & `Web/site` auto-discovery, and `.github/workflows/build-artifacts.yml`; **merged PR #2 to `main` (`82ebeba`)**.
-- 2026-12-25: Added `WixToolset.Util.wixext` `ProgramData\PrintSetu` ACLs (`Permanent="yes"`) for `NT SERVICE\PrintSetu.LocalService` and verified full `msiexec /i` → service start → `/health` + `/` + `/site/` → `msiexec /x` data-preservation smoke test on `windows-latest` (PR #3, run `51760420858`).
+- 2026-12-25: Added `WixToolset.Util.wixext` `ProgramData\PrintSetu` ACLs (`Permanent="yes"`) for `NT SERVICE\PrintSetu.LocalService` and verified live MSI install/uninstall smoke test; **merged PR #3 to `main` (`909baff`)**.
+- 2026-12-25: Switched MSI to self-contained `.NET 10` runtime, parameterized `ProductVersion`, verified 4/4 MSI lifecycle stages (`install`, `repair`, `MajorUpgrade`, `uninstall` data preservation), wired env-var Android release signing across all 3 apps, and added `HARDWARE_ACCEPTANCE_CHECKLIST.md` (PR #4, run `51789871467`).
