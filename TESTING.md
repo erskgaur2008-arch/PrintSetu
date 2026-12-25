@@ -106,17 +106,19 @@ For each release, record:
 Automated verification on Linux VM (Ubuntu 24.04, `.NET 10.0.115`, `Node 22.23.5`, `OpenJDK 21.0.13`, `Gradle 8.8`):
 - `.NET 10` Release build (`PrintSetu.CrossPlatform.slnf`): **0 warnings, 0 errors** (9 projects).
 - `PrintSetu.Core.Tests`: **60/60 passed** (settings, pricing, job state machine, remote E2EE crypto, passport/ID layout, UPI QR).
-- `PrintSetu.Printing.Tests`: **18/18 passed** (page ranges, PDF/image inspection, capability matching, test page generation).
+- `PrintSetu.Printing.Tests`: **44/44 passed** (page ranges, PDF/image inspection, capability matching, 6-vendor profiles, paper normalization, scaling math, raster adapter loader).
 - `PrintSetu.Data.Tests`: **11/11 passed** (SQLite migrations/integrity, document vault, retention, encrypted backups, job engine recovery, billing/loyalty/daily reports).
 - `PrintSetu.LocalService.Tests`: **4/4 passed** (Named Pipe IPC, API auth/RBAC/upload tokens, signed shop profiles, disabled remote status).
 - Web apps (`customer-page` + `shop-site` Vitest): **4/4 + 4/4 passed** (verified in Phases 7 & 8).
 - Android (`:core:common:test`): **3/3 passed**; `app-customer`, `app-counter`, and `app-admin` debug APKs built (8.5 MB each).
-- Static checks: `audit_licenses_and_readiness.py` (**PASSED**, 10 NuGet + 18 npm + 7 Android Gradle coords), `check_repo_hygiene.py` (**PASSED**, 147 files), `PrintSetu.wxs` valid XML, `ci.yml` & `printsetu-v1.yaml` valid YAML.
+- Static checks: `audit_licenses_and_readiness.py` (**PASSED**, 11 NuGet + 18 npm + 7 Android Gradle coords), `check_repo_hygiene.py` (**PASSED**, 154 files), `PrintSetu.wxs` valid XML, `ci.yml` & `printsetu-v1.yaml` valid YAML.
 
 - GitHub Actions PR #1 (`51755012195`, merged as `10885f1`): **7/7 jobs PASSED** on both Linux and `windows-latest`.
 - GitHub Actions PR #2 (`51759065331` + `51759065312`, merged as `82ebeba`): **9/9 jobs PASSED** — `PrintSetu.Desktop` pairing UI + WiX v5 unsigned MSI + 3 Android debug APKs.
 - GitHub Actions PR #3 (`51760420802` + `51760420858`, merged as `909baff`): **9/9 jobs PASSED** — `ProgramData` ACLs + live MSI install/uninstall smoke test.
-- GitHub Actions PR #4 (`51789871474` + `51789871467`, commit `d1afc58`): **9/9 jobs PASSED** — self-contained `.NET 10` MSI (**88.39 MB** zip) passed all **4/4 lifecycle stages**: install `0.1.0.0`, repair (`/fa`), `MajorUpgrade` (`0.1.0.0 → 0.1.1.0`), and uninstall (`/x`) preserving `data\printsetu.db` and `vault`.
+- GitHub Actions PR #4 (`51789871474` + `51789871467`, merged as `d5e10c1`): **9/9 jobs PASSED** — self-contained `.NET 10` MSI (**88.39 MB** zip) passed all **4/4 lifecycle stages**.
+- GitHub Actions PR #5 (`51792075480`, merged as `db60f45`): **7/7 jobs PASSED** — `ADR 0009` multi-vendor profiles & safe raw-PDF gating.
+- GitHub Actions PR #6 (`51793173617` + `51793173590`, commit `a43c524`): **9/9 jobs PASSED** — `PrintSetu.Printing.Windows` (`Windows.Data.Pdf` + headless GDI `PrintDocument`) compiled 0 warnings/0 errors on `windows-latest`, bundled inside self-contained MSI (**102.02 MB** zip), and passed all **4/4 lifecycle stages**.
 
 **Not yet verified (requires real physical hardware, signing keys, or deployed cloud):**
 - Physical Windows Print Spooler output, scaling/duplex/colour accuracy, consumables reporting, and `ADR 0009` rasterizer selection.

@@ -38,10 +38,20 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Publish self-contained Windows service and desktop binaries
+      - name: Publish self-contained Windows service, rasterizer and desktop binaries
         shell: pwsh
         run: |
           dotnet publish src/windows/PrintSetu.LocalService -c Release -r win-x64 --self-contained true -o build/windows/publish/service
+          dotnet publish src/windows/PrintSetu.Printing.Windows -c Release -r win-x64 --self-contained true -o build/windows/publish/raster-win
+          Get-ChildItem -Path build/windows/publish/raster-win -Filter "*.dll" | ForEach-Object {
+            $dest = Join-Path "build/windows/publish/service" $_.Name
+            if (-not (Test-Path $dest)) {
+              Copy-Item -Path $_.FullName -Destination $dest
+            }
+          }
+          if (-not (Test-Path "build/windows/publish/service/PrintSetu.Printing.Windows.dll")) {
+            throw "Failed to stage PrintSetu.Printing.Windows.dll into service publish folder."
+          }
           dotnet publish src/windows/PrintSetu.Desktop -c Release -r win-x64 --self-contained true -o build/windows/publish/desktop
 
       - name: Build and stage static web bundles
@@ -118,6 +128,7 @@ jobs:
           }
           @(
             "C:\Program Files\PrintSetu\Service\PrintSetu.LocalService.exe",
+            "C:\Program Files\PrintSetu\Service\PrintSetu.Printing.Windows.dll",
             "C:\Program Files\PrintSetu\Desktop\PrintSetu.Desktop.exe",
             $customerIndex,
             "C:\Program Files\PrintSetu\Web\site\index.html"

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <RootNamespace>PrintSetu.Printing.Windows</RootNamespace>
+    <AssemblyName>PrintSetu.Printing.Windows</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Drawing.Common" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PrintSetu.Printing\PrintSetu.Printing.csproj" />
+  </ItemGroup>
+</Project>

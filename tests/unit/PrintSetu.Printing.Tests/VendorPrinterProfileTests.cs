@@ -118,4 +118,49 @@ public sealed class VendorPrinterProfileTests
         Assert.Equal(SpoolerDispatchStatus.FailedBeforeDispatch, res.Status);
         Assert.False(res.IsSafeToAutoRetry);
     }
+
+    [Fact]
+    public void TryLoadRasterAdapterFromDirectory_ReturnsNullWhenMissing()
+    {
+        string missingDir = Path.Combine(Path.GetTempPath(), $"printsetu-missing-{Guid.NewGuid():N}");
+        Assert.Null(PrintProviderFactory.TryLoadRasterAdapterFromDirectory(missingDir));
+        Assert.Null(PrintProviderFactory.TryLoadRasterAdapterFromDirectory(string.Empty));
+    }
+
+    [Fact]
+    public async Task WindowsSpoolerProvider_DelegatesToRasterAdapterForAllVendors()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        FakeRasterAdapter fake = new();
+        WindowsSpoolerPrintProvider provider = new(fake, allowRawPdfDirect: false);
+        PrinterInfo canon = new(
+            "Canon G3010", "Canon G3010", "Canon IJ Printer Driver", "USB001",
+            true, false, ["A4 210 x 297 mm"], PrinterAvailability.Online, "Ready", "unavailable", 0, true);
+
+        SpoolerDispatchResult res = await provider.PrintTestPageAsync(canon, "Bharat Print");
+        Assert.Equal(SpoolerDispatchStatus.AcceptedBySpooler, res.Status);
+        Assert.Equal(1, fake.CallCount);
+        Assert.Equal(PrinterVendor.Canon, fake.LastVendor);
+    }
+
+    private sealed class FakeRasterAdapter : IDocumentRasterPrintAdapter
+    {
+        public int CallCount { get; private set; }
+        public PrinterVendor LastVendor { get; private set; }
+
+        public Task<SpoolerDispatchResult> PrintRasterizedAsync(
+            PrinterInfo targetPrinter,
+            PrintJobRequest request,
+            VendorPrinterProfile profile,
+            CancellationToken cancellationToken = default)
+        {
+            CallCount++;
+            LastVendor = profile.Vendor;
+            return Task.FromResult(SpoolerDispatchResult.Accepted(0, "fake raster accepted"));
+        }
+    }
 }
