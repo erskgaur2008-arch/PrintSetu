@@ -203,6 +203,25 @@ public sealed class ApiSecurityAndWorkflowTests : IDisposable
             new CreatePriceRuleRequest(shopId, "print", null, "A4", true, false, 1000, 0));
         Assert.Equal(HttpStatusCode.Created, newRuleRes.StatusCode);
 
+        // Signed shop profile export/import (Admin only; tampered envelopes rejected).
+        Assert.Equal(HttpStatusCode.Forbidden, (await counterClient.GetAsync("/api/v1/staff/shop-profile/export")).StatusCode);
+        SignedShopProfileEnvelope exported = (await adminClient.GetFromJsonAsync<SignedShopProfileEnvelope>(
+            "/api/v1/staff/shop-profile/export", JsonOptions))!;
+        Assert.Equal("printsetu-shop-profile-v1", exported.Format);
+        Assert.Equal("ECDSA-P256-SHA256", exported.Algorithm);
+
+        SignedShopProfileEnvelope tamperedProfile = exported with
+        {
+            CanonicalPayloadJson = exported.CanonicalPayloadJson.Replace("Shakti Digital Prints", "Evil Prints", StringComparison.Ordinal),
+        };
+        Assert.Equal(
+            HttpStatusCode.BadRequest,
+            (await adminClient.PostAsJsonAsync("/api/v1/staff/shop-profile/import", tamperedProfile)).StatusCode);
+
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await adminClient.PostAsJsonAsync("/api/v1/staff/shop-profile/import", exported)).StatusCode);
+
         // Revoke Counter device — its existing token must fail immediately (401).
         Assert.Equal(HttpStatusCode.OK, (await adminClient.PostAsync($"/api/v1/staff/devices/{counterDevice.DeviceId}/revoke", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await counterClient.GetAsync("/api/v1/staff/jobs")).StatusCode);

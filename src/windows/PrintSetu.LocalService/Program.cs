@@ -72,6 +72,7 @@ builder.Services.AddSingleton(serviceState);
 builder.Services.AddSingleton(diagnosticsProvider);
 builder.Services.AddSingleton(documentVault);
 builder.Services.AddSingleton<PairingAndTokenService>();
+builder.Services.AddSingleton<ShopProfileSignatureService>();
 builder.Services.AddSingleton<IPrintProvider>(_ => PrintProviderFactory.CreateDefault());
 builder.Services.AddSingleton<SqlitePragmaInterceptor>();
 builder.Services.AddDbContext<PrintSetuDbContext>((sp, options) =>
@@ -198,6 +199,28 @@ if (!string.IsNullOrWhiteSpace(customerWebRoot) && Directory.Exists(customerWebR
         {
             FileProvider = fileProvider,
             RequestPath = string.Empty,
+            ServeUnknownFileTypes = false,
+        });
+    }
+}
+
+string? shopSiteRoot = builder.Configuration["PrintSetu:ShopSiteRoot"];
+if (!string.IsNullOrWhiteSpace(shopSiteRoot) && Directory.Exists(shopSiteRoot))
+{
+    string resolvedSiteRoot = Path.GetFullPath(shopSiteRoot);
+    string resolvedVault = Path.GetFullPath(vaultPath);
+    if (!resolvedSiteRoot.StartsWith(resolvedVault, StringComparison.OrdinalIgnoreCase))
+    {
+        Microsoft.Extensions.FileProviders.PhysicalFileProvider siteProvider = new(resolvedSiteRoot);
+        app.UseDefaultFiles(new DefaultFilesOptions
+        {
+            FileProvider = siteProvider,
+            RequestPath = "/site",
+        });
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            FileProvider = siteProvider,
+            RequestPath = "/site",
             ServeUnknownFileTypes = false,
         });
     }

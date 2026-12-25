@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using PrintSetu.Contracts;
+using PrintSetu.Core;
 using PrintSetu.Data;
 using PrintSetu.Data.Audit;
 using PrintSetu.Data.Entities;
@@ -599,6 +600,71 @@ public static class PrintSetuApiEndpoints
                 rule.Id, service.Code, rule.CounterId, rule.PaperSize,
                 rule.IsColour, rule.IsDuplex, rule.UnitPricePaise, rule.MinChargePaise,
                 rule.CurrencyCode, rule.RuleVersion));
+        });
+
+        staff.MapGet("/shop-profile/export", async (
+            HttpContext http, PrintSetuDbContext db, PairingAndTokenService auth,
+            ShopProfileSignatureService signer, TimeProvider timeProvider, CancellationToken ct) =>
+        {
+            var (device, err) = await RequireStaffAsync(http, db, auth, ct, StaffRoles.Admin);
+            if (err is not null || device is null)
+            {
+                return err!;
+            }
+
+            Shop? shop = await db.Shops.AsNoTracking().FirstOrDefaultAsync(s => s.Id == device.ShopId, ct);
+            if (shop is null)
+            {
+                return Results.NotFound(new ApiError("shop_not_found", "Shop was not found."));
+            }
+
+            ShopProfilePayload payload = new(
+                shop.Slug, shop.Name, shop.Address, shop.Phone, shop.WhatsApp,
+                shop.OpeningHoursJson, shop.SupportInfo, shop.CurrencyCode,
+                timeProvider.GetUtcNow().ToUnixTimeMilliseconds());
+
+            SignedShopProfileEnvelope envelope = signer.Sign(payload);
+            return Results.Ok(envelope);
+        });
+
+        staff.MapPost("/shop-profile/import", async (
+            SignedShopProfileEnvelope envelope, HttpContext http, PrintSetuDbContext db,
+            PairingAndTokenService auth, AuditLogger audit, TimeProvider timeProvider, CancellationToken ct) =>
+        {
+            var (device, err) = await RequireStaffAsync(http, db, auth, ct, StaffRoles.Admin);
+            if (err is not null || device is null)
+            {
+                return err!;
+            }
+
+            var (isValid, payload, errCode, errMsg) = ShopProfileSignatureService.Verify(envelope);
+            if (!isValid || payload is null)
+            {
+                return Results.BadRequest(new ApiError(errCode ?? "invalid_signature", errMsg ?? "Invalid signed shop profile."));
+            }
+
+            Shop? shop = await db.Shops.FirstOrDefaultAsync(s => s.Id == device.ShopId, ct);
+            if (shop is null)
+            {
+                return Results.NotFound(new ApiError("shop_not_found", "Shop was not found."));
+            }
+
+            shop.Name = payload.Name.Trim();
+            shop.Address = payload.Address.Trim();
+            shop.Phone = payload.Phone.Trim();
+            shop.WhatsApp = payload.WhatsApp.Trim();
+            shop.OpeningHoursJson = string.IsNullOrWhiteSpace(payload.OpeningHoursJson) ? "{}" : payload.OpeningHoursJson;
+            shop.SupportInfo = payload.SupportInfo.Trim();
+            shop.UpdatedAtMs = timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
+
+            audit.Add(shop.Id, "device", device.DeviceId, "shop_profile_imported", "shop", shop.Id, new Dictionary<string, object?>
+            {
+                ["keyId"] = envelope.KeyId,
+                ["name"] = shop.Name,
+            });
+            await db.SaveChangesAsync(ct);
+
+            return Results.Ok(new { shopId = shop.Id, name = shop.Name, keyId = envelope.KeyId, updatedAtMs = shop.UpdatedAtMs });
         });
 
         return app;

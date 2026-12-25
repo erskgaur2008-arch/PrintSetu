@@ -173,3 +173,22 @@ public sealed record StaffJobSummaryDto(
     string PaymentStatus,
     long CreatedAtMs,
     long UpdatedAtMs);
+
+public sealed record ShopProfilePayload(
+    string Slug,
+    string Name,
+    string Address,
+    string Phone,
+    string WhatsApp,
+    string OpeningHoursJson,
+    string SupportInfo,
+    string CurrencyCode,
+    long ExportedAtMs);
+
+public sealed record SignedShopProfileEnvelope(
+    string Format,
+    string Algorithm,
+    string KeyId,
+    string PublicKeySpkiBase64,
+    string CanonicalPayloadJson,
+    string SignatureBase64);
