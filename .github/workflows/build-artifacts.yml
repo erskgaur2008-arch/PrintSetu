@@ -60,7 +60,13 @@ jobs:
         run: |
           dotnet tool install --global wix --version 5.0.2
           New-Item -ItemType Directory -Force -Path artifacts | Out-Null
-          wix build build/windows/PrintSetu.wxs -arch x64 -o artifacts/PrintSetu-Setup-unsigned.msi
+          Push-Location build/windows
+          try {
+            wix build PrintSetu.wxs -arch x64 -o ../../artifacts/PrintSetu-Setup-unsigned.msi
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            Pop-Location
+          }
           $hash = (Get-FileHash artifacts/PrintSetu-Setup-unsigned.msi -Algorithm SHA256).Hash.ToLower()
           "$hash  PrintSetu-Setup-unsigned.msi" | Out-File -Encoding ascii artifacts/SHA256SUMS.txt
           Get-Content artifacts/SHA256SUMS.txt
