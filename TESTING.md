@@ -102,5 +102,21 @@ For each release, record:
 - Backup/restore result.
 - Explicit approval for publishing/releasing.
 
-## 7. Current baseline
-No implementation or tests are asserted by this initial document. Update `PROGRESS.md` only after tests actually run.
+## 7. Current baseline (2026-12-25)
+Automated verification on Linux VM (Ubuntu 24.04, `.NET 10.0.115`, `Node 22.23.5`, `OpenJDK 21.0.13`, `Gradle 8.8`):
+- `.NET 10` Release build (`PrintSetu.CrossPlatform.slnf`): **0 warnings, 0 errors** (9 projects).
+- `PrintSetu.Core.Tests`: **60/60 passed** (settings, pricing, job state machine, remote E2EE crypto, passport/ID layout, UPI QR).
+- `PrintSetu.Printing.Tests`: **18/18 passed** (page ranges, PDF/image inspection, capability matching, test page generation).
+- `PrintSetu.Data.Tests`: **11/11 passed** (SQLite migrations/integrity, document vault, retention, encrypted backups, job engine recovery, billing/loyalty/daily reports).
+- `PrintSetu.LocalService.Tests`: **4/4 passed** (Named Pipe IPC, API auth/RBAC/upload tokens, signed shop profiles, disabled remote status).
+- Web apps (`customer-page` + `shop-site` Vitest): **4/4 + 4/4 passed** (verified in Phases 7 & 8).
+- Android (`:core:common:test`): **3/3 passed**; `app-customer`, `app-counter`, and `app-admin` debug APKs built (8.5 MB each).
+- Static checks: `audit_licenses_and_readiness.py` (**PASSED**, 10 NuGet + 18 npm + 7 Android Gradle coords), `check_repo_hygiene.py` (**PASSED**, 147 files), `PrintSetu.wxs` valid XML, `ci.yml` & `printsetu-v1.yaml` valid YAML.
+
+- GitHub Actions PR #1 (`51755012195`, commit `4a0eedf`): **7/7 jobs PASSED** — Gitleaks (7s), Hygiene+Audit (6s), Shop Website (9s), QR Customer Web (12s), `.NET 10` Linux (33s), **`windows-latest` full solution incl. WPF `PrintSetu.Desktop` + SQLite backup + Named Pipe ACL tests (1m27s)**, and Android unit tests + debug APKs (2m14s).
+
+**Not yet verified (requires real physical hardware, signing keys, or deployed cloud):**
+- Physical Windows Print Spooler output, scaling/duplex/colour accuracy, consumables reporting, and `ADR 0009` rasterizer selection.
+- WiX `.msi` build, Authenticode signing, install/repair/upgrade/uninstall on Windows 10 22H2 / Windows 11.
+- Real Android Chrome / iOS Safari QR tests over LAN Wi-Fi TLS (`ADR 0004`) and APK tests on physical Android phones.
+- External cellular-network remote printing through a deployed PrintSetu-owned `wss://` relay.

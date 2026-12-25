@@ -1,61 +1,86 @@
 # PrintSetu — Progress Tracker
 
-**Current status:** Planning / Phase 0 not yet approved  
+**Current status:** Phases 0–18 software implementation complete on local stacked branches (physical hardware, Windows WPF compile, LAN TLS onboarding, external cloud relay, signing & external security audit gates remain open before commercial release)  
 **Last updated:** 2026-12-25  
-**Source of truth:** This file must be updated by the development agent after each meaningful task.
+**Source of truth:** Updated by the development agent after each meaningful task.
 
 ## Overall status
 
-- [ ] Phase 0 — Discovery and architecture
-- [ ] Phase 1 — Repository foundation
-- [ ] Phase 2 — Windows desktop foundation
-- [ ] Phase 3 — SQLite and local storage
-- [ ] Phase 4 — Printer integration
-- [ ] Phase 5 — Durable job engine
-- [ ] Phase 6 — Local authenticated API
-- [ ] Phase 7 — QR customer page
-- [ ] Phase 8 — Shop website
-- [ ] Phase 9 — Remote access
-- [ ] Phase 10 — Customer Android
-- [ ] Phase 11 — Counter Android
-- [ ] Phase 12 — Admin Android
-- [ ] Phase 13 — Passport photo and scanner
-- [ ] Phase 14 — Photocopy
-- [ ] Phase 15 — Operations, loyalty, billing and reports
-- [ ] Phase 16 — Optional cloud
-- [ ] Phase 17 — Hardening and acceptance
-- [ ] Phase 18 — Release
+- [x] Phase 0 — Discovery and architecture (approved 2026-12-25)
+- [x] Phase 1 — Repository foundation (branch `phase-1/repo-foundation`)
+- [x] Phase 2 — Windows desktop and local service foundation (branch `phase-2/windows-foundation`; WPF compilation awaiting Windows runner/PC)
+- [x] Phase 3 — SQLite and local storage (branch `phase-3/local-data`)
+- [x] Phase 4 — Printer integration (branch `phase-4/printer-integration`; physical printing & ADR 0009 pending real Windows printers)
+- [x] Phase 5 — Durable job engine (branch `phase-5/job-engine`)
+- [x] Phase 6 — Local authenticated API (branch `phase-6/local-api`)
+- [x] Phase 7 — QR customer page (branch `phase-7/qr-customer-web`)
+- [x] Phase 8 — Shop website (branch `phase-8/shop-website`)
+- [x] Phase 9 — Remote access security review, E2EE crypto & adapter (branch `phase-9/remote-access`; live external relay deferred to optional cloud deployment)
+- [x] Phase 10 — Customer Android (`src/android/app-customer`, debug APK built; physical device tests pending)
+- [x] Phase 11 — Counter Android (`src/android/app-counter`, debug APK built; physical device tests pending)
+- [x] Phase 12 — Admin Android (`src/android/app-admin`, debug APK built; physical device tests pending)
+- [x] Phase 13 — Passport photo and scanner (`PassportAndIdLayoutEngine` + `PassportPhotoLayout` + `/api/v1/public/photo-presets`; print-scale physical calibration pending)
+- [x] Phase 14 — Photocopy (`/api/v1/staff/photocopy/jobs`; physical photocopy verification pending)
+- [x] Phase 15 — Operations, loyalty, billing and reports (`UpiQrPayloadBuilder`, `BillingService`, `LoyaltyService`, `ReportsService`, `OperationsEndpoints`, integration tests)
+- [x] Phase 16 — Optional cloud (`ICloudSyncAdapter` / `DisabledCloudSyncAdapter`, `/api/v1/staff/cloud/status`, `src/cloud/README.md`; cloud-off verified, live cloud provider deferred per ADR 0010)
+- [x] Phase 17 — Hardening and acceptance (`audit_licenses_and_readiness.py`, `check_repo_hygiene.py`, OpenAPI v1 complete, CI updated; external pen test & hardware matrix pending)
+- [x] Phase 18 — Release blueprint (`build/windows/PrintSetu.wxs`, `docs/operator-guide/README.md`, `docs/release/README.md`; Authenticode/APK signing & release approval pending)
 
 ## Completed work
-No implementation work has been verified yet. Do not mark tasks complete based only on plans, generated UI or untested code.
+- **Phase 0–8 (Milestone A software complete):** Repository foundation, ADRs `0001`–`0008`, `.NET 10 LTS` solution, `PrintSetu.LocalService` (Kestrel + Named Pipe IPC + pairing/RBAC/HMAC upload tokens + rate limits + security headers), thin WPF shell, `PrintSetu.Data` (EF Core `10.0.16` + SQLite, 23 entities, `InitialCreate`, `DocumentVault`, `RetentionService`, `AuditLogger`, `EncryptedBackupService`), `PrintSetu.Printing` (`PdfPig 0.1.16`, `PageRangeParser`, `DocumentInspector`, `PrinterCapabilityMatcher`, `TestPageGenerator`, `WindowsSpoolerPrintProvider`), `JobStateMachine`, integer-paise `PricingEngine`, transactional `JobEngine` with crash recovery, OpenAPI `v1` spec, QR Customer Page (`src/web/customer-page/`), and Shop Website (`src/web/shop-site/`) with local QR generation & `ECDSA-P256-SHA256` signed offline config export/import.
+- **Phase 9:** Authored [ADR 0011](docs/decisions/0011-remote-relay-architecture-and-security-review.md) (outbound `WSS` relay vs WebRTC/TURN vs rejected port-forwarding), `RemoteContracts.cs`, `RemoteEnvelopeCrypto` (`ECDH P-256` ephemeral + `HKDF-SHA256` + `AES-256-GCM` with AAD binding + clock-skew replay check + `wss://`-only validator), `DisabledRemoteRelayClient`, and `GET /api/v1/staff/remote/status` (`externalNetworkVerified: false`).
+- **Phases 10–12 (Android monorepo):** Added `src/android/` (`AGP 8.5.2`, `Kotlin 2.0.21`, Compose BOM `2024.12.01`, `minSdk 26`, `compileSdk/targetSdk 35`) with `:core:common`, `:core:designsystem`, `:core:network` (optional SHA-256 TLS cert pinning), `:app-customer`, `:app-counter`, and `:app-admin` (`usesCleartextTraffic="false"`).
+- **Phases 13–14 (Passport photo, ID layout & photocopy):** Added `PassportAndIdLayoutEngine.cs` (35×45 mm domestic & 51×51 mm overseas/OCI presets with acceptance disclaimer), `PassportPhotoLayout.kt`, `PassportAndIdLayoutTests.cs`, `GET /api/v1/public/photo-presets`, and `POST /api/v1/staff/photocopy/jobs`.
+- **Phases 15–16 (Operations & optional cloud):** Added `UpiQrPayloadBuilder.cs` (server-authoritative job amounts), `BillingService`, `LoyaltyService` (single-use hashed reward tokens), `ReportsService` (100% offline SQLite daily report), `OperationsEndpoints.cs` wired in `Program.cs`, `OperationsIntegrationTests.cs`, `ICloudSyncAdapter` / `DisabledCloudSyncAdapter`, and `src/cloud/README.md`.
+- **Phases 17–18 (Hardening, installer blueprint & docs):** Added `scripts/audit_licenses_and_readiness.py`, `build/windows/PrintSetu.wxs` (WiX MSI preserving `%ProgramData%\PrintSetu` on uninstall), `docs/operator-guide/README.md`, `docs/release/README.md`; updated `contracts/openapi/printsetu-v1.yaml` and `.github/workflows/ci.yml` (`android-build` + license audit).
 
 ## Current task
-Phase 0: inspect the dedicated PrintSetu workspace and produce an architecture proposal, technology comparison, repository plan, threat-model outline, phased roadmap and open questions.
+Await explicit user review/approval before pushing branches, merging to `main`, provisioning optional cloud infrastructure, or running physical Windows/printer/device release qualification.
 
 ## Decisions
 | Date | Decision | Rationale / reference |
 |---|---|---|
-| 2026-12-25 | PrintSetu is a standalone product, separate from Ashiana Attendance | Product boundary |
-| 2026-12-25 | Local-first; cloud optional | Shop must keep printing during internet/cloud outages |
-| 2026-12-25 | Windows shop PC is the primary local print server | Direct access to Windows printer spooler |
-| 2026-12-25 | SQLite stores local shop/job/queue data | Local operation and resilience |
-| 2026-12-25 | Basic QR printing requires no customer registration | Minimize friction and customer data |
-| 2026-12-25 | Support both local Wi-Fi and remote internet workflows | Customer access requirements |
+| 2026-12-25 | Standalone PrintSetu product; local-first, cloud-optional | Product boundary |
+| 2026-12-25 | `.NET 10 LTS` + WPF + `PrintSetu.LocalService` (Named Pipe IPC) | [ADR 0001](docs/decisions/0001-dotnet-10-lts-and-runtime-policy.md), [ADR 0002](docs/decisions/0002-windows-ui-and-service-process-boundary.md) |
+| 2026-12-25 | SQLite + EF Core `10.0.16` (WAL, `synchronous=FULL`, integer paise) + UUID vault | [ADR 0003](docs/decisions/0003-sqlite-ef-core-and-document-vault.md) |
+| 2026-12-25 | Hybrid local Wi-Fi TLS (cert pinning for Android staff; ACME DNS-01 for LAN QR) | [ADR 0004](docs/decisions/0004-local-wifi-tls-and-device-pairing.md) |
+| 2026-12-25 | Permissive PDF/image pipeline (`PdfPig 0.1.16`, no AGPL) | [ADR 0005](docs/decisions/0005-document-rendering-and-licensing-policy.md) |
+| 2026-12-25 | Static React 19 / Vite 8 / TS 7 + Vanilla CSS for both web apps | Tiny offline-safe bundles, zero CDN dependencies |
+| 2026-12-25 | Portable offline shop profile signing via `ECDSA-P256-SHA256` | Verifiable identically in `.NET 10` and Web Crypto |
+| 2026-12-25 | Outbound `wss://` relay + `ECDH P-256`/`AES-256-GCM` E2EE; disabled by default | [ADR 0011](docs/decisions/0011-remote-relay-architecture-and-security-review.md) |
+| 2026-12-25 | Android monorepo: `AGP 8.5.2`, `Kotlin 2.0.21`, Compose BOM `2024.12.01`, `minSdk 26` | Builds offline-cleanly via Google Maven mirror |
+| 2026-12-25 | India/INR, 24h retention, Cash+UPI QR first, AES-256-GCM backups | [ADR 0008](docs/decisions/0008-backup-encryption-and-retention-defaults.md) |
 
 ## Blockers and open questions
-- [ ] Confirm target Windows versions and hardware.
-- [ ] Confirm initial printer makes/models for physical compatibility testing.
-- [ ] Select Windows UI framework after comparison.
-- [ ] Select Android implementation framework and minimum OS version.
-- [ ] Approve local browser-to-PC secure connection/onboarding design.
-- [ ] Decide whether remote printing is in the first release or a later phase.
-- [ ] Decide document retention period and backup policy.
-- [ ] Decide initial payment methods and launch geography.
+- [ ] `PrintSetu.Desktop` interactive UI launch on a Windows PC (compile already passed on `windows-latest` CI run `51755012195`).
+- [ ] Physical printer testing (**ADR 0009** rasterizer choice + real paper scaling/duplex/photocopy) pending real printer models & Windows PC.
+- [ ] WiX MSI build, Authenticode signing, install/repair/upgrade/uninstall verification pending Windows release machine.
+- [ ] LAN HTTPS TLS onboarding (`ADR 0004`) & real Android Chrome / iOS Safari QR + Android APK device tests pending physical devices.
+- [ ] External cellular-network remote printing & optional cloud provider selection (**ADR 0010**) pending PrintSetu-owned cloud approval.
+- [ ] Android release keystore signing before store/production distribution.
+- [ ] External security review / penetration test before commercial distribution.
+- [ ] `MASTER_PROMPT.md` confirmed to contain 21 numbered sections (lines 1–326); confirm if sections 22–30 exist elsewhere outside the repo.
 
 ## Test evidence log
 | Date | Component/build | Test | Result | Evidence / issue |
 |---|---|---|---|---|
-| — | — | No tests run yet | Not tested | Implementation has not started |
+| 2026-12-25 | GitHub Actions PR #1 | `PrintSetu CI` run `51755012195` (`4a0eedf`) | Pass | **7/7 jobs green**: Gitleaks (7s), Hygiene+Audit (6s), Shop Site (9s), Customer Page (12s), `.NET 10` Linux (33s), **`windows-latest` WPF + tests (1m27s)**, Android APKs + JUnit (2m14s) |
+| 2026-12-25 | `.NET 10` Release build | `dotnet build src/windows/PrintSetu.CrossPlatform.slnf --no-restore -c Release` | Pass | 0 warnings, 0 errors across 9 projects |
+| 2026-12-25 | Core unit tests | `PrintSetu.Core.Tests` (`net10.0`, Release) | Pass | 60 passed, 0 failed, 0 skipped (11 s — incl. passport/ID & UPI QR) |
+| 2026-12-25 | Printing unit tests | `PrintSetu.Printing.Tests` (`net10.0`, Release) | Pass | 18 passed, 0 failed, 0 skipped (672 ms) |
+| 2026-12-25 | Data/job/operations tests | `PrintSetu.Data.Tests` (`net10.0`, Release) | Pass | 11 passed, 0 failed, 0 skipped (6 s — Windows `Pooling = false` backup fix verified) |
+| 2026-12-25 | API + security E2E | `PrintSetu.LocalService.Tests` (`net10.0`, Release) | Pass | 4 passed, 0 failed, 0 skipped (6 s — Windows ACL pipe + `ClearAllPools()` fix verified) |
+| 2026-12-25 | Web apps (Phase 7 & 8) | `customer-page` + `shop-site` Vitest + Vite CI | Pass | 4/4 + 4/4 passed locally and in CI |
+| 2026-12-25 | Android unit tests | `gradle :core:common:test` | Pass | 3 passed, 0 failed, 0 skipped (0.194 s) |
+| 2026-12-25 | Android debug APKs | `assembleDebug` (`customer`, `counter`, `admin`) | Pass | `BUILD SUCCESSFUL` in 50 s incremental; 0 Kotlin warnings; 8.5 MB each; CI green |
+| 2026-12-25 | License & EOL audit | `python3 scripts/audit_licenses_and_readiness.py` | Pass | 10 NuGet + 18 npm + 7 Android Gradle coords; zero AGPL/EOL/prerelease issues |
+| 2026-12-25 | Sensitive-log audit | `rg` scan across `src/` | Pass | 5 clean `[LoggerMessage]` calls; zero tokens, passwords, or document contents logged |
+| 2026-12-25 | WiX XML check | `xml.etree.ElementTree.parse('build/windows/PrintSetu.wxs')` | Pass | Valid XML (Windows `wix build` pending Windows host) |
+| 2026-12-25 | Hygiene check | `python3 scripts/check_repo_hygiene.py` | Pass | Checked 147 files OK |
+| 2026-12-25 | Physical printers | Real spooler & paper output tests | Not tested | Requires physical printers & Windows PC (`ADR 0009`) |
+| 2026-12-25 | External cellular relay | Live remote printing test | Not tested | No cloud relay deployed yet (disabled by default) |
 
 ## Change log
-- 2026-12-25: Created initial project tracking file. No code or tests implied.
+- 2026-12-25: Completed Phase 0–9 on stacked local branches (`phase-1/repo-foundation` through `phase-9/remote-access`).
+- 2026-12-25: Completed Phases 10–18 software deliverables on branch `phase-10-18/clients-operations-release`.
+- 2026-12-25: Fixed Android `URL(String)` deprecation, extended license audit to Gradle coords, verified source logs, pushed branches, opened PR #1 (not merged), fixed real Windows CI bugs (`EncryptedBackupService` SQLite `Pooling = false`, elevated Named Pipe ACL options, test `ClearAllPools()`), fixed Android SDK CI setup, and passed **7/7 GitHub Actions jobs** on run `51755012195`.

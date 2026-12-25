@@ -1,0 +1,184 @@
+using System.Text.Json;
+using PrintSetu.Contracts;
+using PrintSetu.Core;
+using PrintSetu.LocalService.Security;
+
+namespace PrintSetu.LocalService;
+
+/// <summary>
+/// Dispatches validated Named Pipe IPC requests to local service operations.
+/// </summary>
+public sealed partial class IpcCommandDispatcher
+{
+    public const int MaxMessageBytes = 64 * 1024; // 64 KiB cap for IPC control messages
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+    };
+
+    private readonly LocalServiceState _state;
+    private readonly ServiceDiagnosticsProvider _diagnostics;
+    private readonly PairingAndTokenService _pairing;
+    private readonly ILogger<IpcCommandDispatcher> _logger;
+
+    public IpcCommandDispatcher(
+        LocalServiceState state,
+        ServiceDiagnosticsProvider diagnostics,
+        PairingAndTokenService pairing,
+        ILogger<IpcCommandDispatcher> logger)
+    {
+        _state = state;
+        _diagnostics = diagnostics;
+        _pairing = pairing;
+        _logger = logger;
+    }
+
+    public async Task<IpcResponse> HandleRawLineAsync(string rawLine, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(rawLine))
+        {
+            return ErrorResponse(string.Empty, "empty_request", "IPC request line cannot be empty.");
+        }
+
+        if (System.Text.Encoding.UTF8.GetByteCount(rawLine) > MaxMessageBytes)
+        {
+            return ErrorResponse(string.Empty, "payload_too_large", $"IPC message exceeds {MaxMessageBytes} bytes.");
+        }
+
+        IpcRequest? request;
+        try
+        {
+            request = JsonSerializer.Deserialize<IpcRequest>(rawLine, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            return ErrorResponse(string.Empty, "invalid_json", "IPC request could not be parsed as valid JSON.");
+        }
+
+        if (request is null || string.IsNullOrWhiteSpace(request.Command))
+        {
+            return ErrorResponse(request?.RequestId ?? string.Empty, "invalid_request", "IPC command is required.");
+        }
+
+        if (request.ProtocolVersion != IpcCommands.CurrentProtocolVersion)
+        {
+            return ErrorResponse(
+                request.RequestId,
+                "unsupported_protocol_version",
+                $"Unsupported IPC protocol version '{request.ProtocolVersion}'. Expected '{IpcCommands.CurrentProtocolVersion}'.");
+        }
+
+        try
+        {
+            return request.Command switch
+            {
+                IpcCommands.Ping => OkResponse(request.RequestId, new { status = "pong", utcNow = DateTimeOffset.UtcNow }),
+                IpcCommands.GetHealth => OkResponse(
+                    request.RequestId,
+                    _diagnostics.BuildHealth(_state.CurrentSettings, _state.DatabaseStatus, _state.VaultStatus)),
+                IpcCommands.GetSettings => OkResponse(request.RequestId, _state.CurrentSettings),
+                IpcCommands.GetDiagnostics => OkResponse(
+                    request.RequestId,
+                    _diagnostics.BuildDiagnostics(_state.CurrentSettings, _state.DataDirectory, _state.StartupWarnings)),
+                IpcCommands.UpdateSettings => await HandleUpdateSettingsAsync(request, cancellationToken)
+                    .ConfigureAwait(false),
+                IpcCommands.CreatePairingCode => HandleCreatePairingCode(request),
+                _ => ErrorResponse(request.RequestId, "unknown_command", $"Unknown IPC command '{request.Command}'."),
+            };
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogCommandError(_logger, ex, request.Command);
+            return ErrorResponse(request.RequestId, "internal_error", "An internal service error occurred.");
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Unhandled error executing IPC command {Command}")]
+    private static partial void LogCommandError(ILogger logger, Exception ex, string command);
+
+    private IpcResponse HandleCreatePairingCode(IpcRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.PayloadJson))
+        {
+            return ErrorResponse(request.RequestId, "missing_payload", "Pairing code request payload is required.");
+        }
+
+        CreatePairingCodeRequest? req;
+        try
+        {
+            req = JsonSerializer.Deserialize<CreatePairingCodeRequest>(request.PayloadJson, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            return ErrorResponse(request.RequestId, "invalid_payload", "Pairing code payload is invalid JSON.");
+        }
+
+        if (req is null)
+        {
+            return ErrorResponse(request.RequestId, "invalid_payload", "Pairing code payload cannot be null.");
+        }
+
+        try
+        {
+            PairingCodeResponse created = _pairing.CreatePairingCode(req);
+            return OkResponse(request.RequestId, created);
+        }
+        catch (ArgumentException ex)
+        {
+            return ErrorResponse(request.RequestId, "invalid_request", ex.Message);
+        }
+    }
+
+    private async Task<IpcResponse> HandleUpdateSettingsAsync(IpcRequest request, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.PayloadJson))
+        {
+            return ErrorResponse(request.RequestId, "missing_payload", "Settings update payload is required.");
+        }
+
+        UpdateLocalServiceSettingsRequest? update;
+        try
+        {
+            update = JsonSerializer.Deserialize<UpdateLocalServiceSettingsRequest>(request.PayloadJson, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            return ErrorResponse(request.RequestId, "invalid_payload", "Settings update payload is invalid JSON.");
+        }
+
+        if (update is null)
+        {
+            return ErrorResponse(request.RequestId, "invalid_payload", "Settings update payload cannot be null.");
+        }
+
+        (bool ok, LocalServiceSettings? saved, ApiError? error) =
+            await _state.UpdateSettingsAsync(update, cancellationToken).ConfigureAwait(false);
+
+        return ok && saved is not null
+            ? OkResponse(request.RequestId, saved)
+            : new IpcResponse(
+                IpcCommands.CurrentProtocolVersion,
+                request.RequestId,
+                Ok: false,
+                Error: error ?? new ApiError("invalid_settings", "Settings update failed."));
+    }
+
+    public static string SerializeResponse(IpcResponse response) =>
+        JsonSerializer.Serialize(response, JsonOptions);
+
+    private static IpcResponse OkResponse<T>(string requestId, T payload) =>
+        new(
+            IpcCommands.CurrentProtocolVersion,
+            requestId,
+            Ok: true,
+            PayloadJson: JsonSerializer.Serialize(payload, JsonOptions));
+
+    private static IpcResponse ErrorResponse(string requestId, string code, string message) =>
+        new(
+            IpcCommands.CurrentProtocolVersion,
+            requestId,
+            Ok: false,
+            Error: new ApiError(code, message));
+}

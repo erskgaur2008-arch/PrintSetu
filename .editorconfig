@@ -1,0 +1,47 @@
+# PrintSetu — EditorConfig
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{json,jsonc,yml,yaml,xml,props,targets,csproj,sln,slnx,md}]
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.{ts,tsx,js,jsx,mjs,cjs,css,html}]
+indent_size = 2
+
+[*.{kt,kts}]
+indent_size = 4
+max_line_length = 120
+
+[*.{cs,csx}]
+indent_size = 4
+dotnet_sort_system_directives_first = true
+csharp_style_namespace_declarations = file_scoped:warning
+csharp_style_var_for_built_in_types = false:suggestion
+csharp_style_var_when_type_is_apparent = true:suggestion
+csharp_prefer_braces = true:warning
+dotnet_diagnostic.CS8600.severity = warning
+dotnet_diagnostic.CS8602.severity = warning
+dotnet_diagnostic.CS8603.severity = warning
+
+[tests/**/*.cs]
+dotnet_diagnostic.CA1707.severity = none
+
+[**/Migrations/*.cs]
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.IDE0161.severity = none
+
+[*.{ps1,psm1,bat,cmd}]
+end_of_line = crlf
+
+[Makefile]
+indent_style = tab

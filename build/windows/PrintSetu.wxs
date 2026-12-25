@@ -1,0 +1,61 @@
+<!--
+  PrintSetu Windows Installer Blueprint (WiX Toolset v5/v6)
+  Build on Windows:
+    wix build build/windows/PrintSetu.wxs -arch x64 -o artifacts/PrintSetu-Setup.msi
+  Sign with Authenticode certificate before commercial distribution.
+  Uninstall deliberately preserves %ProgramData%\PrintSetu so shop databases & backups are never silently deleted.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="PrintSetu Local Print Server"
+           Manufacturer="PrintSetu"
+           Version="0.1.0.0"
+           UpgradeCode="7A9F4D2E-8C11-4E56-9B0A-4F62C3D8E901"
+           Compressed="yes"
+           Scope="perMachine">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of PrintSetu is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="INSTALLFOLDER" Name="PrintSetu">
+        <Directory Id="ServiceDir" Name="Service" />
+        <Directory Id="DesktopDir" Name="Desktop" />
+        <Directory Id="WebDir" Name="Web" />
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="DataRoot" Name="PrintSetu" />
+    </StandardDirectory>
+
+    <ComponentGroup Id="ServiceComponents" Directory="ServiceDir">
+      <Component Id="LocalServiceExe" Guid="9C2F1E3A-4B5D-4F7A-A1C2-3E4F5A6B7C8D">
+        <File Id="PrintSetuLocalServiceExe" Source="publish/service/PrintSetu.LocalService.exe" KeyPath="yes" />
+        <ServiceInstall Id="PrintSetuServiceInstall"
+                        Name="PrintSetu.LocalService"
+                        DisplayName="PrintSetu Local Print Service"
+                        Description="Local-first authoritative print server and durable job queue for PrintSetu."
+                        Start="auto"
+                        Type="ownProcess"
+                        ErrorControl="normal"
+                        Account="NT SERVICE\PrintSetu.LocalService" />
+        <ServiceControl Id="PrintSetuServiceControl"
+                        Name="PrintSetu.LocalService"
+                        Start="install"
+                        Stop="both"
+                        Remove="uninstall"
+                        Wait="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="DesktopComponents" Directory="DesktopDir">
+      <Component Id="DesktopExe" Guid="1A2B3C4D-5E6F-4A7B-8C9D-0E1F2A3B4C5D">
+        <File Id="PrintSetuDesktopExe" Source="publish/desktop/PrintSetu.Desktop.exe" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="MainFeature" Title="PrintSetu" Level="1">
+      <ComponentGroupRef Id="ServiceComponents" />
+      <ComponentGroupRef Id="DesktopComponents" />
+    </Feature>
+  </Package>
+</Wix>

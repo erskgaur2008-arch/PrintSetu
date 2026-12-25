@@ -1,0 +1,167 @@
+import type {
+  ApiErrorPayload,
+  JobReceipt,
+  JobStatus,
+  PrintConfig,
+  PublicShop,
+  UploadedDocument,
+} from './types';
+
+export class ApiRequestError extends Error {
+  public readonly status: number;
+  public readonly code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '';
+
+async function parseError(response: Response): Promise<ApiRequestError> {
+  try {
+    const body = (await response.json()) as Partial<ApiErrorPayload>;
+    return new ApiRequestError(
+      response.status,
+      body.code ?? 'request_failed',
+      body.message ?? `Request failed (${response.status}).`,
+    );
+  } catch {
+    return new ApiRequestError(response.status, 'request_failed', `Request failed (${response.status}).`);
+  }
+}
+
+export async function fetchPublicShop(slug: string): Promise<PublicShop> {
+  const response = await fetch(`${API_BASE}/api/v1/public/shops/${encodeURIComponent(slug)}`, {
+    headers: { Accept: 'application/json' },
+  });
+  if (!response.ok) {
+    throw await parseError(response);
+  }
+  return (await response.json()) as PublicShop;
+}
+
+export function uploadDocumentWithProgress(
+  slug: string,
+  file: File,
+  onProgress: (percent: number) => void,
+): Promise<UploadedDocument> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${API_BASE}/api/v1/public/shops/${encodeURIComponent(slug)}/uploads`);
+    xhr.responseType = 'json';
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+      }
+    };
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(xhr.response as UploadedDocument);
+      } else {
+        const body = xhr.response as Partial<ApiErrorPayload> | null;
+        reject(
+          new ApiRequestError(
+            xhr.status,
+            body?.code ?? 'upload_failed',
+            body?.message ?? `Upload failed (${xhr.status}).`,
+          ),
+        );
+      }
+    };
+
+    xhr.onerror = () => {
+      reject(new ApiRequestError(0, 'network_error', 'Could not reach the shop print server. Check your Wi-Fi connection.'));
+    };
+
+    xhr.onabort = () => {
+      reject(new ApiRequestError(0, 'upload_aborted', 'Upload was cancelled.'));
+    };
+
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    xhr.send(formData);
+  });
+}
+
+export async function createQuotedJob(
+  slug: string,
+  counterId: string | null,
+  idempotencyKey: string,
+  doc: UploadedDocument,
+  config: PrintConfig,
+): Promise<JobReceipt> {
+  const response = await fetch(`${API_BASE}/api/v1/public/shops/${encodeURIComponent(slug)}/jobs`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({
+      counterId,
+      idempotencyKey,
+      items: [
+        {
+          documentId: doc.documentId,
+          uploadToken: doc.uploadToken,
+          serviceCode: config.serviceCode,
+          paperSize: config.paperSize,
+          colorMode: config.colorMode,
+          orientation: config.orientation,
+          duplexMode: config.duplexMode,
+          scalingMode: config.scalingMode,
+          copies: config.copies,
+          pageRange: config.pageRange.trim() || 'all',
+        },
+      ],
+    }),
+  });
+
+  if (!response.ok) {
+    throw await parseError(response);
+  }
+  return (await response.json()) as JobReceipt;
+}
+
+export async function acceptJobQuote(
+  jobId: string,
+  statusToken: string,
+  expectedQuoteVersion: number,
+  expectedTotalPaise: number,
+): Promise<{ jobId: string; jobNumber: string; status: string }> {
+  const response = await fetch(`${API_BASE}/api/v1/public/jobs/${encodeURIComponent(jobId)}/accept`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'X-Job-Token': statusToken,
+    },
+    body: JSON.stringify({
+      expectedQuoteVersion,
+      expectedTotalPaise,
+    }),
+  });
+
+  if (!response.ok) {
+    throw await parseError(response);
+  }
+  return (await response.json()) as { jobId: string; jobNumber: string; status: string };
+}
+
+export async function fetchJobStatus(jobId: string, statusToken: string): Promise<JobStatus> {
+  const response = await fetch(`${API_BASE}/api/v1/public/jobs/${encodeURIComponent(jobId)}`, {
+    headers: {
+      Accept: 'application/json',
+      'X-Job-Token': statusToken,
+    },
+  });
+
+  if (!response.ok) {
+    throw await parseError(response);
+  }
+  return (await response.json()) as JobStatus;
+}

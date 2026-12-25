@@ -1,0 +1,41 @@
+namespace PrintSetu.Contracts;
+
+/// <summary>
+/// Stable IPC and API error payload.
+/// </summary>
+public sealed record ApiError(string Code, string Message, IReadOnlyDictionary<string, string>? Details = null);
+
+/// <summary>
+/// Versioned JSON-line request envelope sent over the local Named Pipe IPC channel.
+/// </summary>
+public sealed record IpcRequest(
+    int ProtocolVersion,
+    string RequestId,
+    string Command,
+    string? PayloadJson = null);
+
+/// <summary>
+/// Versioned JSON-line response envelope returned by PrintSetu.LocalService.
+/// </summary>
+public sealed record IpcResponse(
+    int ProtocolVersion,
+    string RequestId,
+    bool Ok,
+    string? PayloadJson = null,
+    ApiError? Error = null);
+
+/// <summary>
+/// Canonical IPC command names shared by PrintSetu.LocalService and PrintSetu.Desktop.
+/// </summary>
+public static class IpcCommands
+{
+    public const int CurrentProtocolVersion = 1;
+    public const string DefaultPipeName = "PrintSetu.LocalService.Ipc";
+
+    public const string Ping = "ping";
+    public const string GetHealth = "get_health";
+    public const string GetSettings = "get_settings";
+    public const string UpdateSettings = "update_settings";
+    public const string GetDiagnostics = "get_diagnostics";
+    public const string CreatePairingCode = "create_pairing_code";
+}

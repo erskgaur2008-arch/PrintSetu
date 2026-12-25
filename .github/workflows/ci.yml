@@ -1,0 +1,184 @@
+name: PrintSetu CI
+
+on:
+  push:
+    branches: [main, "phase-*/**"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  hygiene:
+    name: Hygiene, Isolation & Links
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run repository hygiene checks
+        run: python3 scripts/check_repo_hygiene.py
+
+      - name: Run license and EOL readiness audit
+        run: python3 scripts/audit_licenses_and_readiness.py
+
+  secret-scan:
+    name: Secret Scan (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  dotnet-cross-platform:
+    name: .NET 10 Cross-Platform Build & Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check for .NET solution
+        id: check
+        run: |
+          if [ -f "src/windows/PrintSetu.sln" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up .NET 10 LTS
+        if: steps.check.outputs.exists == 'true'
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore, build and test cross-platform projects
+        if: steps.check.outputs.exists == 'true'
+        run: |
+          dotnet restore src/windows/PrintSetu.CrossPlatform.slnf
+          dotnet build src/windows/PrintSetu.CrossPlatform.slnf --no-restore -c Release
+          dotnet test src/windows/PrintSetu.CrossPlatform.slnf --no-build -c Release --verbosity normal
+
+  windows-build:
+    name: Windows Build & Tests (Phase 2+)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check for .NET solution
+        id: check
+        shell: pwsh
+        run: |
+          if (Test-Path "src/windows/PrintSetu.sln") {
+            "exists=true" >> $env:GITHUB_OUTPUT
+          } else {
+            "exists=false" >> $env:GITHUB_OUTPUT
+          }
+
+      - name: Set up .NET 10 LTS
+        if: steps.check.outputs.exists == 'true'
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Build and test Windows solution
+        if: steps.check.outputs.exists == 'true'
+        run: |
+          dotnet restore src/windows/PrintSetu.sln
+          dotnet build src/windows/PrintSetu.sln --no-restore -c Release
+          dotnet test src/windows/PrintSetu.sln --no-build -c Release --verbosity normal
+
+  web-customer-page:
+    name: QR Customer Web (Test & Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/web/customer-page
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install, test and build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm test
+          pnpm build
+
+  web-shop-site:
+    name: Shop Website (Test & Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/web/shop-site
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install, test and build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm test
+          pnpm build
+
+  android-build:
+    name: Android Monorepo (Unit Tests & Debug APKs)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/android
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle 8.8
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.8"
+
+      - name: Accept Android SDK licenses and ensure API 35
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Run unit tests and assemble debug APKs
+        run: gradle --no-daemon :core:common:test :app-customer:assembleDebug :app-counter:assembleDebug :app-admin:assembleDebug

@@ -1,0 +1,103 @@
+using System.IO;
+using System.IO.Pipes;
+using System.Text;
+using System.Text.Json;
+using PrintSetu.Contracts;
+
+namespace PrintSetu.Desktop;
+
+/// <summary>
+/// Thin Named Pipe IPC client communicating with PrintSetu.LocalService.
+/// Contains zero duplicated pricing, queue, or validation rules.
+/// </summary>
+public sealed class LocalServiceIpcClient
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+    };
+
+    private readonly string _pipeName;
+    private readonly TimeSpan _timeout;
+
+    public LocalServiceIpcClient(
+        string pipeName = IpcCommands.DefaultPipeName,
+        TimeSpan? timeout = null)
+    {
+        _pipeName = pipeName;
+        _timeout = timeout ?? TimeSpan.FromSeconds(5);
+    }
+
+    public Task<IpcResponse> GetHealthAsync(CancellationToken cancellationToken = default) =>
+        SendAsync(IpcCommands.GetHealth, payloadJson: null, cancellationToken);
+
+    public Task<IpcResponse> GetDiagnosticsAsync(CancellationToken cancellationToken = default) =>
+        SendAsync(IpcCommands.GetDiagnostics, payloadJson: null, cancellationToken);
+
+    public Task<IpcResponse> GetSettingsAsync(CancellationToken cancellationToken = default) =>
+        SendAsync(IpcCommands.GetSettings, payloadJson: null, cancellationToken);
+
+    public Task<IpcResponse> UpdateSettingsAsync(
+        UpdateLocalServiceSettingsRequest update,
+        CancellationToken cancellationToken = default) =>
+        SendAsync(IpcCommands.UpdateSettings, JsonSerializer.Serialize(update, JsonOptions), cancellationToken);
+
+    public static T? DeserializePayload<T>(IpcResponse response)
+    {
+        if (!response.Ok || string.IsNullOrWhiteSpace(response.PayloadJson))
+        {
+            return default;
+        }
+
+        return JsonSerializer.Deserialize<T>(response.PayloadJson, JsonOptions);
+    }
+
+    private async Task<IpcResponse> SendAsync(string command, string? payloadJson, CancellationToken cancellationToken)
+    {
+        using CancellationTokenSource timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(_timeout);
+
+        PipeOptions options = OperatingSystem.IsWindows()
+            ? PipeOptions.Asynchronous
+            : PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly;
+
+        await using NamedPipeClientStream client = new(
+            serverName: ".",
+            pipeName: _pipeName,
+            direction: PipeDirection.InOut,
+            options: options);
+
+        await client.ConnectAsync(timeoutCts.Token).ConfigureAwait(false);
+
+        IpcRequest request = new(
+            ProtocolVersion: IpcCommands.CurrentProtocolVersion,
+            RequestId: Guid.NewGuid().ToString("N"),
+            Command: command,
+            PayloadJson: payloadJson);
+
+        string requestLine = JsonSerializer.Serialize(request, JsonOptions);
+        byte[] requestBytes = Encoding.UTF8.GetBytes(requestLine + "\n");
+        await client.WriteAsync(requestBytes, timeoutCts.Token).ConfigureAwait(false);
+        await client.FlushAsync(timeoutCts.Token).ConfigureAwait(false);
+
+        using StreamReader reader = new(client, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
+        string? responseLine = await reader.ReadLineAsync(timeoutCts.Token).ConfigureAwait(false);
+
+        if (string.IsNullOrWhiteSpace(responseLine))
+        {
+            return new IpcResponse(
+                IpcCommands.CurrentProtocolVersion,
+                request.RequestId,
+                Ok: false,
+                Error: new ApiError("empty_response", "Local service closed the IPC channel without replying."));
+        }
+
+        IpcResponse? response = JsonSerializer.Deserialize<IpcResponse>(responseLine, JsonOptions);
+        return response ?? new IpcResponse(
+            IpcCommands.CurrentProtocolVersion,
+            request.RequestId,
+            Ok: false,
+            Error: new ApiError("invalid_response", "Local service returned an unreadable IPC response."));
+    }
+}
