@@ -25,6 +25,9 @@ jobs:
       - name: Run repository hygiene checks
         run: python3 scripts/check_repo_hygiene.py
 
+      - name: Run license and EOL readiness audit
+        run: python3 scripts/audit_licenses_and_readiness.py
+
   secret-scan:
     name: Secret Scan (Gitleaks)
     runs-on: ubuntu-latest
@@ -149,3 +152,30 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm test
           pnpm build
+
+  android-build:
+    name: Android Monorepo (Unit Tests & Debug APKs)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/android
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle 8.8
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.8"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Run unit tests and assemble debug APKs
+        run: gradle --no-daemon :core:common:test :app-customer:assembleDebug :app-counter:assembleDebug :app-admin:assembleDebug

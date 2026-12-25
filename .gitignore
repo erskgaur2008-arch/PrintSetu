@@ -33,6 +33,7 @@ TestResults/
 publish/
 [Dd]ebug/
 [Rr]elease/
+!/docs/release/
 x64/
 x86/
 ARM64/
@@ -63,7 +64,12 @@ pnpm-debug.log*
 # Android / Gradle / Kotlin
 .gradle/
 build/
-!build/README.md
+!/build/
+/build/*
+!/build/README.md
+!/build/windows/
+/build/windows/*
+!/build/windows/*.wxs
 local.properties
 captures/
 .externalNativeBuild/

@@ -143,13 +143,20 @@ Recorded in [docs/decisions/](docs/decisions/README.md):
 - [ADR 0003](docs/decisions/0003-sqlite-ef-core-and-document-vault.md) — SQLite + EF Core 10 (`WAL`, `synchronous=FULL`, integer minor units / paise) + opaque UUID document vault.
 - [ADR 0004](docs/decisions/0004-local-wifi-tls-and-device-pairing.md) — Hybrid local Wi-Fi TLS trust model (cert pinning for Android staff apps; ACME DNS-01 domain cert for LAN QR browsers).
 - [ADR 0005](docs/decisions/0005-document-rendering-and-licensing-policy.md) — Permissive PDF/image pipeline (`PdfPig`, `Windows.Data.Pdf`/`PDFium`, `SkiaSharp`; no AGPL).
-- [ADR 0006](docs/decisions/0006-web-and-android-client-stacks.md) — Vite + React + TypeScript + Tailwind (static) and Native Kotlin + Jetpack Compose (Material 3) multi-module monorepo.
-- [ADR 0007](docs/decisions/0007-remote-connectivity-deferred-strategy.md) — Outbound-only remote connectivity deferred to Phase 9 after MVP.
+- [ADR 0006](docs/decisions/0006-web-and-android-client-stacks.md) — Static React 19 / Vite 8 / TS 7 + Vanilla CSS web apps and Native Kotlin 2.0.21 + Jetpack Compose (Material 3, AGP 8.5.2) multi-module Android monorepo (`src/android/`).
+- [ADR 0007](docs/decisions/0007-remote-connectivity-deferred-strategy.md) — Outbound-only remote connectivity strategy (implemented as disabled-by-default adapter).
 - [ADR 0008](docs/decisions/0008-backup-encryption-and-retention-defaults.md) — India/INR baseline, 24h configurable retention, AES-256-GCM backups with DPAPI + recovery passphrase.
+- [ADR 0011](docs/decisions/0011-remote-relay-architecture-and-security-review.md) — Outbound `wss://` relay architecture, `ECDH P-256` / `HKDF-SHA256` / `AES-256-GCM` E2EE envelope crypto, and security review.
 
-Remaining ADRs to author in later phases:
-- `0009` — Physical printer capability, rasterizer (`Windows.Data.Pdf` vs `PDFium`), and status strategy (Phase 4).
-- `0010` — Optional cloud provider selection and exact optional features (Phase 16).
+Implemented domain & delivery extensions:
+- `PrintSetu.Core`: `PassportAndIdLayoutEngine` (35×45 mm domestic & 51×51 mm overseas/OCI presets), `UpiQrPayloadBuilder`, `RemoteEnvelopeCrypto`, `ShopProfileSignatureService`.
+- `PrintSetu.Data.Operations`: `BillingService`, `LoyaltyService`, `ReportsService` (100% offline SQLite).
+- `PrintSetu.LocalService`: `OperationsEndpoints` + disabled-by-default `DisabledCloudSyncAdapter` / `DisabledRemoteRelayClient`.
+- Packaging & docs: `build/windows/PrintSetu.wxs`, `src/cloud/README.md`, `docs/operator-guide/README.md`, `docs/release/README.md`, `scripts/audit_licenses_and_readiness.py`.
+
+Remaining ADRs to author during hardware/cloud qualification:
+- `0009` — Physical printer capability, rasterizer (`Windows.Data.Pdf` vs `PDFium`), and status strategy (requires Windows + real printers).
+- `0010` — Optional cloud provider selection and exact optional features (requires explicit approval before provisioning).
 
 ## 10. Explicit non-goals
 

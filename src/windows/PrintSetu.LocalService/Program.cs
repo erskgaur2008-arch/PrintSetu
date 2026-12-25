@@ -74,6 +74,7 @@ builder.Services.AddSingleton(documentVault);
 builder.Services.AddSingleton<PairingAndTokenService>();
 builder.Services.AddSingleton<ShopProfileSignatureService>();
 builder.Services.AddSingleton<PrintSetu.LocalService.Remote.IRemoteRelayClient, PrintSetu.LocalService.Remote.DisabledRemoteRelayClient>();
+builder.Services.AddSingleton<PrintSetu.LocalService.Cloud.ICloudSyncAdapter, PrintSetu.LocalService.Cloud.DisabledCloudSyncAdapter>();
 builder.Services.AddSingleton<IPrintProvider>(_ => PrintProviderFactory.CreateDefault());
 builder.Services.AddSingleton<SqlitePragmaInterceptor>();
 builder.Services.AddDbContext<PrintSetuDbContext>((sp, options) =>
@@ -85,6 +86,9 @@ builder.Services.AddScoped<AuditLogger>();
 builder.Services.AddScoped<RetentionService>();
 builder.Services.AddScoped<EncryptedBackupService>();
 builder.Services.AddScoped<JobEngine>();
+builder.Services.AddScoped<PrintSetu.Data.Operations.BillingService>();
+builder.Services.AddScoped<PrintSetu.Data.Operations.LoyaltyService>();
+builder.Services.AddScoped<PrintSetu.Data.Operations.ReportsService>();
 builder.Services.AddSingleton<IpcCommandDispatcher>();
 
 builder.Services.AddRateLimiter(options =>
@@ -181,6 +185,7 @@ app.MapGet("/api/v1/system/info", (LocalServiceState state) =>
         CloudEnabled: state.CurrentSettings.CloudEnabled)));
 
 app.MapPrintSetuApiV1();
+app.MapPrintSetuOperationsV1();
 
 // Optionally serve the static QR customer page bundle from an explicit configured folder (never vault/DB).
 string? customerWebRoot = builder.Configuration["PrintSetu:CustomerWebRoot"];

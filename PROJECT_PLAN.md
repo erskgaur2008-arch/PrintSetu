@@ -123,18 +123,17 @@ Release only after:
 ## Accepted baseline decisions (see `docs/decisions/`)
 - Windows stack: `.NET 10 LTS` + WPF (`PrintSetu.Desktop`) + headless `PrintSetu.LocalService` (Named Pipe IPC), targeting Windows 10 22H2 / Windows 11 (x64).
 - Local storage: SQLite + EF Core 10 (`WAL`, `synchronous=FULL`, integer paise) + opaque UUID vault outside web roots.
-- Web & Android stacks: Vite + React + TypeScript + Tailwind (static) and Native Kotlin + Jetpack Compose (Material 3, AGP 9.x).
+- Web & Android stacks: Vite 8 + React 19 + TypeScript 7 + Vanilla CSS (static, offline-safe) and Native Kotlin 2.0.21 + Jetpack Compose (Material 3, BOM `2024.12.01`, AGP `8.5.2`, `minSdk 26`, `compileSdk/targetSdk 35`) multi-module monorepo.
 - Local Wi-Fi TLS: Hybrid trust model (cert pinning for staff apps; ACME DNS-01 domain cert for LAN QR browsers).
-- Remote printing: Deferred to Phase 9 (after local-first MVP Phases 0–8).
-- Region / retention / initial payments: India / `INR`, 24-hour configurable completed-job retention, Cash + manual UPI QR first (gateway in Phase 15).
-- Installer target: WiX Toolset `.msi` (Phase 18).
+- Remote printing: Security review & E2EE crypto complete in Phase 9 (`ADR 0011`, disabled by default); live external relay deferred until PrintSetu cloud approval.
+- Region / retention / initial payments: India / `INR`, 24-hour configurable completed-job retention, Cash + manual UPI QR first (`UpiQrPayloadBuilder`).
+- Installer blueprint: WiX Toolset `.msi` (`build/windows/PrintSetu.wxs`, preserving `%ProgramData%\PrintSetu` on uninstall), plus `docs/operator-guide/README.md` and `docs/release/README.md`.
 
-## Still open / decision-required before later phases
-- Finalize physical printer makes/models and test Windows hardware (**before Phase 4**).
-- Finalize PDF rasterizer (`Windows.Data.Pdf` vs `PDFium`) during hardware verification (**Phase 4 / ADR 0009**).
-- Confirm minimum Android API level (proposed: API 26 / Android 8.0) (**before Phase 10**).
+## Still open / decision-required before commercial release
+- Finalize physical printer makes/models, compile `PrintSetu.Desktop`, and select PDF rasterizer (`Windows.Data.Pdf` vs `PDFium`) during Windows hardware verification (**ADR 0009**).
+- Build, Authenticode-sign, and test WiX `.msi` install/repair/upgrade/uninstall on Windows 10 22H2 / Windows 11.
+- Configure Android release keystore signing and run physical Android/iOS LAN Wi-Fi TLS (`ADR 0004`) tests.
 - Confirm whether `MASTER_PROMPT.md` has additional sections beyond the current 21 sections.
-- Select remote relay/TURN provider and cost model (**before Phase 9**).
-- Select payment gateway and tax/invoice rules (**before Phase 15**).
-- Confirm official Indian passport photo presets (`35×45 mm` domestic vs `2"×2"` overseas/OCI) (**before Phase 13**).
-- Select optional cloud provider for isolated PrintSetu project (**before Phase 16 / ADR 0010**).
+- Select optional cloud provider & remote relay/TURN host for isolated PrintSetu project (**ADR 0010**) if remote printing/cloud backup is enabled.
+- Select automated payment gateway (if moving beyond Cash + manual UPI QR) and finalize GST/invoice templates with shop accountant.
+- Run external security review / penetration test before broad commercial deployment.

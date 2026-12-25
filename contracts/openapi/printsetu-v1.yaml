@@ -192,6 +192,106 @@ paths:
       security: [{ BearerAuth: [] }]
       responses:
         "200": { description: Retention sweep summary }
+  /api/v1/staff/shop-profile/export:
+    get:
+      summary: Export ECDSA-P256-SHA256 signed offline shop profile envelope (admin only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200": { description: Signed shop profile envelope }
+  /api/v1/staff/shop-profile/import:
+    post:
+      summary: Verify and import ECDSA-P256-SHA256 signed shop profile envelope (admin only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200": { description: Updated shop profile summary }
+        "400": { description: Invalid signature or payload }
+  /api/v1/staff/remote/status:
+    get:
+      summary: Remote relay adapter status (disabled by default; externalNetworkVerified false until live test)
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200": { description: Remote relay status JSON }
+  /api/v1/public/photo-presets:
+    get:
+      summary: Built-in passport photo dimension presets (35x45 mm domestic, 51x51 mm OCI/overseas, configurable)
+      responses:
+        "200": { description: List of passport photo presets }
+  /api/v1/staff/photocopy/jobs:
+    post:
+      summary: Create or replay idempotent photocopy job from scanned/uploaded document (admin, counter)
+      security: [{ BearerAuth: [] }]
+      responses:
+        "201": { description: Quoted photocopy job receipt }
+        "400": { description: Validation or document error }
+  /api/v1/staff/payments/upi-qr:
+    post:
+      summary: Build UPI payment URI using server-authoritative quoted job amount (admin, counter)
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200": { description: UPI URI and authoritative amountPaise }
+        "404": { description: Job not found }
+  /api/v1/staff/payments:
+    post:
+      summary: Record idempotent cash or manual UPI payment against a job (admin, counter)
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200": { description: Payment record summary }
+        "400": { description: Invalid amount or method }
+  /api/v1/staff/payments/{paymentId}/refunds:
+    post:
+      summary: Record idempotent refund against an existing payment (admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Refund record summary }
+        "400": { description: Refund exceeds refundable balance or invalid }
+  /api/v1/staff/loyalty/accounts:
+    post:
+      summary: Get or create opt-in anonymous loyalty account (admin, counter)
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200": { description: Loyalty account summary }
+  /api/v1/staff/loyalty/award:
+    post:
+      summary: Award idempotent loyalty points for a completed and paid job (admin, counter)
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200": { description: Loyalty ledger entry }
+        "409": { description: Job not eligible or duplicate conflict }
+  /api/v1/staff/loyalty/tokens/issue:
+    post:
+      summary: Issue short-lived single-use reward redemption token (admin, counter)
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200": { description: One-time reward token returned once }
+  /api/v1/staff/loyalty/tokens/redeem:
+    post:
+      summary: Atomically redeem a single-use reward token against a job (admin, counter)
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200": { description: Redemption ledger entry }
+        "409": { description: Invalid, expired, reused token or insufficient balance }
+  /api/v1/staff/reports/daily:
+    get:
+      summary: Offline SQLite daily summary report for jobs, payments, refunds, and net revenue (admin, counter, readonly)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: date
+          in: query
+          required: false
+          schema: { type: string, format: date }
+      responses:
+        "200": { description: Daily operational report JSON }
+  /api/v1/staff/cloud/status:
+    get:
+      summary: Optional cloud adapter status (disabled by default; local-first core runs offline)
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200": { description: Cloud adapter status JSON }
 components:
   securitySchemes:
     BearerAuth:
