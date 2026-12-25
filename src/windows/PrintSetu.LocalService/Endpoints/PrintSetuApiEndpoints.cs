@@ -667,6 +667,19 @@ public static class PrintSetuApiEndpoints
             return Results.Ok(new { shopId = shop.Id, name = shop.Name, keyId = envelope.KeyId, updatedAtMs = shop.UpdatedAtMs });
         });
 
+        staff.MapGet("/remote/status", async (
+            HttpContext http, PrintSetuDbContext db, PairingAndTokenService auth,
+            PrintSetu.LocalService.Remote.IRemoteRelayClient relay, CancellationToken ct) =>
+        {
+            var (device, err) = await RequireStaffAsync(http, db, auth, ct, StaffRoles.Admin, StaffRoles.Counter, StaffRoles.ReadOnly);
+            if (err is not null || device is null)
+            {
+                return err!;
+            }
+
+            return Results.Ok(relay.GetStatus());
+        });
+
         return app;
     }
 

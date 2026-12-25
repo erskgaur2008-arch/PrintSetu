@@ -73,6 +73,7 @@ builder.Services.AddSingleton(diagnosticsProvider);
 builder.Services.AddSingleton(documentVault);
 builder.Services.AddSingleton<PairingAndTokenService>();
 builder.Services.AddSingleton<ShopProfileSignatureService>();
+builder.Services.AddSingleton<PrintSetu.LocalService.Remote.IRemoteRelayClient, PrintSetu.LocalService.Remote.DisabledRemoteRelayClient>();
 builder.Services.AddSingleton<IPrintProvider>(_ => PrintProviderFactory.CreateDefault());
 builder.Services.AddSingleton<SqlitePragmaInterceptor>();
 builder.Services.AddDbContext<PrintSetuDbContext>((sp, options) =>

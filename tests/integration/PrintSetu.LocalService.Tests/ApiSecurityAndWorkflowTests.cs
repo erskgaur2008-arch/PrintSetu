@@ -222,6 +222,13 @@ public sealed class ApiSecurityAndWorkflowTests : IDisposable
             HttpStatusCode.OK,
             (await adminClient.PostAsJsonAsync("/api/v1/staff/shop-profile/import", exported)).StatusCode);
 
+        // Remote relay status must honestly report disabled & unverified until Phase 16 external test.
+        RemoteAccessStatusResponse remoteStatus = (await adminClient.GetFromJsonAsync<RemoteAccessStatusResponse>(
+            "/api/v1/staff/remote/status", JsonOptions))!;
+        Assert.False(remoteStatus.Enabled);
+        Assert.False(remoteStatus.ExternalNetworkVerified);
+        Assert.True(remoteStatus.RequiresOptionalCloud);
+
         // Revoke Counter device — its existing token must fail immediately (401).
         Assert.Equal(HttpStatusCode.OK, (await adminClient.PostAsync($"/api/v1/staff/devices/{counterDevice.DeviceId}/revoke", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await counterClient.GetAsync("/api/v1/staff/jobs")).StatusCode);
