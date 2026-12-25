@@ -152,6 +152,7 @@ Recorded in [docs/decisions/](docs/decisions/README.md):
 Implemented domain & delivery extensions:
 - `PrintSetu.Core`: `PassportAndIdLayoutEngine` (35×45 mm domestic & 51×51 mm overseas/OCI presets), `UpiQrPayloadBuilder`, `RemoteEnvelopeCrypto`, `ShopProfileSignatureService`.
 - `PrintSetu.Printing`: `VendorPrinterProfileResolver`, `PageScaleCalculator`, `IDocumentRasterPrintAdapter`, normalized paper-size matching.
+- `PrintSetu.Printing.Windows` (`net10.0-windows10.0.19041.0`): `WindowsDataPdfRasterPrintAdapter` (OS `Windows.Data.Pdf` + headless GDI `PrintDocument`, auto-loaded by `PrintProviderFactory` and bundled in the self-contained Windows MSI).
 - `PrintSetu.Data.Operations`: `BillingService`, `LoyaltyService`, `ReportsService` (100% offline SQLite).
 - `PrintSetu.LocalService`: `OperationsEndpoints` + disabled-by-default `DisabledCloudSyncAdapter` / `DisabledRemoteRelayClient`.
 - Packaging & docs: `build/windows/PrintSetu.wxs`, `src/cloud/README.md`, `docs/operator-guide/README.md`, `docs/release/README.md`, `scripts/audit_licenses_and_readiness.py`.

@@ -64,22 +64,25 @@ Await explicit user review/approval before pushing branches, merging to `main`, 
 ## Test evidence log
 | Date | Component/build | Test | Result | Evidence / issue |
 |---|---|---|---|---|
+| 2026-12-25 | PR #6 MSI + rasterizer | `PrintSetu Unsigned Test Artifacts` run `51793173590` | Pass | **102.02 MB** zip (SHA-256 `ddbdde75...c607a`); `PrintSetu.Printing.Windows.dll` staged & verified; **4/4 lifecycle stages passed** |
+| 2026-12-25 | PR #6 full CI | `PrintSetu CI` run `51793173617` (`a43c524`) | Pass | **7/7 jobs green** incl. `windows-latest` compiling `PrintSetu.Printing.Windows` (0 warnings, 0 errors) |
+| 2026-12-25 | PR #5 merged | `main` commit `db60f45` | Pass | 7/7 checks green (`ADR 0009` 6-vendor profiles, paper normalization, scaling geometry) |
 | 2026-12-25 | PR #4 self-contained MSI | `PrintSetu Unsigned Test Artifacts` run `51789871467` | Pass | **88.39 MB** zip (SHA-256 `a0ee0713...1a62`); **4/4 lifecycle stages passed**: install `0.1.0.0`, repair (`/fa`), `MajorUpgrade` (`0.1.0.0→0.1.1.0`), uninstall preserving `data\printsetu.db` & `vault` |
 | 2026-12-25 | PR #4 full CI | `PrintSetu CI` run `51789871474` (`d1afc58`) | Pass | **7/7 jobs green** incl. Android `signingConfigs.release` DSL |
 | 2026-12-25 | PR #3 merged | `main` commit `909baff` | Pass | 9/9 checks green (`ProgramData` ACLs + live MSI install/uninstall smoke test) |
 | 2026-12-25 | PR #2 merged | `main` commit `82ebeba` | Pass | 9/9 checks green (`PrintSetu.Desktop` pairing UI + WiX v5 bundle + artifact workflow) |
 | 2026-12-25 | PR #1 merged | `main` commit `10885f1` (`2026-12-25T08:50:36Z`) | Pass | 14/14 pre-merge checks passed (push + PR runs on `708c095`) |
-| 2026-12-25 | `.NET 10` Release build | `dotnet build src/windows/PrintSetu.CrossPlatform.slnf --no-restore -c Release` | Pass | 0 warnings, 0 errors across 9 projects |
+| 2026-12-25 | `.NET 10` Release build | `dotnet build src/windows/PrintSetu.CrossPlatform.slnf -c Release` | Pass | 0 warnings, 0 errors across 9 projects |
 | 2026-12-25 | Core unit tests | `PrintSetu.Core.Tests` (`net10.0`, Release) | Pass | 60 passed, 0 failed, 0 skipped (11 s — incl. passport/ID & UPI QR) |
-| 2026-12-25 | Printing unit tests | `PrintSetu.Printing.Tests` (`net10.0`, Release) | Pass | 42 passed, 0 failed, 0 skipped (921 ms — incl. 6-vendor profiles, paper normalization, scaling geometry) |
+| 2026-12-25 | Printing unit tests | `PrintSetu.Printing.Tests` (`net10.0`, Release) | Pass | 44 passed, 0 failed, 0 skipped (793 ms — incl. 6-vendor profiles, normalization, scaling, raster loader) |
 | 2026-12-25 | Data/job/operations tests | `PrintSetu.Data.Tests` (`net10.0`, Release) | Pass | 11 passed, 0 failed, 0 skipped (6 s — Windows `Pooling = false` backup fix verified) |
 | 2026-12-25 | API + security E2E | `PrintSetu.LocalService.Tests` (`net10.0`, Release) | Pass | 4 passed, 0 failed, 0 skipped (21 s — Windows ACL pipe + `ClearAllPools()` fix verified) |
 | 2026-12-25 | Web apps (Phase 7 & 8) | `customer-page` + `shop-site` Vitest + Vite CI | Pass | 4/4 + 4/4 passed locally and in CI |
 | 2026-12-25 | Android unit tests | `gradle :core:common:test` | Pass | 3 passed, 0 failed, 0 skipped (0.194 s) |
 | 2026-12-25 | Android debug APKs | `assembleDebug` (`customer`, `counter`, `admin`) | Pass | `BUILD SUCCESSFUL`; 0 Kotlin warnings; 8.5 MB each; uploaded in CI |
-| 2026-12-25 | License & EOL audit | `python3 scripts/audit_licenses_and_readiness.py` | Pass | 10 NuGet + 18 npm + 7 Android Gradle coords; zero AGPL/EOL/prerelease issues |
+| 2026-12-25 | License & EOL audit | `python3 scripts/audit_licenses_and_readiness.py` | Pass | 11 NuGet + 18 npm + 7 Android Gradle coords; zero AGPL/EOL/prerelease issues |
 | 2026-12-25 | Sensitive-log audit | `rg` scan across `src/` | Pass | 5 clean `[LoggerMessage]` calls; zero tokens, passwords, or document contents logged |
-| 2026-12-25 | Hygiene check | `python3 scripts/check_repo_hygiene.py` | Pass | Checked 152 files OK |
+| 2026-12-25 | Hygiene check | `python3 scripts/check_repo_hygiene.py` | Pass | Checked 154 files OK |
 | 2026-12-25 | Physical printers | Real spooler & paper output tests | Not tested | Requires physical printers & Windows PC (`ADR 0009`: Canon, Epson, Kyocera, Brother, HP, Konica Minolta) |
 | 2026-12-25 | External cellular relay | Live remote printing test | Not tested | No cloud relay deployed yet (disabled by default) |
 
@@ -90,4 +93,5 @@ Await explicit user review/approval before pushing branches, merging to `main`, 
 - 2026-12-25: Added `PrintSetu.Desktop` pairing code UI + SQLite/Vault status rows, full WiX v5 `<Files>` harvesting + Start Menu shortcut, MSI `Web/customer` & `Web/site` auto-discovery, and `.github/workflows/build-artifacts.yml`; **merged PR #2 to `main` (`82ebeba`)**.
 - 2026-12-25: Added `WixToolset.Util.wixext` `ProgramData\PrintSetu` ACLs (`Permanent="yes"`) for `NT SERVICE\PrintSetu.LocalService` and verified live MSI install/uninstall smoke test; **merged PR #3 to `main` (`909baff`)**.
 - 2026-12-25: Switched MSI to self-contained `.NET 10` runtime, parameterized `ProductVersion`, verified 4/4 MSI lifecycle stages (`install`, `repair`, `MajorUpgrade`, `uninstall` data preservation), wired env-var Android release signing across all 3 apps, and added `HARDWARE_ACCEPTANCE_CHECKLIST.md`; **merged PR #4 to `main` (`d5e10c1`)**.
-- 2026-12-25: Authored [ADR 0009](docs/decisions/0009-multi-vendor-printer-and-rasterizer-strategy.md) and added `VendorPrinterProfileResolver`, `PageScaleCalculator`, `IDocumentRasterPrintAdapter`, normalized paper matching, `GetDefaultPrinterW`, safe raw-PDF gating, 6-vendor hardware matrix, and 42/42 `PrintSetu.Printing.Tests`.
+- 2026-12-25: Authored [ADR 0009](docs/decisions/0009-multi-vendor-printer-and-rasterizer-strategy.md) and added `VendorPrinterProfileResolver`, `PageScaleCalculator`, `IDocumentRasterPrintAdapter`, normalized paper matching, `GetDefaultPrinterW`, safe raw-PDF gating, 6-vendor hardware matrix, and 42/42 `PrintSetu.Printing.Tests`; **merged PR #5 to `main` (`db60f45`)**.
+- 2026-12-25: Implemented `PrintSetu.Printing.Windows` (`WindowsDataPdfRasterPrintAdapter` using OS `Windows.Data.Pdf` + headless GDI `PrintDocument`), pinned `System.Drawing.Common` `10.0.16`, wired dynamic loader in `PrintProviderFactory`, bundled DLL into the self-contained MSI, passed 44/44 `PrintSetu.Printing.Tests`, and passed 9/9 CI checks on PR #6 (`51793173617` + `51793173590`).
