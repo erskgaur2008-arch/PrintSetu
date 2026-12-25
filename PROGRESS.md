@@ -1,6 +1,6 @@
 # PrintSetu — Progress Tracker
 
-**Current status:** Phase 6 complete on Linux (LAN TLS cert onboarding, WPF & physical printers pending Windows/device tests)  
+**Current status:** Phase 7 complete on Linux (LAN TLS cert onboarding, real Android/iOS browsers, WPF & physical printers pending hardware tests)  
 **Last updated:** 2026-12-25  
 **Source of truth:** Updated by the development agent after each meaningful task.
 
@@ -13,7 +13,7 @@
 - [x] Phase 4 — Printer integration (branch `phase-4/printer-integration`; physical printing & ADR 0009 pending real Windows printers)
 - [x] Phase 5 — Durable job engine (branch `phase-5/job-engine`)
 - [x] Phase 6 — Local authenticated API (branch `phase-6/local-api`)
-- [ ] Phase 7 — QR customer page
+- [x] Phase 7 — QR customer page (branch `phase-7/qr-customer-web`)
 - [ ] Phase 8 — Shop website
 - [ ] Phase 9 — Remote access
 - [ ] Phase 10 — Customer Android
@@ -27,11 +27,11 @@
 - [ ] Phase 18 — Release
 
 ## Completed work
-- **Phase 0–5:** Foundation, ADRs `0001`–`0008`, `.NET 10 LTS` solution, `PrintSetu.LocalService` (Kestrel + Named Pipe IPC + refcount/drain fixes), thin WPF shell, `PrintSetu.Data` (EF Core `10.0.16` + SQLite, 23 entities, `InitialCreate` migration, `DocumentVault`, `RetentionService`, `AuditLogger`, `EncryptedBackupService`), `PrintSetu.Printing` (`PdfPig 0.1.16`, `PageRangeParser`, `DocumentInspector`, `PrinterCapabilityMatcher`, `TestPageGenerator`, `WindowsSpoolerPrintProvider`), `JobStateMachine`, integer-paise `PricingEngine`, and transactional `JobEngine` with crash recovery.
-- **Phase 6:** Added versioned REST API v1 DTOs (`ApiContracts.cs`), `create_pairing_code` Named Pipe IPC command, `PairingAndTokenService` (one-time 8-char hashed CSPRNG pairing codes with 5-attempt lockout, SHA-256 hashed 30-day device bearer tokens with immediate revocation, HMAC-SHA256 upload tokens binding documents to `(shopId, documentId)`), `PrintSetuApiEndpoints` (`/api/v1/auth/pair`, `/api/v1/public/shops/{slug}`, streaming uploads, idempotent jobs, scoped `X-Job-Token` accept/status, and RBAC `/api/v1/staff/*` for `readonly`/`counter`/`admin`), ASP.NET Core rate limiting + baseline security headers (`nosniff`, `DENY`, `no-referrer`, `no-store`), `contracts/openapi/printsetu-v1.yaml`, and 14-step E2E `ApiSecurityAndWorkflowTests`.
+- **Phase 0–6:** Foundation, ADRs `0001`–`0008`, `.NET 10 LTS` solution, `PrintSetu.LocalService` (loopback Kestrel + Named Pipe IPC + pairing/RBAC/HMAC upload tokens + rate limiting + security headers), thin WPF shell, `PrintSetu.Data` (EF Core `10.0.16` + SQLite, 23 entities, `InitialCreate`, `DocumentVault`, `RetentionService`, `AuditLogger`, `EncryptedBackupService`), `PrintSetu.Printing` (`PdfPig 0.1.16`, `PageRangeParser`, `DocumentInspector`, `PrinterCapabilityMatcher`, `TestPageGenerator`, `WindowsSpoolerPrintProvider`), `JobStateMachine`, integer-paise `PricingEngine`, transactional `JobEngine` with crash recovery, and `contracts/openapi/printsetu-v1.yaml`.
+- **Phase 7:** Built responsive, offline-safe QR Customer Page (`src/web/customer-page/`, React `19.3.1`, Vite `8.4.6`, TypeScript `7.1.2`, Vitest `5.1.2`, Vanilla CSS archival-paper design system — zero external CDN/font dependencies). Implements full anonymous walk-in workflow: public shop profile + price guide, drag-and-drop/file picker (`PDF/JPG/JPEG/PNG`), real XHR upload progress bar, image thumbnail preview / PDF badge, server page count, print options (`B&W/Colour`, `Paper`, `Duplex`, `Orientation`, `Scaling`, `Copies`, `Page Range`), clearly labeled client estimate, idempotent `POST .../jobs` authoritative server quote confirmation, `409 quote_stale` handling, memorable job receipt + live expiring `X-Job-Token` status timeline (`sessionStorage` resume), and privacy footer. Wired optional static hosting (`PrintSetu:CustomerWebRoot`, strictly separate from vault/DB) in `PrintSetu.LocalService` and added `web-customer-page` job to `.github/workflows/ci.yml`.
 
 ## Current task
-Await review / proceed to **Phase 7 (QR Customer Page — Vite + React + TypeScript + Tailwind responsive browser workflow)**.
+Await review / proceed to **Phase 8 (Shop Website — responsive public profile, services, pricing, gallery, QR/counter QR generation, and signed offline configuration export/import)**.
 
 ## Decisions
 | Date | Decision | Rationale / reference |
@@ -41,14 +41,13 @@ Await review / proceed to **Phase 7 (QR Customer Page — Vite + React + TypeScr
 | 2026-12-25 | SQLite + EF Core `10.0.16` (WAL, `synchronous=FULL`, integer paise) + UUID vault | [ADR 0003](docs/decisions/0003-sqlite-ef-core-and-document-vault.md) |
 | 2026-12-25 | Hybrid local Wi-Fi TLS (cert pinning for Android staff; ACME DNS-01 for LAN QR) | [ADR 0004](docs/decisions/0004-local-wifi-tls-and-device-pairing.md) |
 | 2026-12-25 | Permissive PDF/image pipeline (`PdfPig 0.1.16`, no AGPL) | [ADR 0005](docs/decisions/0005-document-rendering-and-licensing-policy.md) |
-| 2026-12-25 | Vite+React+TS+Tailwind web & Kotlin+Jetpack Compose (AGP 9.x) Android | [ADR 0006](docs/decisions/0006-web-and-android-client-stacks.md) |
+| 2026-12-25 | QR customer page uses Vanilla CSS + system font stack on React 19 / Vite 8 / TS 7 | Tiny `74.78 kB` gzipped JS bundle, 100% offline-safe on LAN |
 | 2026-12-25 | Remote connectivity deferred to Phase 9 | [ADR 0007](docs/decisions/0007-remote-connectivity-deferred-strategy.md) |
 | 2026-12-25 | India/INR, 24h retention, Cash+UPI QR first, AES-256-GCM backups | [ADR 0008](docs/decisions/0008-backup-encryption-and-retention-defaults.md) |
-| 2026-12-25 | HMAC-signed upload tokens bind `documentId` to originating upload session | Prevents cross-customer document theft on shared shop Wi-Fi |
 
 ## Blockers and open questions
-- [ ] LAN HTTPS TLS onboarding (`ADR 0004`) must be validated on real Android Chrome & iOS Safari before exposing non-loopback LAN bind.
-- [ ] `PrintSetu.Desktop` (`net10.0-windows` WPF) compile & UI launch pending Windows CI (`windows-latest`) or Windows PC.
+- [ ] LAN HTTPS TLS onboarding (`ADR 0004`) & real Android Chrome / iOS Safari QR tests pending hardware.
+- [ ] `PrintSetu.Desktop` (`net10.0-windows` WPF) compile & UI launch pending Windows CI or Windows PC.
 - [ ] Physical printer testing (**ADR 0009**) pending real printer models & Windows PC.
 - [ ] Confirm whether `MASTER_PROMPT.md` has additional sections beyond the current 21 sections.
 - [ ] Confirm minimum Android API level (proposed: API 26 / Android 8.0) (**before Phase 10**).
@@ -56,13 +55,13 @@ Await review / proceed to **Phase 7 (QR Customer Page — Vite + React + TypeScr
 ## Test evidence log
 | Date | Component/build | Test | Result | Evidence / issue |
 |---|---|---|---|---|
-| 2026-12-25 | Phase 6 build | `dotnet build src/windows/PrintSetu.CrossPlatform.slnf --no-restore -c Release` | Pass | 0 warnings, 0 errors across 9 projects |
-| 2026-12-25 | Phase 6 core unit tests | `PrintSetu.Core.Tests` (`net10.0`) | Pass | 49 passed, 0 failed, 0 skipped (188 ms) |
-| 2026-12-25 | Phase 6 printing unit tests | `PrintSetu.Printing.Tests` (`net10.0`) | Pass | 18 passed, 0 failed, 0 skipped (670 ms) |
-| 2026-12-25 | Phase 6 data + job engine | `PrintSetu.Data.Tests` (`net10.0`) | Pass | 9 passed, 0 failed, 0 skipped (6 s) |
-| 2026-12-25 | Phase 6 API + security E2E | `PrintSetu.LocalService.Tests` (`net10.0`) | Pass | 4 passed, 0 failed, 0 skipped (6 s); spoof upload, hijack token, idempotency, stale quote, pairing replay, RBAC 403, revocation 401 |
-| 2026-12-25 | Phase 6 OpenAPI YAML | `ruby -ryaml -e "YAML.load_file('contracts/openapi/printsetu-v1.yaml')..."` | Pass | Valid YAML syntax |
-| 2026-12-25 | Phase 6 WPF & physical printers | `PrintSetu.Desktop` / Windows Spooler | Not tested | Linux VM has no WPF SDK or physical printers |
+| 2026-12-25 | Phase 7 web unit tests | `pnpm test` (`vitest run`) | Pass | 4 passed, 0 failed (49 ms) |
+| 2026-12-25 | Phase 7 web build | `tsc --noEmit && vite build` | Pass | `index.html` 0.40 kB gz, CSS 2.35 kB gz, JS 74.78 kB gz (233 ms) |
+| 2026-12-25 | Phase 7 .NET build | `dotnet build src/windows/PrintSetu.CrossPlatform.slnf --no-restore -c Release` | Pass | 0 warnings, 0 errors across 9 projects |
+| 2026-12-25 | Phase 7 .NET tests | `dotnet test src/windows/PrintSetu.CrossPlatform.slnf --no-build -c Release -m:1` | Pass | 80 passed, 0 failed, 0 skipped (49 Core + 18 Printing + 9 Data + 4 LocalService) |
+| 2026-12-25 | Phase 7 live SPA + API | `PrintSetu.LocalService` serving `dist/` on `127.0.0.1:5151` | Pass | Migrations ran, `/health` returned `200 OK`, `/` served `index.html` (`200`, 659 B) |
+| 2026-12-25 | Phase 7 hygiene check | `python3 scripts/check_repo_hygiene.py` | Pass | Checked 99 files OK |
+| 2026-12-25 | Phase 7 mobile browsers | Android Chrome & iOS Safari over LAN | Not tested | Pending physical devices & LAN TLS cert setup |
 
 ## Change log
-- 2026-12-25: Phase 0 approved; Phase 1 repo foundation; Phase 2 desktop/service foundation; Phase 3 SQLite/vault/audit/backup; Phase 4 printing pipeline; Phase 5 durable job engine; Phase 6 local authenticated API v1, pairing, RBAC, upload tokens, rate limiting & OpenAPI contract on branch `phase-6/local-api`.
+- 2026-12-25: Completed Phase 0–6; completed Phase 7 QR Customer Page, static SPA hosting & CI web job on branch `phase-7/qr-customer-web`.

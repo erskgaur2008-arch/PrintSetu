@@ -180,6 +180,29 @@ app.MapGet("/api/v1/system/info", (LocalServiceState state) =>
 
 app.MapPrintSetuApiV1();
 
+// Optionally serve the static QR customer page bundle from an explicit configured folder (never vault/DB).
+string? customerWebRoot = builder.Configuration["PrintSetu:CustomerWebRoot"];
+if (!string.IsNullOrWhiteSpace(customerWebRoot) && Directory.Exists(customerWebRoot))
+{
+    string resolvedWebRoot = Path.GetFullPath(customerWebRoot);
+    string resolvedVault = Path.GetFullPath(vaultPath);
+    if (!resolvedWebRoot.StartsWith(resolvedVault, StringComparison.OrdinalIgnoreCase))
+    {
+        Microsoft.Extensions.FileProviders.PhysicalFileProvider fileProvider = new(resolvedWebRoot);
+        app.UseDefaultFiles(new DefaultFilesOptions
+        {
+            FileProvider = fileProvider,
+            RequestPath = string.Empty,
+        });
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            FileProvider = fileProvider,
+            RequestPath = string.Empty,
+            ServeUnknownFileTypes = false,
+        });
+    }
+}
+
 await app.RunAsync();
 
 /// <summary>

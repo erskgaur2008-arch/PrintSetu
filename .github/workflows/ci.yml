@@ -97,3 +97,29 @@ jobs:
           dotnet restore src/windows/PrintSetu.sln
           dotnet build src/windows/PrintSetu.sln --no-restore -c Release
           dotnet test src/windows/PrintSetu.sln --no-build -c Release --verbosity normal
+
+  web-customer-page:
+    name: QR Customer Web (Test & Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/web/customer-page
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install, test and build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm test
+          pnpm build
