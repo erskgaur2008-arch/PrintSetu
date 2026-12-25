@@ -125,8 +125,13 @@ jobs:
             throw "Shop site check failed: HTTP $($site.StatusCode)"
           }
 
-          if (-not (Test-Path "C:\ProgramData\PrintSetu\printsetu.db")) {
-            throw "Expected SQLite DB at C:\ProgramData\PrintSetu\printsetu.db"
+          $dbFile = "C:\ProgramData\PrintSetu\data\printsetu.db"
+          $vaultDir = "C:\ProgramData\PrintSetu\vault"
+          if (-not (Test-Path $dbFile)) {
+            throw "Expected SQLite DB at $dbFile"
+          }
+          if (-not (Test-Path $vaultDir)) {
+            throw "Expected vault directory at $vaultDir"
           }
 
           # Uninstall and verify binaries removed while ProgramData\PrintSetu is preserved
@@ -139,8 +144,8 @@ jobs:
           if (Test-Path "C:\Program Files\PrintSetu\Service\PrintSetu.LocalService.exe") {
             throw "Service executable remained after uninstall."
           }
-          if (-not (Test-Path "C:\ProgramData\PrintSetu\printsetu.db")) {
-            throw "DATA LOSS BUG: printsetu.db was deleted during uninstall!"
+          if (-not (Test-Path $dbFile) -or -not (Test-Path $vaultDir)) {
+            throw "DATA LOSS BUG: printsetu.db or vault directory was deleted during uninstall!"
           }
           Write-Host "MSI install, service health, web auto-discovery, and uninstall data preservation PASSED!"
 
