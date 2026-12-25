@@ -1,7 +1,7 @@
 <!--
-  PrintSetu Windows Installer Blueprint (WiX Toolset v5/v6)
+  PrintSetu Windows Installer (WiX Toolset v5)
   Build on Windows:
-    wix build build/windows/PrintSetu.wxs -arch x64 -o artifacts/PrintSetu-Setup.msi
+    wix build build/windows/PrintSetu.wxs -arch x64 -o artifacts/PrintSetu-Setup-unsigned.msi
   Sign with Authenticode certificate before commercial distribution.
   Uninstall deliberately preserves %ProgramData%\PrintSetu so shop databases & backups are never silently deleted.
 -->
@@ -19,8 +19,15 @@
       <Directory Id="INSTALLFOLDER" Name="PrintSetu">
         <Directory Id="ServiceDir" Name="Service" />
         <Directory Id="DesktopDir" Name="Desktop" />
-        <Directory Id="WebDir" Name="Web" />
+        <Directory Id="WebDir" Name="Web">
+          <Directory Id="CustomerWebDir" Name="customer" />
+          <Directory Id="ShopSiteWebDir" Name="site" />
+        </Directory>
       </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ApplicationProgramsFolder" Name="PrintSetu" />
     </StandardDirectory>
 
     <StandardDirectory Id="CommonAppDataFolder">
@@ -45,17 +52,48 @@
                         Remove="uninstall"
                         Wait="yes" />
       </Component>
+      <Files Include="publish/service/**">
+        <Exclude Files="publish/service/PrintSetu.LocalService.exe" />
+      </Files>
     </ComponentGroup>
 
     <ComponentGroup Id="DesktopComponents" Directory="DesktopDir">
       <Component Id="DesktopExe" Guid="1A2B3C4D-5E6F-4A7B-8C9D-0E1F2A3B4C5D">
-        <File Id="PrintSetuDesktopExe" Source="publish/desktop/PrintSetu.Desktop.exe" KeyPath="yes" />
+        <File Id="PrintSetuDesktopExe" Source="publish/desktop/PrintSetu.Desktop.exe" KeyPath="yes">
+          <Shortcut Id="DesktopStartMenuShortcut"
+                    Directory="ApplicationProgramsFolder"
+                    Name="PrintSetu"
+                    Description="PrintSetu Local Print Server Console"
+                    WorkingDirectory="DesktopDir"
+                    Advertise="no" />
+        </File>
       </Component>
+      <Files Include="publish/desktop/**">
+        <Exclude Files="publish/desktop/PrintSetu.Desktop.exe" />
+      </Files>
+    </ComponentGroup>
+
+    <ComponentGroup Id="ShortcutCleanup" Directory="ApplicationProgramsFolder">
+      <Component Id="ApplicationShortcutCleanup" Guid="3F5A7B9C-1D2E-4F6A-8B0C-2D4E6F8A0B1C">
+        <RemoveFolder Id="CleanUpShortCut" Directory="ApplicationProgramsFolder" On="uninstall" />
+        <RegistryValue Root="HKLM" Key="Software\PrintSetu\Desktop" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="CustomerWebComponents" Directory="CustomerWebDir">
+      <Files Include="publish/web/customer/**" />
+    </ComponentGroup>
+
+    <ComponentGroup Id="ShopSiteWebComponents" Directory="ShopSiteWebDir">
+      <Files Include="publish/web/site/**" />
     </ComponentGroup>
 
     <Feature Id="MainFeature" Title="PrintSetu" Level="1">
       <ComponentGroupRef Id="ServiceComponents" />
       <ComponentGroupRef Id="DesktopComponents" />
+      <ComponentGroupRef Id="ShortcutCleanup" />
+      <ComponentGroupRef Id="CustomerWebComponents" />
+      <ComponentGroupRef Id="ShopSiteWebComponents" />
     </Feature>
   </Package>
 </Wix>

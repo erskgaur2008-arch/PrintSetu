@@ -60,6 +60,8 @@ public partial class MainWindow : Window
 
             SetConnected();
             ModeText.Text = $"{health.Mode} (Cloud: {(health.CloudEnabled ? "Enabled" : "Disabled")})";
+            DatabaseStatusText.Text = health.DatabaseStatus;
+            VaultStatusText.Text = health.VaultStatus;
             VersionPidText.Text = $"{diag.ServiceVersion} (PID {diag.ProcessId})";
             UptimeText.Text = FormatUptime(diag.UptimeSeconds);
             EndpointText.Text = diag.BindEndpoint;
@@ -92,6 +94,48 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             SetDisconnected($"Cannot reach PrintSetu.LocalService ({ex.Message}).");
+        }
+    }
+
+    private async void GeneratePairingCodeButton_Click(object sender, RoutedEventArgs e)
+    {
+        PairingStatusText.Foreground = Brushes.DimGray;
+        PairingStatusText.Text = "Generating one-time code...";
+        PairingCodeOutputBox.Visibility = Visibility.Collapsed;
+
+        string shopId = PairingShopIdBox.Text.Trim();
+        string roleCode = (PairingRoleBox.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content?.ToString() ?? "counter";
+        string? counterId = string.IsNullOrWhiteSpace(PairingCounterIdBox.Text) ? null : PairingCounterIdBox.Text.Trim();
+
+        try
+        {
+            IpcResponse response = await _ipcClient.CreatePairingCodeAsync(
+                new CreatePairingCodeRequest(shopId, roleCode, counterId, TtlMinutes: 5));
+            if (!response.Ok)
+            {
+                PairingStatusText.Foreground = new SolidColorBrush(Color.FromRgb(180, 35, 24));
+                PairingStatusText.Text = response.Error?.Message ?? "Failed to create pairing code.";
+                return;
+            }
+
+            PairingCodeResponse? created = LocalServiceIpcClient.DeserializePayload<PairingCodeResponse>(response);
+            if (created is null)
+            {
+                PairingStatusText.Foreground = new SolidColorBrush(Color.FromRgb(180, 35, 24));
+                PairingStatusText.Text = "Service returned an unreadable pairing code response.";
+                return;
+            }
+
+            DateTimeOffset expiresLocal = DateTimeOffset.FromUnixTimeMilliseconds(created.ExpiresAtMs).ToLocalTime();
+            PairingCodeOutputBox.Text = created.Code;
+            PairingCodeOutputBox.Visibility = Visibility.Visible;
+            PairingStatusText.Foreground = new SolidColorBrush(Color.FromRgb(15, 81, 50));
+            PairingStatusText.Text = $"Role: {created.RoleCode} • Single-use code expires at {expiresLocal:HH:mm:ss} (5-attempt lockout).";
+        }
+        catch (Exception ex)
+        {
+            PairingStatusText.Foreground = new SolidColorBrush(Color.FromRgb(180, 35, 24));
+            PairingStatusText.Text = $"Failed to reach local service: {ex.Message}";
         }
     }
 

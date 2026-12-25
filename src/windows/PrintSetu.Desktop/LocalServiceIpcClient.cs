@@ -43,6 +43,11 @@ public sealed class LocalServiceIpcClient
         CancellationToken cancellationToken = default) =>
         SendAsync(IpcCommands.UpdateSettings, JsonSerializer.Serialize(update, JsonOptions), cancellationToken);
 
+    public Task<IpcResponse> CreatePairingCodeAsync(
+        CreatePairingCodeRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync(IpcCommands.CreatePairingCode, JsonSerializer.Serialize(request, JsonOptions), cancellationToken);
+
     public static T? DeserializePayload<T>(IpcResponse response)
     {
         if (!response.Ok || string.IsNullOrWhiteSpace(response.PayloadJson))

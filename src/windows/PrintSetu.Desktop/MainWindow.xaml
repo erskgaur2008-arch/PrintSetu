@@ -59,31 +59,39 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
               </Grid.RowDefinitions>
 
               <TextBlock Grid.Row="0" Grid.Column="0" Text="Mode" Foreground="#5A6774" Margin="0,4" />
               <TextBlock x:Name="ModeText" Grid.Row="0" Grid.Column="1" Text="—" FontWeight="Medium" Margin="0,4" />
 
-              <TextBlock Grid.Row="1" Grid.Column="0" Text="Version / PID" Foreground="#5A6774" Margin="0,4" />
-              <TextBlock x:Name="VersionPidText" Grid.Row="1" Grid.Column="1" Text="—" FontWeight="Medium" Margin="0,4" />
+              <TextBlock Grid.Row="1" Grid.Column="0" Text="SQLite Database" Foreground="#5A6774" Margin="0,4" />
+              <TextBlock x:Name="DatabaseStatusText" Grid.Row="1" Grid.Column="1" Text="—" FontWeight="Medium" Margin="0,4" />
 
-              <TextBlock Grid.Row="2" Grid.Column="0" Text="Uptime" Foreground="#5A6774" Margin="0,4" />
-              <TextBlock x:Name="UptimeText" Grid.Row="2" Grid.Column="1" Text="—" FontWeight="Medium" Margin="0,4" />
+              <TextBlock Grid.Row="2" Grid.Column="0" Text="Document Vault" Foreground="#5A6774" Margin="0,4" />
+              <TextBlock x:Name="VaultStatusText" Grid.Row="2" Grid.Column="1" Text="—" FontWeight="Medium" Margin="0,4" />
 
-              <TextBlock Grid.Row="3" Grid.Column="0" Text="Loopback Endpoint" Foreground="#5A6774" Margin="0,4" />
-              <TextBlock x:Name="EndpointText" Grid.Row="3" Grid.Column="1" Text="—" FontWeight="Medium" Margin="0,4" />
+              <TextBlock Grid.Row="3" Grid.Column="0" Text="Version / PID" Foreground="#5A6774" Margin="0,4" />
+              <TextBlock x:Name="VersionPidText" Grid.Row="3" Grid.Column="1" Text="—" FontWeight="Medium" Margin="0,4" />
 
-              <TextBlock Grid.Row="4" Grid.Column="0" Text="IPC Pipe" Foreground="#5A6774" Margin="0,4" />
-              <TextBlock x:Name="PipeText" Grid.Row="4" Grid.Column="1" Text="—" FontWeight="Medium" Margin="0,4" />
+              <TextBlock Grid.Row="4" Grid.Column="0" Text="Uptime" Foreground="#5A6774" Margin="0,4" />
+              <TextBlock x:Name="UptimeText" Grid.Row="4" Grid.Column="1" Text="—" FontWeight="Medium" Margin="0,4" />
 
-              <TextBlock Grid.Row="5" Grid.Column="0" Text="Data Directory" Foreground="#5A6774" Margin="0,4" />
-              <TextBlock x:Name="DataDirText" Grid.Row="5" Grid.Column="1" Text="—" TextWrapping="Wrap" Margin="0,4" />
+              <TextBlock Grid.Row="5" Grid.Column="0" Text="API Endpoint" Foreground="#5A6774" Margin="0,4" />
+              <TextBlock x:Name="EndpointText" Grid.Row="5" Grid.Column="1" Text="—" FontWeight="Medium" Margin="0,4" />
 
-              <TextBlock Grid.Row="6" Grid.Column="0" Text="Free Disk Space" Foreground="#5A6774" Margin="0,4" />
-              <TextBlock x:Name="DiskSpaceText" Grid.Row="6" Grid.Column="1" Text="—" FontWeight="Medium" Margin="0,4" />
+              <TextBlock Grid.Row="6" Grid.Column="0" Text="IPC Pipe" Foreground="#5A6774" Margin="0,4" />
+              <TextBlock x:Name="PipeText" Grid.Row="6" Grid.Column="1" Text="—" FontWeight="Medium" Margin="0,4" />
 
-              <TextBlock Grid.Row="7" Grid.Column="0" Text="Runtime" Foreground="#5A6774" Margin="0,4" />
-              <TextBlock x:Name="RuntimeText" Grid.Row="7" Grid.Column="1" Text="—" TextWrapping="Wrap" Margin="0,4" />
+              <TextBlock Grid.Row="7" Grid.Column="0" Text="Data Directory" Foreground="#5A6774" Margin="0,4" />
+              <TextBlock x:Name="DataDirText" Grid.Row="7" Grid.Column="1" Text="—" TextWrapping="Wrap" Margin="0,4" />
+
+              <TextBlock Grid.Row="8" Grid.Column="0" Text="Free Disk Space" Foreground="#5A6774" Margin="0,4" />
+              <TextBlock x:Name="DiskSpaceText" Grid.Row="8" Grid.Column="1" Text="—" FontWeight="Medium" Margin="0,4" />
+
+              <TextBlock Grid.Row="9" Grid.Column="0" Text="Runtime" Foreground="#5A6774" Margin="0,4" />
+              <TextBlock x:Name="RuntimeText" Grid.Row="9" Grid.Column="1" Text="—" TextWrapping="Wrap" Margin="0,4" />
             </Grid>
 
             <TextBlock Text="Warnings" FontSize="14" FontWeight="SemiBold" Foreground="#17212B" Margin="0,16,0,6" />
@@ -91,9 +99,39 @@
               <TextBlock x:Name="WarningsText" Text="None" TextWrapping="Wrap" Foreground="#495057" />
             </Border>
 
-            <TextBlock Text="Coming in Next Phases" FontSize="14" FontWeight="SemiBold" Foreground="#17212B" Margin="0,16,0,6" />
-            <TextBlock Text="• Phase 3: SQLite schema, migrations &amp; document vault&#x0a;• Phase 4: Printer discovery &amp; Windows Spooler adapter&#x0a;• Phase 5: Durable job queue &amp; authoritative pricing"
-                       Foreground="#5A6774" LineHeight="20" />
+            <TextBlock Text="Staff Device Pairing (One-Time Code)" FontSize="14" FontWeight="SemiBold" Foreground="#17212B" Margin="0,16,0,6" />
+            <Border Background="#F8F9FA" BorderBrush="#E5E8EB" BorderThickness="1" CornerRadius="4" Padding="12">
+              <StackPanel>
+                <Grid Margin="0,0,0,8">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1*" />
+                    <ColumnDefinition Width="8" />
+                    <ColumnDefinition Width="130" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Grid.Column="0">
+                    <TextBlock Text="Shop ID" FontSize="11" Foreground="#5A6774" Margin="0,0,0,2" />
+                    <TextBox x:Name="PairingShopIdBox" Text="default-shop" Padding="6,4" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="2">
+                    <TextBlock Text="Role" FontSize="11" Foreground="#5A6774" Margin="0,0,0,2" />
+                    <ComboBox x:Name="PairingRoleBox" SelectedIndex="0" Padding="6,4">
+                      <ComboBoxItem Content="admin" />
+                      <ComboBoxItem Content="counter" />
+                      <ComboBoxItem Content="readonly" />
+                    </ComboBox>
+                  </StackPanel>
+                </Grid>
+                <TextBlock Text="Optional Counter ID" FontSize="11" Foreground="#5A6774" Margin="0,0,0,2" />
+                <TextBox x:Name="PairingCounterIdBox" Padding="6,4" Margin="0,0,0,8" />
+                <Button x:Name="GeneratePairingCodeButton" Content="Generate 5-Min Pairing Code"
+                        Padding="12,6" Background="#0F5C52" Foreground="White" FontWeight="SemiBold"
+                        BorderThickness="0" Click="GeneratePairingCodeButton_Click" />
+                <TextBox x:Name="PairingCodeOutputBox" Margin="0,8,0,0" Padding="8,6"
+                         IsReadOnly="True" FontFamily="Consolas" FontSize="15" FontWeight="Bold"
+                         Background="White" BorderBrush="#DDE2E7" Visibility="Collapsed" />
+                <TextBlock x:Name="PairingStatusText" Margin="0,6,0,0" TextWrapping="Wrap" FontSize="12" Foreground="#495057" />
+              </StackPanel>
+            </Border>
           </StackPanel>
         </ScrollViewer>
       </Border>

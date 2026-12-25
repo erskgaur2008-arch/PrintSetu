@@ -1,0 +1,123 @@
+name: PrintSetu Unsigned Test Artifacts
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+  pull_request:
+    branches: [main]
+    paths:
+      - "build/windows/**"
+      - "src/windows/PrintSetu.Desktop/**"
+      - ".github/workflows/build-artifacts.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  windows-msi-artifact:
+    name: Build Windows Installer MSI (unsigned test)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10 LTS
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Publish Windows service and desktop binaries
+        shell: pwsh
+        run: |
+          dotnet publish src/windows/PrintSetu.LocalService -c Release -r win-x64 --self-contained false -o build/windows/publish/service
+          dotnet publish src/windows/PrintSetu.Desktop -c Release -r win-x64 --self-contained false -o build/windows/publish/desktop
+
+      - name: Build and stage static web bundles
+        shell: pwsh
+        run: |
+          pnpm --dir src/web/customer-page install --frozen-lockfile
+          pnpm --dir src/web/customer-page build
+          pnpm --dir src/web/shop-site install --frozen-lockfile
+          pnpm --dir src/web/shop-site build
+          New-Item -ItemType Directory -Force -Path build/windows/publish/web/customer, build/windows/publish/web/site | Out-Null
+          Copy-Item -Recurse -Force src/web/customer-page/dist/* build/windows/publish/web/customer/
+          Copy-Item -Recurse -Force src/web/shop-site/dist/* build/windows/publish/web/site/
+
+      - name: Install WiX Toolset v5 and build unsigned MSI
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          New-Item -ItemType Directory -Force -Path artifacts | Out-Null
+          Push-Location build/windows
+          try {
+            wix build PrintSetu.wxs -arch x64 -o ../../artifacts/PrintSetu-Setup-unsigned.msi
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            Pop-Location
+          }
+          $hash = (Get-FileHash artifacts/PrintSetu-Setup-unsigned.msi -Algorithm SHA256).Hash.ToLower()
+          "$hash  PrintSetu-Setup-unsigned.msi" | Out-File -Encoding ascii artifacts/SHA256SUMS.txt
+          Get-Content artifacts/SHA256SUMS.txt
+
+      - name: Upload unsigned Windows MSI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: printsetu-windows-installer-unsigned
+          path: |
+            artifacts/PrintSetu-Setup-unsigned.msi
+            artifacts/SHA256SUMS.txt
+          retention-days: 30
+
+  android-apks-artifact:
+    name: Build Android Debug APKs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle 8.8
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.8"
+
+      - name: Accept Android SDK licenses and ensure API 35
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Assemble debug APKs and compute checksums
+        run: |
+          cd src/android
+          gradle --no-daemon :app-customer:assembleDebug :app-counter:assembleDebug :app-admin:assembleDebug
+          cd ../..
+          mkdir -p artifacts/android
+          cp src/android/app-customer/build/outputs/apk/debug/app-customer-debug.apk artifacts/android/
+          cp src/android/app-counter/build/outputs/apk/debug/app-counter-debug.apk artifacts/android/
+          cp src/android/app-admin/build/outputs/apk/debug/app-admin-debug.apk artifacts/android/
+          (cd artifacts/android && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - name: Upload Android debug APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: printsetu-android-debug-apks
+          path: artifacts/android/
+          retention-days: 30
