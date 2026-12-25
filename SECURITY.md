@@ -127,7 +127,7 @@ Logs must avoid passwords, tokens, document contents and unnecessary personal da
 Before release:
 - [x] Threat model reviewed and updated (baseline + [ADR 0011](docs/decisions/0011-remote-relay-architecture-and-security-review.md)).
 - [ ] No critical/high unresolved vulnerabilities (requires external pen test & full Windows/Android artifact scan).
-- [ ] Secret scan passes on repository and release artifacts (basic regex scan in `check_repo_hygiene.py` passed; Gitleaks CI job configured, not yet run on GitHub Actions; release binaries not yet signed/built).
+- [ ] Secret scan passes on repository and release artifacts (repository scan **PASSED** in GitHub Actions Gitleaks run `51755012195` + `check_repo_hygiene.py`; signed release MSI/APK artifact scan still pending).
 - [x] Dependency and license review completed (automated via `scripts/audit_licenses_and_readiness.py`: 10 NuGet, 18 npm, and 7 Android Gradle coordinates; zero AGPL/EOL/prerelease issues).
 - [x] Authentication and object-level authorization tests pass (automated in `PrintSetu.LocalService.Tests` & `PrintSetu.Data.Tests`).
 - [x] Upload/path traversal/resource exhaustion tests pass (magic-byte vault, opaque keys, size/page checks verified in automated tests).

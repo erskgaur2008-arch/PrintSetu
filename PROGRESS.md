@@ -52,7 +52,7 @@ Await explicit user review/approval before pushing branches, merging to `main`, 
 | 2026-12-25 | India/INR, 24h retention, Cash+UPI QR first, AES-256-GCM backups | [ADR 0008](docs/decisions/0008-backup-encryption-and-retention-defaults.md) |
 
 ## Blockers and open questions
-- [ ] `PrintSetu.Desktop` (`net10.0-windows` WPF) compile & UI launch pending Windows CI (`windows-latest`) or Windows PC.
+- [ ] `PrintSetu.Desktop` interactive UI launch on a Windows PC (compile already passed on `windows-latest` CI run `51755012195`).
 - [ ] Physical printer testing (**ADR 0009** rasterizer choice + real paper scaling/duplex/photocopy) pending real printer models & Windows PC.
 - [ ] WiX MSI build, Authenticode signing, install/repair/upgrade/uninstall verification pending Windows release machine.
 - [ ] LAN HTTPS TLS onboarding (`ADR 0004`) & real Android Chrome / iOS Safari QR + Android APK device tests pending physical devices.
@@ -64,22 +64,23 @@ Await explicit user review/approval before pushing branches, merging to `main`, 
 ## Test evidence log
 | Date | Component/build | Test | Result | Evidence / issue |
 |---|---|---|---|---|
+| 2026-12-25 | GitHub Actions PR #1 | `PrintSetu CI` run `51755012195` (`4a0eedf`) | Pass | **7/7 jobs green**: Gitleaks (7s), Hygiene+Audit (6s), Shop Site (9s), Customer Page (12s), `.NET 10` Linux (33s), **`windows-latest` WPF + tests (1m27s)**, Android APKs + JUnit (2m14s) |
 | 2026-12-25 | `.NET 10` Release build | `dotnet build src/windows/PrintSetu.CrossPlatform.slnf --no-restore -c Release` | Pass | 0 warnings, 0 errors across 9 projects |
 | 2026-12-25 | Core unit tests | `PrintSetu.Core.Tests` (`net10.0`, Release) | Pass | 60 passed, 0 failed, 0 skipped (11 s — incl. passport/ID & UPI QR) |
 | 2026-12-25 | Printing unit tests | `PrintSetu.Printing.Tests` (`net10.0`, Release) | Pass | 18 passed, 0 failed, 0 skipped (672 ms) |
-| 2026-12-25 | Data/job/operations tests | `PrintSetu.Data.Tests` (`net10.0`, Release) | Pass | 11 passed, 0 failed, 0 skipped (10 s — incl. billing, loyalty, daily reports) |
-| 2026-12-25 | API + security E2E | `PrintSetu.LocalService.Tests` (`net10.0`, Release) | Pass | 4 passed, 0 failed, 0 skipped (13 s) |
-| 2026-12-25 | Web apps (Phase 7 & 8) | `customer-page` + `shop-site` Vitest | Pass | 4/4 + 4/4 passed (unchanged in Phases 9–18) |
+| 2026-12-25 | Data/job/operations tests | `PrintSetu.Data.Tests` (`net10.0`, Release) | Pass | 11 passed, 0 failed, 0 skipped (6 s — Windows `Pooling = false` backup fix verified) |
+| 2026-12-25 | API + security E2E | `PrintSetu.LocalService.Tests` (`net10.0`, Release) | Pass | 4 passed, 0 failed, 0 skipped (6 s — Windows ACL pipe + `ClearAllPools()` fix verified) |
+| 2026-12-25 | Web apps (Phase 7 & 8) | `customer-page` + `shop-site` Vitest + Vite CI | Pass | 4/4 + 4/4 passed locally and in CI |
 | 2026-12-25 | Android unit tests | `gradle :core:common:test` | Pass | 3 passed, 0 failed, 0 skipped (0.194 s) |
-| 2026-12-25 | Android debug APKs | `assembleDebug` (`customer`, `counter`, `admin`) | Pass | `BUILD SUCCESSFUL` in 50 s incremental; 0 Kotlin warnings (`URI.create(...).toURL()` fix); 8.5 MB each |
+| 2026-12-25 | Android debug APKs | `assembleDebug` (`customer`, `counter`, `admin`) | Pass | `BUILD SUCCESSFUL` in 50 s incremental; 0 Kotlin warnings; 8.5 MB each; CI green |
 | 2026-12-25 | License & EOL audit | `python3 scripts/audit_licenses_and_readiness.py` | Pass | 10 NuGet + 18 npm + 7 Android Gradle coords; zero AGPL/EOL/prerelease issues |
 | 2026-12-25 | Sensitive-log audit | `rg` scan across `src/` | Pass | 5 clean `[LoggerMessage]` calls; zero tokens, passwords, or document contents logged |
 | 2026-12-25 | WiX XML check | `xml.etree.ElementTree.parse('build/windows/PrintSetu.wxs')` | Pass | Valid XML (Windows `wix build` pending Windows host) |
-| 2026-12-25 | YAML validation | `ruby -ryaml` on `ci.yml` & `printsetu-v1.yaml` | Pass | `YAML OK` |
 | 2026-12-25 | Hygiene check | `python3 scripts/check_repo_hygiene.py` | Pass | Checked 147 files OK |
-| 2026-12-25 | Windows WPF & printers | Native build, spooler & paper tests | Not tested | Requires Windows 10/11 host & physical printers |
+| 2026-12-25 | Physical printers | Real spooler & paper output tests | Not tested | Requires physical printers & Windows PC (`ADR 0009`) |
 | 2026-12-25 | External cellular relay | Live remote printing test | Not tested | No cloud relay deployed yet (disabled by default) |
 
 ## Change log
 - 2026-12-25: Completed Phase 0–9 on stacked local branches (`phase-1/repo-foundation` through `phase-9/remote-access`).
-- 2026-12-25: Completed Phases 10–18 software deliverables on branch `phase-10/customer-android` (Android monorepo + 3 debug APKs, passport/ID layout, photocopy endpoint, billing/UPI QR/loyalty/daily reports, disabled-by-default cloud adapter, license/EOL audit, WiX MSI blueprint, operator & release docs, updated OpenAPI v1 & CI).
+- 2026-12-25: Completed Phases 10–18 software deliverables on branch `phase-10-18/clients-operations-release`.
+- 2026-12-25: Fixed Android `URL(String)` deprecation, extended license audit to Gradle coords, verified source logs, pushed branches, opened PR #1 (not merged), fixed real Windows CI bugs (`EncryptedBackupService` SQLite `Pooling = false`, elevated Named Pipe ACL options, test `ClearAllPools()`), fixed Android SDK CI setup, and passed **7/7 GitHub Actions jobs** on run `51755012195`.
