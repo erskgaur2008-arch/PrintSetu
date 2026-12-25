@@ -6,8 +6,10 @@ using PrintSetu.Core;
 using PrintSetu.Data;
 using PrintSetu.Data.Audit;
 using PrintSetu.Data.Backup;
+using PrintSetu.Data.Jobs;
 using PrintSetu.Data.Storage;
 using PrintSetu.LocalService;
+using PrintSetu.Printing;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -64,6 +66,7 @@ builder.Services.AddSingleton(settingsStore);
 builder.Services.AddSingleton(serviceState);
 builder.Services.AddSingleton(diagnosticsProvider);
 builder.Services.AddSingleton(documentVault);
+builder.Services.AddSingleton<IPrintProvider>(_ => PrintProviderFactory.CreateDefault());
 builder.Services.AddSingleton<SqlitePragmaInterceptor>();
 builder.Services.AddDbContext<PrintSetuDbContext>((sp, options) =>
 {
@@ -73,6 +76,7 @@ builder.Services.AddDbContext<PrintSetuDbContext>((sp, options) =>
 builder.Services.AddScoped<AuditLogger>();
 builder.Services.AddScoped<RetentionService>();
 builder.Services.AddScoped<EncryptedBackupService>();
+builder.Services.AddScoped<JobEngine>();
 builder.Services.AddSingleton<IpcCommandDispatcher>();
 
 if (!disablePipe)
@@ -80,7 +84,7 @@ if (!disablePipe)
     builder.Services.AddHostedService<IpcNamedPipeHostedService>();
 }
 
-// Enforce loopback-only Kestrel binding in Phase 2/3 unless running inside TestServer.
+// Enforce loopback-only Kestrel binding in Phase 2–5 unless running inside TestServer.
 if (!string.Equals(builder.Configuration["PrintSetu:UseConfiguredUrls"], "false", StringComparison.OrdinalIgnoreCase))
 {
     IPAddress bindIp = IPAddress.Parse(settings.BindHost);
@@ -93,7 +97,7 @@ if (!string.Equals(builder.Configuration["PrintSetu:UseConfiguredUrls"], "false"
 
 var app = builder.Build();
 
-// Initialize SQLite migrations + integrity check and vault root directory.
+// Initialize SQLite migrations, integrity check, vault root directory, and crash recovery.
 using (IServiceScope scope = app.Services.CreateScope())
 {
     PrintSetuDbContext db = scope.ServiceProvider.GetRequiredService<PrintSetuDbContext>();
@@ -110,6 +114,12 @@ using (IServiceScope scope = app.Services.CreateScope())
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
     {
         vaultStatus = $"error: {ex.Message}";
+    }
+
+    if (dbOk)
+    {
+        JobEngine jobEngine = scope.ServiceProvider.GetRequiredService<JobEngine>();
+        _ = await jobEngine.RecoverAfterRestartAsync();
     }
 
     serviceState.SetStorageHealth(dbStatus, vaultStatus);

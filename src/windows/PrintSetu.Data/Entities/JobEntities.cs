@@ -1,3 +1,5 @@
+using PrintSetu.Contracts;
+
 namespace PrintSetu.Data.Entities;
 
 /// <summary>
@@ -5,20 +7,20 @@ namespace PrintSetu.Data.Entities;
 /// </summary>
 public static class JobStatuses
 {
-    public const string Received = "received";
-    public const string Validating = "validating";
-    public const string Quoted = "quoted";
-    public const string AwaitingConfirmation = "awaiting_confirmation";
-    public const string Accepted = "accepted";
-    public const string Queued = "queued";
-    public const string Processing = "processing";
-    public const string SpoolerSubmitted = "spooler_submitted";
-    public const string SpoolerUncertain = "spooler_uncertain";
-    public const string AwaitingOperatorConfirmation = "awaiting_operator_confirmation";
-    public const string Completed = "completed";
-    public const string Failed = "failed";
-    public const string Cancelled = "cancelled";
-    public const string Expired = "expired";
+    public const string Received = JobStatusCodes.Received;
+    public const string Validating = JobStatusCodes.Validating;
+    public const string Quoted = JobStatusCodes.Quoted;
+    public const string AwaitingConfirmation = JobStatusCodes.AwaitingConfirmation;
+    public const string Accepted = JobStatusCodes.Accepted;
+    public const string Queued = JobStatusCodes.Queued;
+    public const string Processing = JobStatusCodes.Processing;
+    public const string SpoolerSubmitted = JobStatusCodes.SpoolerSubmitted;
+    public const string SpoolerUncertain = JobStatusCodes.SpoolerUncertain;
+    public const string AwaitingOperatorConfirmation = JobStatusCodes.AwaitingOperatorConfirmation;
+    public const string Completed = JobStatusCodes.Completed;
+    public const string Failed = JobStatusCodes.Failed;
+    public const string Cancelled = JobStatusCodes.Cancelled;
+    public const string Expired = JobStatusCodes.Expired;
 
     /// <summary>
     /// States whose documents may be eligible for retention deletion once hold is off and expired.
