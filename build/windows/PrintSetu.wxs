@@ -1,11 +1,13 @@
 <!--
   PrintSetu Windows Installer (WiX Toolset v5)
   Build on Windows:
-    wix build build/windows/PrintSetu.wxs -arch x64 -o artifacts/PrintSetu-Setup-unsigned.msi
+    wix extension add -g WixToolset.Util.wixext/5.0.2
+    wix build PrintSetu.wxs -arch x64 -ext WixToolset.Util.wixext -o ../../artifacts/PrintSetu-Setup-unsigned.msi
   Sign with Authenticode certificate before commercial distribution.
   Uninstall deliberately preserves %ProgramData%\PrintSetu so shop databases & backups are never silently deleted.
 -->
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
   <Package Name="PrintSetu Local Print Server"
            Manufacturer="PrintSetu"
            Version="0.1.0.0"
@@ -57,6 +59,16 @@
       </Files>
     </ComponentGroup>
 
+    <ComponentGroup Id="DataDirectoryComponents" Directory="DataRoot">
+      <Component Id="DataRootFolder" Guid="8E7D6C5B-4A3F-42E1-9D0C-B8A7F6E5D4C3" Permanent="yes">
+        <CreateFolder>
+          <util:PermissionEx User="NT SERVICE\PrintSetu.LocalService" GenericAll="yes" />
+          <util:PermissionEx User="Administrators" GenericAll="yes" />
+          <util:PermissionEx User="SYSTEM" GenericAll="yes" />
+        </CreateFolder>
+      </Component>
+    </ComponentGroup>
+
     <ComponentGroup Id="DesktopComponents" Directory="DesktopDir">
       <Component Id="DesktopExe" Guid="1A2B3C4D-5E6F-4A7B-8C9D-0E1F2A3B4C5D">
         <File Id="PrintSetuDesktopExe" Source="publish/desktop/PrintSetu.Desktop.exe" KeyPath="yes">
@@ -90,6 +102,7 @@
 
     <Feature Id="MainFeature" Title="PrintSetu" Level="1">
       <ComponentGroupRef Id="ServiceComponents" />
+      <ComponentGroupRef Id="DataDirectoryComponents" />
       <ComponentGroupRef Id="DesktopComponents" />
       <ComponentGroupRef Id="ShortcutCleanup" />
       <ComponentGroupRef Id="CustomerWebComponents" />

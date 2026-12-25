@@ -54,7 +54,7 @@ Await explicit user review/approval before pushing branches, merging to `main`, 
 ## Blockers and open questions
 - [ ] `PrintSetu.Desktop` interactive UI launch on a Windows PC (compile already passed on `windows-latest` CI run `51755012195`).
 - [ ] Physical printer testing (**ADR 0009** rasterizer choice + real paper scaling/duplex/photocopy) pending real printer models & Windows PC.
-- [ ] WiX MSI **install/repair/upgrade/uninstall & Authenticode signing** pending Windows release machine (real unsigned `.msi` compilation already PASSED on `windows-latest` run `51759065312`).
+- [ ] WiX MSI **repair/upgrade, self-contained runtime bundling & Authenticode signing** pending Windows release machine (real `msiexec /i` install, `NT SERVICE\PrintSetu.LocalService` start, `/health`, `/`, `/site/`, and `msiexec /x` data-preservation PASSED on `windows-latest` run `51760420858`).
 - [ ] LAN HTTPS TLS onboarding (`ADR 0004`) & real Android Chrome / iOS Safari QR + Android APK device tests pending physical devices.
 - [ ] External cellular-network remote printing & optional cloud provider selection (**ADR 0010**) pending PrintSetu-owned cloud approval.
 - [ ] Android release keystore signing before store/production distribution.
@@ -64,8 +64,9 @@ Await explicit user review/approval before pushing branches, merging to `main`, 
 ## Test evidence log
 | Date | Component/build | Test | Result | Evidence / issue |
 |---|---|---|---|---|
-| 2026-12-25 | PR #2 artifacts | `PrintSetu Unsigned Test Artifacts` run `51759065312` | Pass | WiX v5.0.2 `PrintSetu-Setup-unsigned.msi` (`4.47 MB` zip, SHA-256 `c844774a...2f70`) + 3 Android debug APKs (`25.26 MB` zip) |
-| 2026-12-25 | PR #2 full CI | `PrintSetu CI` run `51759065331` (`369ab6d`) | Pass | **7/7 jobs green** incl. `windows-latest` WPF pairing UI + MSI web auto-discovery |
+| 2026-12-25 | PR #3 MSI smoke test | `PrintSetu Unsigned Test Artifacts` run `51760420858` | Pass | `msiexec /i` → `NT SERVICE\PrintSetu.LocalService` Running → `/health` ok + `/` & `/site/` 200 → `msiexec /x` preserved `data\printsetu.db` & `vault` (SHA-256 `5dd9f7f2...89cd`) |
+| 2026-12-25 | PR #3 full CI | `PrintSetu CI` run `51760420802` (`ffd83e1`) | Pass | **7/7 jobs green** |
+| 2026-12-25 | PR #2 merged | `main` commit `82ebeba` | Pass | 9/9 checks green (`PrintSetu.Desktop` pairing UI + WiX v5 bundle + artifact workflow) |
 | 2026-12-25 | PR #1 merged | `main` commit `10885f1` (`2026-12-25T08:50:36Z`) | Pass | 14/14 pre-merge checks passed (push + PR runs on `708c095`) |
 | 2026-12-25 | `.NET 10` Release build | `dotnet build src/windows/PrintSetu.CrossPlatform.slnf --no-restore -c Release` | Pass | 0 warnings, 0 errors across 9 projects |
 | 2026-12-25 | Core unit tests | `PrintSetu.Core.Tests` (`net10.0`, Release) | Pass | 60 passed, 0 failed, 0 skipped (11 s — incl. passport/ID & UPI QR) |
@@ -85,4 +86,5 @@ Await explicit user review/approval before pushing branches, merging to `main`, 
 - 2026-12-25: Completed Phase 0–9 on stacked local branches (`phase-1/repo-foundation` through `phase-9/remote-access`).
 - 2026-12-25: Completed Phases 10–18 software deliverables on branch `phase-10-18/clients-operations-release`.
 - 2026-12-25: Fixed Android `URL(String)` deprecation, extended license audit to Gradle coords, verified source logs, passed 7/7 CI on PR #1, fixed real Windows bugs, and **merged PR #1 to `main` (`10885f1`)**.
-- 2026-12-25: On branch `feat/desktop-pairing-and-msi-artifacts` (PR #2, awaiting merge approval): added `PrintSetu.Desktop` pairing code UI + SQLite/Vault status rows, full WiX v5 `<Files>` harvesting + Start Menu shortcut, MSI `Web/customer` & `Web/site` auto-discovery, and `.github/workflows/build-artifacts.yml` (verified 9/9 checks green with real unsigned `.msi` + debug APK artifacts).
+- 2026-12-25: Added `PrintSetu.Desktop` pairing code UI + SQLite/Vault status rows, full WiX v5 `<Files>` harvesting + Start Menu shortcut, MSI `Web/customer` & `Web/site` auto-discovery, and `.github/workflows/build-artifacts.yml`; **merged PR #2 to `main` (`82ebeba`)**.
+- 2026-12-25: Added `WixToolset.Util.wixext` `ProgramData\PrintSetu` ACLs (`Permanent="yes"`) for `NT SERVICE\PrintSetu.LocalService` and verified full `msiexec /i` → service start → `/health` + `/` + `/site/` → `msiexec /x` data-preservation smoke test on `windows-latest` (PR #3, run `51760420858`).
