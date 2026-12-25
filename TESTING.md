@@ -115,10 +115,11 @@ Automated verification on Linux VM (Ubuntu 24.04, `.NET 10.0.115`, `Node 22.23.5
 
 - GitHub Actions PR #1 (`51755012195`, merged as `10885f1`): **7/7 jobs PASSED** on both Linux and `windows-latest`.
 - GitHub Actions PR #2 (`51759065331` + `51759065312`, merged as `82ebeba`): **9/9 jobs PASSED** — `PrintSetu.Desktop` pairing UI + WiX v5 unsigned MSI + 3 Android debug APKs.
-- GitHub Actions PR #3 (`51760420802` + `51760420858`, commit `ffd83e1`): **9/9 jobs PASSED** — including real `msiexec /i` → `NT SERVICE\PrintSetu.LocalService` Running → `/health` ok + `/` & `/site/` 200 → `msiexec /x` preserving `C:\ProgramData\PrintSetu\data\printsetu.db` and `vault`.
+- GitHub Actions PR #3 (`51760420802` + `51760420858`, merged as `909baff`): **9/9 jobs PASSED** — `ProgramData` ACLs + live MSI install/uninstall smoke test.
+- GitHub Actions PR #4 (`51789871474` + `51789871467`, commit `d1afc58`): **9/9 jobs PASSED** — self-contained `.NET 10` MSI (**88.39 MB** zip) passed all **4/4 lifecycle stages**: install `0.1.0.0`, repair (`/fa`), `MajorUpgrade` (`0.1.0.0 → 0.1.1.0`), and uninstall (`/x`) preserving `data\printsetu.db` and `vault`.
 
 **Not yet verified (requires real physical hardware, signing keys, or deployed cloud):**
 - Physical Windows Print Spooler output, scaling/duplex/colour accuracy, consumables reporting, and `ADR 0009` rasterizer selection.
-- WiX `.msi` repair/upgrade testing, self-contained runtime bundling, and Authenticode signing on Windows 10 22H2 / Windows 11.
+- Authenticode code signing of the MSI on a release machine with your signing certificate.
 - Real Android Chrome / iOS Safari QR tests over LAN Wi-Fi TLS (`ADR 0004`) and APK tests on physical Android phones.
 - External cellular-network remote printing through a deployed PrintSetu-owned `wss://` relay.
