@@ -37,4 +37,5 @@ public static class IpcCommands
     public const string GetSettings = "get_settings";
     public const string UpdateSettings = "update_settings";
     public const string GetDiagnostics = "get_diagnostics";
+    public const string CreatePairingCode = "create_pairing_code";
 }

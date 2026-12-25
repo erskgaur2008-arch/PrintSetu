@@ -1,0 +1,199 @@
+openapi: 3.1.0
+info:
+  title: PrintSetu Local Service API
+  version: 1.0.0
+  description: >
+    Authoritative local-first REST API served by PrintSetu.LocalService on the Windows shop PC.
+    Money values are integer minor units (e.g., INR paise). Do not expose directly to the public internet.
+servers:
+  - url: http://127.0.0.1:5140
+    description: Loopback default (LAN binding requires TLS onboarding per ADR 0004)
+paths:
+  /health:
+    get:
+      summary: Service, SQLite, and vault health snapshot
+      responses:
+        "200":
+          description: Health status JSON
+  /api/v1/system/info:
+    get:
+      summary: Public non-sensitive service identity
+      responses:
+        "200":
+          description: System info JSON
+  /api/v1/auth/pair:
+    post:
+      summary: Redeem a one-time pairing code generated via Named Pipe IPC
+      responses:
+        "200":
+          description: Paired device credentials (bearer token returned once)
+        "401":
+          description: Invalid, expired, used, or locked pairing code
+        "429":
+          description: Rate limit exceeded
+  /api/v1/public/shops/{slug}:
+    get:
+      summary: Public shop profile, counters, services, active pricing and tax rules
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Public shop configuration }
+        "404": { description: Shop not found }
+  /api/v1/public/shops/{slug}/uploads:
+    post:
+      summary: Anonymous streaming upload (PDF, JPG, JPEG, PNG) with magic-byte & dimension validation
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "201": { description: Document stored in opaque vault with HMAC uploadToken }
+        "400": { description: Invalid file type, signature, corrupt or encrypted PDF }
+        "413": { description: File exceeds configured byte limit }
+  /api/v1/public/shops/{slug}/jobs:
+    post:
+      summary: Create or replay idempotent print job with authoritative server quote
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "201": { description: New quoted job receipt with single-job statusToken }
+        "200": { description: Idempotent duplicate replay (no plaintext token re-issued) }
+        "403": { description: Missing or mismatched uploadToken }
+  /api/v1/public/jobs/{jobId}/accept:
+    post:
+      summary: Confirm authoritative server quote and enqueue job
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: X-Job-Token
+          in: header
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Job accepted and queued }
+        "401": { description: Missing or expired job token }
+        "403": { description: Invalid token for job }
+        "409": { description: Quote stale, expired, or invalid state }
+  /api/v1/public/jobs/{jobId}:
+    get:
+      summary: Scoped customer job status and timeline
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: X-Job-Token
+          in: header
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Single-job status and timeline }
+        "401": { description: Missing or expired job token }
+        "403": { description: Invalid token for job }
+  /api/v1/staff/printers:
+    get:
+      summary: Discover installed printers (admin, counter, readonly)
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200": { description: List of discovered printers }
+  /api/v1/staff/printers/{printerName}/test-page:
+    post:
+      summary: Submit diagnostic A4 PDF test page (admin, counter)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: printerName
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Spooler dispatch result }
+  /api/v1/staff/jobs:
+    get:
+      summary: List shop print queue (admin, counter, readonly)
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200": { description: Queue summary list }
+  /api/v1/staff/jobs/dispatch:
+    post:
+      summary: Dispatch next FIFO queued job (admin, counter)
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200": { description: Dispatch outcome }
+        "409": { description: No compatible online printer }
+  /api/v1/staff/jobs/{jobId}/complete:
+    post:
+      summary: Operator confirms physical print completion (admin, counter)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Job marked completed }
+  /api/v1/staff/jobs/{jobId}/cancel:
+    post:
+      summary: Cancel job safely (admin, counter)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Job cancelled }
+  /api/v1/staff/pricing:
+    get:
+      summary: List active pricing rules (admin, counter, readonly)
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200": { description: Active price rules }
+  /api/v1/staff/pricing/rules:
+    post:
+      summary: Create new versioned price rule (admin only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        "201": { description: Price rule created }
+  /api/v1/staff/audit:
+    get:
+      summary: List recent redacted audit events (admin only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200": { description: Audit events }
+  /api/v1/staff/devices:
+    get:
+      summary: List paired devices without token hashes (admin only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200": { description: Paired device summaries }
+  /api/v1/staff/devices/{deviceId}/revoke:
+    post:
+      summary: Immediately revoke a paired device (admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Device revoked }
+  /api/v1/staff/retention/sweep:
+    post:
+      summary: Run document retention purge sweep (admin only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200": { description: Retention sweep summary }
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer

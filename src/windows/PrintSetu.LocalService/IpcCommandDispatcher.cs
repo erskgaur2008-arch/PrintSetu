@@ -1,6 +1,7 @@
 using System.Text.Json;
 using PrintSetu.Contracts;
 using PrintSetu.Core;
+using PrintSetu.LocalService.Security;
 
 namespace PrintSetu.LocalService;
 
@@ -19,15 +20,18 @@ public sealed partial class IpcCommandDispatcher
 
     private readonly LocalServiceState _state;
     private readonly ServiceDiagnosticsProvider _diagnostics;
+    private readonly PairingAndTokenService _pairing;
     private readonly ILogger<IpcCommandDispatcher> _logger;
 
     public IpcCommandDispatcher(
         LocalServiceState state,
         ServiceDiagnosticsProvider diagnostics,
+        PairingAndTokenService pairing,
         ILogger<IpcCommandDispatcher> logger)
     {
         _state = state;
         _diagnostics = diagnostics;
+        _pairing = pairing;
         _logger = logger;
     }
 
@@ -80,6 +84,7 @@ public sealed partial class IpcCommandDispatcher
                     _diagnostics.BuildDiagnostics(_state.CurrentSettings, _state.DataDirectory, _state.StartupWarnings)),
                 IpcCommands.UpdateSettings => await HandleUpdateSettingsAsync(request, cancellationToken)
                     .ConfigureAwait(false),
+                IpcCommands.CreatePairingCode => HandleCreatePairingCode(request),
                 _ => ErrorResponse(request.RequestId, "unknown_command", $"Unknown IPC command '{request.Command}'."),
             };
         }
@@ -92,6 +97,39 @@ public sealed partial class IpcCommandDispatcher
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Unhandled error executing IPC command {Command}")]
     private static partial void LogCommandError(ILogger logger, Exception ex, string command);
+
+    private IpcResponse HandleCreatePairingCode(IpcRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.PayloadJson))
+        {
+            return ErrorResponse(request.RequestId, "missing_payload", "Pairing code request payload is required.");
+        }
+
+        CreatePairingCodeRequest? req;
+        try
+        {
+            req = JsonSerializer.Deserialize<CreatePairingCodeRequest>(request.PayloadJson, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            return ErrorResponse(request.RequestId, "invalid_payload", "Pairing code payload is invalid JSON.");
+        }
+
+        if (req is null)
+        {
+            return ErrorResponse(request.RequestId, "invalid_payload", "Pairing code payload cannot be null.");
+        }
+
+        try
+        {
+            PairingCodeResponse created = _pairing.CreatePairingCode(req);
+            return OkResponse(request.RequestId, created);
+        }
+        catch (ArgumentException ex)
+        {
+            return ErrorResponse(request.RequestId, "invalid_request", ex.Message);
+        }
+    }
 
     private async Task<IpcResponse> HandleUpdateSettingsAsync(IpcRequest request, CancellationToken cancellationToken)
     {

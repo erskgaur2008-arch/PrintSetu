@@ -11,6 +11,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using PrintSetu.Contracts;
 using PrintSetu.Core;
+using PrintSetu.LocalService.Security;
 
 namespace PrintSetu.LocalService.Tests;
 
@@ -72,7 +73,7 @@ public sealed class LocalServiceIntegrationTests : IDisposable
         LocalServiceState state = new(store, settings, warnings);
         state.SetStorageHealth("ok", "ok");
         ServiceDiagnosticsProvider diagnostics = new("0.1.0-ipc");
-        IpcCommandDispatcher dispatcher = new(state, diagnostics, NullLogger<IpcCommandDispatcher>.Instance);
+        IpcCommandDispatcher dispatcher = new(state, diagnostics, new PairingAndTokenService(), NullLogger<IpcCommandDispatcher>.Instance);
         using IpcNamedPipeHostedService pipeServer = new(state, dispatcher, NullLogger<IpcNamedPipeHostedService>.Instance);
 
         using CancellationTokenSource cts = new(TimeSpan.FromSeconds(15));
@@ -156,6 +157,7 @@ public sealed class LocalServiceIntegrationTests : IDisposable
         IpcCommandDispatcher dispatcher = new(
             state,
             new ServiceDiagnosticsProvider("0.1.0-test"),
+            new PairingAndTokenService(),
             NullLogger<IpcCommandDispatcher>.Instance);
 
         IpcResponse badJson = await dispatcher.HandleRawLineAsync("{broken", CancellationToken.None);

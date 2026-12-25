@@ -1,5 +1,7 @@
 using System.Net;
 using System.Reflection;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using PrintSetu.Contracts;
 using PrintSetu.Core;
@@ -9,6 +11,8 @@ using PrintSetu.Data.Backup;
 using PrintSetu.Data.Jobs;
 using PrintSetu.Data.Storage;
 using PrintSetu.LocalService;
+using PrintSetu.LocalService.Endpoints;
+using PrintSetu.LocalService.Security;
 using PrintSetu.Printing;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -62,10 +66,12 @@ LocalServiceState serviceState = new(settingsStore, settings, startupWarnings);
 ServiceDiagnosticsProvider diagnosticsProvider = new(serviceVersion);
 DocumentVault documentVault = new(vaultPath);
 
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(settingsStore);
 builder.Services.AddSingleton(serviceState);
 builder.Services.AddSingleton(diagnosticsProvider);
 builder.Services.AddSingleton(documentVault);
+builder.Services.AddSingleton<PairingAndTokenService>();
 builder.Services.AddSingleton<IPrintProvider>(_ => PrintProviderFactory.CreateDefault());
 builder.Services.AddSingleton<SqlitePragmaInterceptor>();
 builder.Services.AddDbContext<PrintSetuDbContext>((sp, options) =>
@@ -79,12 +85,36 @@ builder.Services.AddScoped<EncryptedBackupService>();
 builder.Services.AddScoped<JobEngine>();
 builder.Services.AddSingleton<IpcCommandDispatcher>();
 
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy(PrintSetuApiEndpoints.PairingRatePolicy, httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "local",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+            }));
+
+    options.AddPolicy(PrintSetuApiEndpoints.PublicWriteRatePolicy, httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "local",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 60,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+            }));
+});
+
 if (!disablePipe)
 {
     builder.Services.AddHostedService<IpcNamedPipeHostedService>();
 }
 
-// Enforce loopback-only Kestrel binding in Phase 2–5 unless running inside TestServer.
+// Enforce loopback-only Kestrel binding by default until LAN TLS certificate onboarding (ADR 0004).
 if (!string.Equals(builder.Configuration["PrintSetu:UseConfiguredUrls"], "false", StringComparison.OrdinalIgnoreCase))
 {
     IPAddress bindIp = IPAddress.Parse(settings.BindHost);
@@ -96,6 +126,18 @@ if (!string.Equals(builder.Configuration["PrintSetu:UseConfiguredUrls"], "false"
 }
 
 var app = builder.Build();
+
+// Baseline security headers on all HTTP responses.
+app.Use(async (context, next) =>
+{
+    context.Response.Headers.XContentTypeOptions = "nosniff";
+    context.Response.Headers.XFrameOptions = "DENY";
+    context.Response.Headers["Referrer-Policy"] = "no-referrer";
+    context.Response.Headers.CacheControl = "no-store";
+    await next();
+});
+
+app.UseRateLimiter();
 
 // Initialize SQLite migrations, integrity check, vault root directory, and crash recovery.
 using (IServiceScope scope = app.Services.CreateScope())
@@ -135,6 +177,8 @@ app.MapGet("/api/v1/system/info", (LocalServiceState state) =>
         Version: serviceVersion,
         Mode: "local-only",
         CloudEnabled: state.CurrentSettings.CloudEnabled)));
+
+app.MapPrintSetuApiV1();
 
 await app.RunAsync();
 
