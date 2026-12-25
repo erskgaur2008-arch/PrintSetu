@@ -57,9 +57,9 @@ Await explicit user review/approval before pushing branches, merging to `main`, 
 - [ ] WiX MSI build, Authenticode signing, install/repair/upgrade/uninstall verification pending Windows release machine.
 - [ ] LAN HTTPS TLS onboarding (`ADR 0004`) & real Android Chrome / iOS Safari QR + Android APK device tests pending physical devices.
 - [ ] External cellular-network remote printing & optional cloud provider selection (**ADR 0010**) pending PrintSetu-owned cloud approval.
-- [ ] Android release keystore signing & fixing minor Java `URL(String)` deprecation warning in `PrintSetuApiClient.kt:285`.
+- [ ] Android release keystore signing before store/production distribution.
 - [ ] External security review / penetration test before commercial distribution.
-- [ ] Confirm whether `MASTER_PROMPT.md` has sections 22–30 beyond its current 21 numbered sections.
+- [ ] `MASTER_PROMPT.md` confirmed to contain 21 numbered sections (lines 1–326); confirm if sections 22–30 exist elsewhere outside the repo.
 
 ## Test evidence log
 | Date | Component/build | Test | Result | Evidence / issue |
@@ -71,8 +71,9 @@ Await explicit user review/approval before pushing branches, merging to `main`, 
 | 2026-12-25 | API + security E2E | `PrintSetu.LocalService.Tests` (`net10.0`, Release) | Pass | 4 passed, 0 failed, 0 skipped (13 s) |
 | 2026-12-25 | Web apps (Phase 7 & 8) | `customer-page` + `shop-site` Vitest | Pass | 4/4 + 4/4 passed (unchanged in Phases 9–18) |
 | 2026-12-25 | Android unit tests | `gradle :core:common:test` | Pass | 3 passed, 0 failed, 0 skipped (0.194 s) |
-| 2026-12-25 | Android debug APKs | `assembleDebug` (`customer`, `counter`, `admin`) | Pass | `BUILD SUCCESSFUL` in 5m 42s; 8.5 MB each (1 minor `URL(String)` warning) |
-| 2026-12-25 | License & EOL audit | `python3 scripts/audit_licenses_and_readiness.py` | Pass | 10 NuGet + 18 npm deps; zero AGPL/EOL/prerelease issues |
+| 2026-12-25 | Android debug APKs | `assembleDebug` (`customer`, `counter`, `admin`) | Pass | `BUILD SUCCESSFUL` in 50 s incremental; 0 Kotlin warnings (`URI.create(...).toURL()` fix); 8.5 MB each |
+| 2026-12-25 | License & EOL audit | `python3 scripts/audit_licenses_and_readiness.py` | Pass | 10 NuGet + 18 npm + 7 Android Gradle coords; zero AGPL/EOL/prerelease issues |
+| 2026-12-25 | Sensitive-log audit | `rg` scan across `src/` | Pass | 5 clean `[LoggerMessage]` calls; zero tokens, passwords, or document contents logged |
 | 2026-12-25 | WiX XML check | `xml.etree.ElementTree.parse('build/windows/PrintSetu.wxs')` | Pass | Valid XML (Windows `wix build` pending Windows host) |
 | 2026-12-25 | YAML validation | `ruby -ryaml` on `ci.yml` & `printsetu-v1.yaml` | Pass | `YAML OK` |
 | 2026-12-25 | Hygiene check | `python3 scripts/check_repo_hygiene.py` | Pass | Checked 147 files OK |

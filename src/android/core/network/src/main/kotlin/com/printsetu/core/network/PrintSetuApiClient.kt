@@ -15,7 +15,7 @@ import org.json.JSONObject
 import java.io.DataOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
-import java.net.URL
+import java.net.URI
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.security.cert.CertificateException
@@ -282,7 +282,7 @@ class PrintSetuApiClient(
     }
 
     private fun openConnection(path: String, method: String): HttpURLConnection {
-        val url = URL("$normalizedBase$path")
+        val url = URI.create("$normalizedBase$path").toURL()
         val conn = url.openConnection() as HttpURLConnection
         if (conn is HttpsURLConnection && pinnedSocketFactory != null) {
             conn.sslSocketFactory = pinnedSocketFactory

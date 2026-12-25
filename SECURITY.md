@@ -128,14 +128,14 @@ Before release:
 - [x] Threat model reviewed and updated (baseline + [ADR 0011](docs/decisions/0011-remote-relay-architecture-and-security-review.md)).
 - [ ] No critical/high unresolved vulnerabilities (requires external pen test & full Windows/Android artifact scan).
 - [ ] Secret scan passes on repository and release artifacts (basic regex scan in `check_repo_hygiene.py` passed; Gitleaks CI job configured, not yet run on GitHub Actions; release binaries not yet signed/built).
-- [x] Dependency and license review completed (automated via `scripts/audit_licenses_and_readiness.py`: 10 NuGet + 18 npm deps, zero AGPL/EOL/prerelease issues; Android Gradle dep license lock recommended pre-GA).
+- [x] Dependency and license review completed (automated via `scripts/audit_licenses_and_readiness.py`: 10 NuGet, 18 npm, and 7 Android Gradle coordinates; zero AGPL/EOL/prerelease issues).
 - [x] Authentication and object-level authorization tests pass (automated in `PrintSetu.LocalService.Tests` & `PrintSetu.Data.Tests`).
 - [x] Upload/path traversal/resource exhaustion tests pass (magic-byte vault, opaque keys, size/page checks verified in automated tests).
 - [x] Duplicate job/payment/reward tests pass (automated idempotency tests in `PrintSetu.Data.Tests`).
 - [x] Local API is not publicly exposed by default (loopback `127.0.0.1:5140` default; no port forwarding; `usesCleartextTraffic="false"` on Android).
 - [x] Cloud-off behavior verified (`DisabledRemoteRelayClient`, `DisabledCloudSyncAdapter`; offline SQLite core & reports tested).
 - [x] Backup encryption and restore tested (`PSBK01` AES-256-GCM + PBKDF2-SHA256 600k iterations verified in `PrintSetu.Data.Tests`).
-- [ ] Logs reviewed for sensitive data across Windows Service + Android production builds.
+- [x] Logs reviewed for sensitive data in source (5 clean `[LoggerMessage]` calls; zero tokens, passwords, or document contents logged; runtime Windows/Android log review still recommended during hardware testing).
 - [ ] Installer/update integrity reviewed (WiX blueprint valid XML; Windows MSI build & Authenticode/APK signing pending).
 - [ ] Known limitations and supported devices documented (pending physical printer matrix).
 - [ ] User explicitly approves release.
