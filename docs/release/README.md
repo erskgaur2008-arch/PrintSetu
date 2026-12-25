@@ -21,10 +21,19 @@ pnpm --dir src/web/customer-page build
 pnpm --dir src/web/shop-site install --frozen-lockfile
 pnpm --dir src/web/shop-site build
 
-# 3. WiX Toolset MSI installer (sign with Authenticode before distribution)
-wix build build/windows/PrintSetu.wxs -arch x64 -o artifacts/PrintSetu-Setup.msi
-Get-FileHash artifacts/PrintSetu-Setup.msi -Algorithm SHA256
+# 3. WiX Toolset v5 MSI installer (sign with Authenticode before distribution)
+dotnet tool install --global wix --version 5.0.2
+New-Item -ItemType Directory -Force -Path artifacts | Out-Null
+Push-Location build/windows
+wix build PrintSetu.wxs -arch x64 -o ../../artifacts/PrintSetu-Setup-unsigned.msi
+Pop-Location
+Get-FileHash artifacts/PrintSetu-Setup-unsigned.msi -Algorithm SHA256
 ```
+
+## Automated Unsigned Test Artifacts (GitHub Actions)
+Run `.github/workflows/build-artifacts.yml` (via `workflow_dispatch`, `v*` tag, or PR touching packaging files) to download:
+- `printsetu-windows-installer-unsigned`: `PrintSetu-Setup-unsigned.msi` + `SHA256SUMS.txt`
+- `printsetu-android-debug-apks`: `app-customer-debug.apk`, `app-counter-debug.apk`, `app-admin-debug.apk` + `SHA256SUMS.txt`
 
 ## Android Release APKs
 ```bash

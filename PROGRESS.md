@@ -54,7 +54,7 @@ Await explicit user review/approval before pushing branches, merging to `main`, 
 ## Blockers and open questions
 - [ ] `PrintSetu.Desktop` interactive UI launch on a Windows PC (compile already passed on `windows-latest` CI run `51755012195`).
 - [ ] Physical printer testing (**ADR 0009** rasterizer choice + real paper scaling/duplex/photocopy) pending real printer models & Windows PC.
-- [ ] WiX MSI build, Authenticode signing, install/repair/upgrade/uninstall verification pending Windows release machine.
+- [ ] WiX MSI **install/repair/upgrade/uninstall & Authenticode signing** pending Windows release machine (real unsigned `.msi` compilation already PASSED on `windows-latest` run `51759065312`).
 - [ ] LAN HTTPS TLS onboarding (`ADR 0004`) & real Android Chrome / iOS Safari QR + Android APK device tests pending physical devices.
 - [ ] External cellular-network remote printing & optional cloud provider selection (**ADR 0010**) pending PrintSetu-owned cloud approval.
 - [ ] Android release keystore signing before store/production distribution.
@@ -64,23 +64,25 @@ Await explicit user review/approval before pushing branches, merging to `main`, 
 ## Test evidence log
 | Date | Component/build | Test | Result | Evidence / issue |
 |---|---|---|---|---|
-| 2026-12-25 | GitHub Actions PR #1 | `PrintSetu CI` run `51755012195` (`4a0eedf`) | Pass | **7/7 jobs green**: Gitleaks (7s), Hygiene+Audit (6s), Shop Site (9s), Customer Page (12s), `.NET 10` Linux (33s), **`windows-latest` WPF + tests (1m27s)**, Android APKs + JUnit (2m14s) |
+| 2026-12-25 | PR #2 artifacts | `PrintSetu Unsigned Test Artifacts` run `51759065312` | Pass | WiX v5.0.2 `PrintSetu-Setup-unsigned.msi` (`4.47 MB` zip, SHA-256 `c844774a...2f70`) + 3 Android debug APKs (`25.26 MB` zip) |
+| 2026-12-25 | PR #2 full CI | `PrintSetu CI` run `51759065331` (`369ab6d`) | Pass | **7/7 jobs green** incl. `windows-latest` WPF pairing UI + MSI web auto-discovery |
+| 2026-12-25 | PR #1 merged | `main` commit `10885f1` (`2026-12-25T08:50:36Z`) | Pass | 14/14 pre-merge checks passed (push + PR runs on `708c095`) |
 | 2026-12-25 | `.NET 10` Release build | `dotnet build src/windows/PrintSetu.CrossPlatform.slnf --no-restore -c Release` | Pass | 0 warnings, 0 errors across 9 projects |
 | 2026-12-25 | Core unit tests | `PrintSetu.Core.Tests` (`net10.0`, Release) | Pass | 60 passed, 0 failed, 0 skipped (11 s — incl. passport/ID & UPI QR) |
 | 2026-12-25 | Printing unit tests | `PrintSetu.Printing.Tests` (`net10.0`, Release) | Pass | 18 passed, 0 failed, 0 skipped (672 ms) |
 | 2026-12-25 | Data/job/operations tests | `PrintSetu.Data.Tests` (`net10.0`, Release) | Pass | 11 passed, 0 failed, 0 skipped (6 s — Windows `Pooling = false` backup fix verified) |
-| 2026-12-25 | API + security E2E | `PrintSetu.LocalService.Tests` (`net10.0`, Release) | Pass | 4 passed, 0 failed, 0 skipped (6 s — Windows ACL pipe + `ClearAllPools()` fix verified) |
+| 2026-12-25 | API + security E2E | `PrintSetu.LocalService.Tests` (`net10.0`, Release) | Pass | 4 passed, 0 failed, 0 skipped (21 s — Windows ACL pipe + `ClearAllPools()` fix verified) |
 | 2026-12-25 | Web apps (Phase 7 & 8) | `customer-page` + `shop-site` Vitest + Vite CI | Pass | 4/4 + 4/4 passed locally and in CI |
 | 2026-12-25 | Android unit tests | `gradle :core:common:test` | Pass | 3 passed, 0 failed, 0 skipped (0.194 s) |
-| 2026-12-25 | Android debug APKs | `assembleDebug` (`customer`, `counter`, `admin`) | Pass | `BUILD SUCCESSFUL` in 50 s incremental; 0 Kotlin warnings; 8.5 MB each; CI green |
+| 2026-12-25 | Android debug APKs | `assembleDebug` (`customer`, `counter`, `admin`) | Pass | `BUILD SUCCESSFUL`; 0 Kotlin warnings; 8.5 MB each; uploaded in CI |
 | 2026-12-25 | License & EOL audit | `python3 scripts/audit_licenses_and_readiness.py` | Pass | 10 NuGet + 18 npm + 7 Android Gradle coords; zero AGPL/EOL/prerelease issues |
 | 2026-12-25 | Sensitive-log audit | `rg` scan across `src/` | Pass | 5 clean `[LoggerMessage]` calls; zero tokens, passwords, or document contents logged |
-| 2026-12-25 | WiX XML check | `xml.etree.ElementTree.parse('build/windows/PrintSetu.wxs')` | Pass | Valid XML (Windows `wix build` pending Windows host) |
-| 2026-12-25 | Hygiene check | `python3 scripts/check_repo_hygiene.py` | Pass | Checked 147 files OK |
+| 2026-12-25 | Hygiene check | `python3 scripts/check_repo_hygiene.py` | Pass | Checked 148 files OK |
 | 2026-12-25 | Physical printers | Real spooler & paper output tests | Not tested | Requires physical printers & Windows PC (`ADR 0009`) |
 | 2026-12-25 | External cellular relay | Live remote printing test | Not tested | No cloud relay deployed yet (disabled by default) |
 
 ## Change log
 - 2026-12-25: Completed Phase 0–9 on stacked local branches (`phase-1/repo-foundation` through `phase-9/remote-access`).
 - 2026-12-25: Completed Phases 10–18 software deliverables on branch `phase-10-18/clients-operations-release`.
-- 2026-12-25: Fixed Android `URL(String)` deprecation, extended license audit to Gradle coords, verified source logs, pushed branches, opened PR #1 (not merged), fixed real Windows CI bugs (`EncryptedBackupService` SQLite `Pooling = false`, elevated Named Pipe ACL options, test `ClearAllPools()`), fixed Android SDK CI setup, and passed **7/7 GitHub Actions jobs** on run `51755012195`.
+- 2026-12-25: Fixed Android `URL(String)` deprecation, extended license audit to Gradle coords, verified source logs, passed 7/7 CI on PR #1, fixed real Windows bugs, and **merged PR #1 to `main` (`10885f1`)**.
+- 2026-12-25: On branch `feat/desktop-pairing-and-msi-artifacts` (PR #2, awaiting merge approval): added `PrintSetu.Desktop` pairing code UI + SQLite/Vault status rows, full WiX v5 `<Files>` harvesting + Start Menu shortcut, MSI `Web/customer` & `Web/site` auto-discovery, and `.github/workflows/build-artifacts.yml` (verified 9/9 checks green with real unsigned `.msi` + debug APK artifacts).
