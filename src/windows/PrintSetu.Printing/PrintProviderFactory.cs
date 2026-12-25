@@ -34,8 +34,47 @@ public sealed class UnsupportedPlatformPrintProvider : IPrintProvider
 
 public static class PrintProviderFactory
 {
-    public static IPrintProvider CreateDefault() =>
-        OperatingSystem.IsWindows()
-            ? new WindowsSpoolerPrintProvider()
-            : new UnsupportedPlatformPrintProvider();
+    public const string WindowsRasterAssemblyName = "PrintSetu.Printing.Windows.dll";
+    public const string WindowsRasterAdapterTypeName = "PrintSetu.Printing.Windows.WindowsDataPdfRasterPrintAdapter";
+
+    public static IPrintProvider CreateDefault()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return new UnsupportedPlatformPrintProvider();
+        }
+
+        IDocumentRasterPrintAdapter? rasterAdapter = TryLoadRasterAdapterFromDirectory(AppContext.BaseDirectory);
+        return new WindowsSpoolerPrintProvider(rasterAdapter, allowRawPdfDirect: false);
+    }
+
+    public static IDocumentRasterPrintAdapter? TryLoadRasterAdapterFromDirectory(string directory)
+    {
+        if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+        {
+            return null;
+        }
+
+        string candidatePath = Path.Combine(directory, WindowsRasterAssemblyName);
+        if (!File.Exists(candidatePath))
+        {
+            return null;
+        }
+
+        try
+        {
+            System.Reflection.Assembly assembly = System.Reflection.Assembly.LoadFrom(candidatePath);
+            Type? type = assembly.GetType(WindowsRasterAdapterTypeName, throwOnError: false);
+            if (type is null || !typeof(IDocumentRasterPrintAdapter).IsAssignableFrom(type))
+            {
+                return null;
+            }
+
+            return Activator.CreateInstance(type) as IDocumentRasterPrintAdapter;
+        }
+        catch (Exception ex) when (ex is IOException or BadImageFormatException or TypeLoadException or System.Reflection.TargetInvocationException or MissingMethodException)
+        {
+            return null;
+        }
+    }
 }
