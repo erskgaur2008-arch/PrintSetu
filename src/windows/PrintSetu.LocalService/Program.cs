@@ -187,8 +187,18 @@ app.MapGet("/api/v1/system/info", (LocalServiceState state) =>
 app.MapPrintSetuApiV1();
 app.MapPrintSetuOperationsV1();
 
-// Optionally serve the static QR customer page bundle from an explicit configured folder (never vault/DB).
+// Optionally serve the static QR customer page bundle from an explicit configured folder
+// or the sibling MSI Web\customer folder (never vault/DB).
 string? customerWebRoot = builder.Configuration["PrintSetu:CustomerWebRoot"];
+if (string.IsNullOrWhiteSpace(customerWebRoot))
+{
+    string msiCustomerCandidate = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Web", "customer"));
+    if (Directory.Exists(msiCustomerCandidate))
+    {
+        customerWebRoot = msiCustomerCandidate;
+    }
+}
+
 if (!string.IsNullOrWhiteSpace(customerWebRoot) && Directory.Exists(customerWebRoot))
 {
     string resolvedWebRoot = Path.GetFullPath(customerWebRoot);
@@ -211,6 +221,15 @@ if (!string.IsNullOrWhiteSpace(customerWebRoot) && Directory.Exists(customerWebR
 }
 
 string? shopSiteRoot = builder.Configuration["PrintSetu:ShopSiteRoot"];
+if (string.IsNullOrWhiteSpace(shopSiteRoot))
+{
+    string msiSiteCandidate = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Web", "site"));
+    if (Directory.Exists(msiSiteCandidate))
+    {
+        shopSiteRoot = msiSiteCandidate;
+    }
+}
+
 if (!string.IsNullOrWhiteSpace(shopSiteRoot) && Directory.Exists(shopSiteRoot))
 {
     string resolvedSiteRoot = Path.GetFullPath(shopSiteRoot);
