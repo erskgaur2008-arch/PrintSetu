@@ -6,7 +6,6 @@ on:
     paths:
       - "src/web/customer-page/**"
       - "src/web/shop-site/**"
-      - "src/web/super-admin/**"
       - ".github/workflows/deploy-pages.yml"
   workflow_dispatch:
 
@@ -21,7 +20,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Static Customer QR, Shop Site & Super Admin
+    name: Build Static Customer QR & Shop Site
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -53,20 +52,28 @@ jobs:
           pnpm test
           pnpm build
 
-      - name: Build Super Admin Console
-        working-directory: src/web/super-admin
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm test
-          pnpm build
-
       - name: Assemble Pages artifact
         run: |
           rm -rf _site
           mkdir -p _site/site _site/admin
           cp -r src/web/customer-page/dist/. _site/
           cp -r src/web/shop-site/dist/. _site/site/
-          cp -r src/web/super-admin/dist/. _site/admin/
+          cat <<'EOF' > _site/admin/index.html
+          <!doctype html>
+          <html lang="en">
+            <head>
+              <meta charset="UTF-8" />
+              <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+              <title>Redirecting to PrintSetu Cloud Super Admin…</title>
+              <meta http-equiv="refresh" content="0; url=https://printsetu-admin-cloud-556215778605.asia-east1.run.app" />
+              <script>window.location.replace("https://printsetu-admin-cloud-556215778605.asia-east1.run.app");</script>
+            </head>
+            <body style="font-family: system-ui, sans-serif; padding: 32px; text-align: center;">
+              <p>Redirecting to <strong>PrintSetu Live Cloud Super Admin Console</strong>…</p>
+              <p><a href="https://printsetu-admin-cloud-556215778605.asia-east1.run.app">Open Super Admin Console</a></p>
+            </body>
+          </html>
+          EOF
           touch _site/.nojekyll
 
       - name: Setup Pages
