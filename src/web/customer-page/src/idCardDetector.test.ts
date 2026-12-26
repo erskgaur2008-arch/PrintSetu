@@ -136,5 +136,68 @@ describe('idCardDetector 3-stage pipeline', () => {
     const angleDeg = (crop!.angleRad * 180) / Math.PI;
     expect(Math.abs(angleDeg - -4)).toBeLessThanOrEqual(4);
   });
+
+  it('detects a portrait two-tone pastel ID card upright on a multicolored braided mat', () => {
+    const w = 253;
+    const h = 560;
+    const img = makeImg(w, h, [62, 38, 31]);
+
+    // Multicolored woven mat (yellow top-left, pink top-right, dark brown/shadow behind card).
+    for (let y = 0; y < h; y += 1) {
+      for (let x = 0; x < w; x += 1) {
+        const j = (y * w + x) * 4;
+        const weave = ((x + y) % 8 < 4 ? 14 : -14);
+        if (y < 210 && x > 140) {
+          img.data[j] = Math.min(255, Math.max(0, 193 + weave));
+          img.data[j + 1] = Math.min(255, Math.max(0, 156 + weave));
+          img.data[j + 2] = Math.min(255, Math.max(0, 206 + weave));
+        } else if (y < 215) {
+          img.data[j] = Math.min(255, Math.max(0, 146 + weave));
+          img.data[j + 1] = Math.min(255, Math.max(0, 135 + weave));
+          img.data[j + 2] = Math.min(255, Math.max(0, 89 + weave));
+        } else {
+          img.data[j] = Math.min(255, Math.max(0, 62 + weave));
+          img.data[j + 1] = Math.min(255, Math.max(0, 38 + weave));
+          img.data[j + 2] = Math.min(255, Math.max(0, 31 + weave));
+        }
+      }
+    }
+
+    // Two-tone portrait Voter-ID-style card centered at (110, 312), 112x178 (1:1.59).
+    for (let y = 223; y <= 401; y += 1) {
+      for (let x = 54; x <= 166; x += 1) {
+        const j = (y * w + x) * 4;
+        if (y < 285) {
+          img.data[j] = 126;
+          img.data[j + 1] = 106;
+          img.data[j + 2] = 116;
+        } else if (y < 345) {
+          img.data[j] = 102;
+          img.data[j + 1] = 104;
+          img.data[j + 2] = 116;
+        } else {
+          img.data[j] = 68;
+          img.data[j + 1] = 106;
+          img.data[j + 2] = 112;
+        }
+      }
+    }
+    // Dark inner portrait photo box (must NOT be cropped instead of full card).
+    drawRotatedCard(img, 108, 300, 44, 54, 0, [24, 30, 42]);
+
+    const autoCrop = detectIdCardCropFromImageData(img, 'auto');
+    expect(autoCrop).not.toBeNull();
+    expect(autoCrop!.height).toBeGreaterThan(autoCrop!.width * 1.45);
+    expect(Math.abs(autoCrop!.cx - 110)).toBeLessThanOrEqual(6);
+    expect(Math.abs(autoCrop!.cy - 312)).toBeLessThanOrEqual(8);
+    expect(Math.abs(autoCrop!.width - 112)).toBeLessThanOrEqual(10);
+    expect(Math.abs(autoCrop!.height - 178)).toBeLessThanOrEqual(12);
+    expect(Math.abs((autoCrop!.angleRad * 180) / Math.PI)).toBeLessThanOrEqual(3);
+
+    const landscapeCrop = detectIdCardCropFromImageData(img, 'landscape');
+    if (landscapeCrop) {
+      expect(landscapeCrop.width).toBeGreaterThan(landscapeCrop.height);
+    }
+  });
 });
 

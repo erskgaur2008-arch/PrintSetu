@@ -21,14 +21,43 @@ export function createFullFrameQuad(width: number, height: number, insetRatio = 
   };
 }
 
+const ID1_ASPECT = 85.6 / 54.0;
+
+export function createAspectFrameQuad(
+  width: number,
+  height: number,
+  orientation: 'landscape' | 'portrait',
+  coverage = 0.72,
+): DocumentQuad {
+  const ratio = orientation === 'landscape' ? ID1_ASPECT : 1 / ID1_ASPECT;
+  const maxW = width * coverage;
+  const maxH = height * coverage;
+  let frameW = maxW;
+  let frameH = frameW / ratio;
+  if (frameH > maxH) {
+    frameH = maxH;
+    frameW = frameH * ratio;
+  }
+  const left = (width - frameW) / 2;
+  const top = (height - frameH) / 2;
+  return {
+    topLeft: { x: left, y: top },
+    topRight: { x: left + frameW, y: top },
+    bottomRight: { x: left + frameW, y: top + frameH },
+    bottomLeft: { x: left, y: top + frameH },
+  };
+}
+
 interface QuadCropEditorProps {
   imageDataUrl: string;
   imageWidth: number;
   imageHeight: number;
   quad: DocumentQuad;
+  orientation?: 'landscape' | 'portrait';
   onChange: (next: DocumentQuad) => void;
   onAutoDetect: () => void;
   onFullFrame: () => void;
+  onSelectOrientation?: (orientation: 'landscape' | 'portrait') => void;
   onRotate: () => void;
   onDone: () => void;
 }
@@ -38,9 +67,11 @@ export function QuadCropEditor({
   imageWidth,
   imageHeight,
   quad,
+  orientation,
   onChange,
   onAutoDetect,
   onFullFrame,
+  onSelectOrientation,
   onRotate,
   onDone,
 }: QuadCropEditorProps) {
@@ -76,7 +107,7 @@ export function QuadCropEditor({
   return (
     <div className="crop-editor">
       <div className="crop-editor-hint">
-        Drag the 4 teal dots to match the exact card corners.
+        Drag the 4 teal dots to match the exact card corners, or pick Landscape / Portrait frame.
       </div>
 
       <div
@@ -124,6 +155,24 @@ export function QuadCropEditor({
       </div>
 
       <div className="crop-toolbar">
+        {onSelectOrientation && (
+          <>
+            <button
+              type="button"
+              className={`mini-chip ${orientation === 'landscape' ? 'selected' : ''}`}
+              onClick={() => onSelectOrientation('landscape')}
+            >
+              Landscape Frame
+            </button>
+            <button
+              type="button"
+              className={`mini-chip ${orientation === 'portrait' ? 'selected' : ''}`}
+              onClick={() => onSelectOrientation('portrait')}
+            >
+              Portrait Frame
+            </button>
+          </>
+        )}
         <button type="button" className="mini-chip" onClick={onAutoDetect}>
           Auto Detect
         </button>
