@@ -221,6 +221,19 @@ object SuperAdminCalculator {
         val param = if (id.startsWith("shop-", ignoreCase = true)) "shopId" else "slug"
         return "$base/api/v1/public/license-status?$param=$id"
     }
+
+    private val PAIRING_CODE_REGEX = Regex("^[A-HJ-NP-Z2-9]{8}$")
+
+    fun normalizePairingCode(raw: String): String =
+        raw.replace(Regex("[^a-zA-Z0-9]"), "").uppercase()
+
+    fun isValidPairingCode(raw: String): Boolean =
+        PAIRING_CODE_REGEX.matches(normalizePairingCode(raw))
+
+    fun formatPairingCode(raw: String): String {
+        val clean = normalizePairingCode(raw).take(8)
+        return if (clean.length > 4) "${clean.substring(0, 4)}-${clean.substring(4)}" else clean
+    }
 }
 
 data class SuperAdminKeyBundle(

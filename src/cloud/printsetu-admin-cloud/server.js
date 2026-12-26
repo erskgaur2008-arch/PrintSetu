@@ -44,6 +44,13 @@ const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_MS = 15 * 60 * 1000;
 const LOGIN_IP_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_IP_MAX_ATTEMPTS = 25;
+const PAIRING_CODE_TTL_MS = 5 * 60 * 1000;
+const PAIRING_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const PAIRING_CODE_RE = /^[A-HJ-NP-Z2-9]{8}$/;
+const MOBILE_TOKEN_PREFIX = 'PSADM_';
+const PAIRING_IP_WINDOW_MS = 15 * 60 * 1000;
+const PAIRING_IP_MAX_ATTEMPTS = 10;
+const MOBILE_LAST_SEEN_THROTTLE_MS = 60_000;
 
 const ALLOWED_SHOP_ORIGINS = new Set([
   'https://erskgaur2008-arch.github.io',
@@ -95,6 +102,38 @@ function checkLoginIpRateLimit(ip) {
   if (bucket.count >= LOGIN_IP_MAX_ATTEMPTS) return false;
   bucket.count += 1;
   return true;
+}
+
+const pairingIpBuckets = new Map();
+
+function checkPairingIpRateLimit(ip) {
+  const now = Date.now();
+  if (pairingIpBuckets.size > 1000) {
+    for (const [key, entry] of pairingIpBuckets) {
+      if (entry.resetAtMs <= now) pairingIpBuckets.delete(key);
+    }
+  }
+  const bucket = pairingIpBuckets.get(ip);
+  if (!bucket || bucket.resetAtMs <= now) {
+    pairingIpBuckets.set(ip, { count: 1, resetAtMs: now + PAIRING_IP_WINDOW_MS });
+    return true;
+  }
+  if (bucket.count >= PAIRING_IP_MAX_ATTEMPTS) return false;
+  bucket.count += 1;
+  return true;
+}
+
+function generatePairingCode() {
+  const bytes = crypto.randomBytes(8);
+  let raw = '';
+  for (let i = 0; i < 8; i += 1) {
+    raw += PAIRING_CODE_ALPHABET[bytes[i] % PAIRING_CODE_ALPHABET.length];
+  }
+  return { raw, display: `${raw.slice(0, 4)}-${raw.slice(4)}` };
+}
+
+function normalizePairingCode(input) {
+  return String(input ?? '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
 }
 
 function scryptAsync(password, salt) {
@@ -359,7 +398,19 @@ async function writeAudit(ownerId, action, target, details) {
   });
 }
 
-async function requireAuth(req, res, next) {
+async function loadOwnerAdminState(ownerId) {
+  const [shopsSnap, plansSnap] = await Promise.all([
+    db.collection('shops').where('ownerId', '==', ownerId).get(),
+    db.collection('plans').where('ownerId', '==', ownerId).get(),
+  ]);
+  const shops = shopsSnap.docs.map((d) => d.data());
+  shops.sort((a, b) => String(a.expiresAtIso || '').localeCompare(String(b.expiresAtIso || '')));
+  const plans = plansSnap.docs.map((d) => d.data());
+  plans.sort((a, b) => Number(a.priceMonthlyInr || 0) - Number(b.priceMonthlyInr || 0));
+  return { shops, plans, syncedAtIso: new Date().toISOString() };
+}
+
+async function requireGoogleSuperAdmin(req, res, next) {
   const header = req.headers.authorization || '';
   if (!header.startsWith('Bearer ')) {
     return res.status(401).json({ error: 'Missing Authorization Bearer token.' });
@@ -367,6 +418,11 @@ async function requireAuth(req, res, next) {
   const idToken = header.slice('Bearer '.length).trim();
   if (!idToken) {
     return res.status(401).json({ error: 'Empty ID token.' });
+  }
+  if (idToken.startsWith(MOBILE_TOKEN_PREFIX)) {
+    return res.status(403).json({
+      error: 'Google Sign-In is required to manage paired mobile devices.',
+    });
   }
   let decoded;
   try {
@@ -380,8 +436,59 @@ async function requireAuth(req, res, next) {
       error: `Access restricted: only ${SUPER_ADMIN_EMAIL} can access the Super Admin Console.`,
     });
   }
-  req.user = decoded;
+  req.user = { ...decoded, authSource: 'google' };
   return next();
+}
+
+async function requireAuth(req, res, next) {
+  const header = req.headers.authorization || '';
+  if (!header.startsWith('Bearer ')) {
+    return res.status(401).json({ error: 'Missing Authorization Bearer token.' });
+  }
+  const rawToken = header.slice('Bearer '.length).trim();
+  if (!rawToken) {
+    return res.status(401).json({ error: 'Empty Authorization token.' });
+  }
+  if (!rawToken.startsWith(MOBILE_TOKEN_PREFIX)) {
+    return requireGoogleSuperAdmin(req, res, next);
+  }
+  if (rawToken.length < 24 || rawToken.length > 200) {
+    return res.status(401).json({ error: 'Invalid mobile device token.' });
+  }
+  try {
+    const tokenHash = hashSessionToken(rawToken);
+    const tokenRef = db.collection('superadmin_device_tokens').doc(tokenHash);
+    const snap = await tokenRef.get();
+    if (!snap.exists) {
+      return res.status(401).json({ error: 'This phone is disconnected or revoked. Re-pair from the Web Console.' });
+    }
+    const data = snap.data() || {};
+    const ownerEmail = String(data.ownerEmail || '').trim().toLowerCase();
+    if (data.revoked === true || ownerEmail !== SUPER_ADMIN_EMAIL || !data.ownerId) {
+      return res.status(401).json({ error: 'This phone token is no longer authorized. Re-pair from the Web Console.' });
+    }
+    const nowMs = Date.now();
+    if (!data.lastSeenAtMs || nowMs - Number(data.lastSeenAtMs) >= MOBILE_LAST_SEEN_THROTTLE_MS) {
+      void tokenRef.update({
+        lastSeenAtMs: nowMs,
+        lastSeenAtIso: new Date(nowMs).toISOString(),
+      }).catch(() => {});
+    }
+    req.user = {
+      uid: data.ownerId,
+      email: ownerEmail,
+      email_verified: true,
+      name: 'Super Admin (Mobile)',
+      authSource: 'mobile_device',
+      deviceId: data.deviceId,
+      deviceName: data.deviceName,
+      deviceTokenHash: tokenHash,
+    };
+    return next();
+  } catch (err) {
+    console.error('mobile device auth error:', err);
+    return res.status(500).json({ error: 'Could not verify mobile device token.' });
+  }
 }
 
 function normalizeShopInput(body, ownerId, existing = null) {
@@ -955,8 +1062,215 @@ app.post('/api/v1/shop/sync/unlink', async (req, res) => {
   }
 });
 
+// Generate a single-use 5-minute pairing code for the Super Admin Android app (Google Sign-In ONLY)
+app.post('/api/v1/admin/mobile/pairing-code', requireGoogleSuperAdmin, async (req, res) => {
+  try {
+    const uid = req.user.uid;
+    const nowMs = Date.now();
+    // Delete any prior pairing codes for this owner so only one active code exists at a time.
+    const oldSnap = await db
+      .collection('superadmin_pairing_codes')
+      .where('ownerId', '==', uid)
+      .limit(25)
+      .get();
+    if (!oldSnap.empty) {
+      const cleanupBatch = db.batch();
+      for (const doc of oldSnap.docs) {
+        cleanupBatch.delete(doc.ref);
+      }
+      await cleanupBatch.commit().catch(() => {});
+    }
+
+    const { raw, display } = generatePairingCode();
+    const codeHash = hashSessionToken(raw);
+    const expiresAtMs = nowMs + PAIRING_CODE_TTL_MS;
+    await db.collection('superadmin_pairing_codes').doc(codeHash).set({
+      codeHash,
+      ownerId: uid,
+      ownerEmail: SUPER_ADMIN_EMAIL,
+      createdAtMs: nowMs,
+      expiresAtMs,
+    });
+    await writeAudit(uid, 'mobile.pairing_code_created', 'Android App', 'Issued single-use 5-minute pairing code.');
+    return res.json({
+      code: display,
+      expiresAtIso: new Date(expiresAtMs).toISOString(),
+      ttlSeconds: Math.floor(PAIRING_CODE_TTL_MS / 1000),
+    });
+  } catch (err) {
+    console.error('mobile/pairing-code error:', err);
+    return res.status(500).json({ error: 'Could not generate pairing code.' });
+  }
+});
+
+// List paired Super Admin Android devices (Google Sign-In ONLY; never returns token hashes)
+app.get('/api/v1/admin/mobile/devices', requireGoogleSuperAdmin, async (req, res) => {
+  try {
+    const uid = req.user.uid;
+    const snap = await db
+      .collection('superadmin_device_tokens')
+      .where('ownerId', '==', uid)
+      .get();
+    const devices = snap.docs
+      .map((doc) => {
+        const d = doc.data() || {};
+        return {
+          deviceId: String(d.deviceId || ''),
+          deviceName: String(d.deviceName || 'Android Phone'),
+          createdAtIso: String(d.createdAtIso || ''),
+          lastSeenAtIso: String(d.lastSeenAtIso || ''),
+          _lastSeenMs: Number(d.lastSeenAtMs || d.createdAtMs || 0),
+        };
+      })
+      .filter((d) => d.deviceId)
+      .sort((a, b) => b._lastSeenMs - a._lastSeenMs)
+      .map(({ _lastSeenMs, ...pub }) => pub);
+    return res.json({ devices });
+  } catch (err) {
+    console.error('GET mobile/devices error:', err);
+    return res.status(500).json({ error: 'Could not list paired devices.' });
+  }
+});
+
+// Revoke a paired Super Admin Android device (Google Sign-In ONLY)
+app.post('/api/v1/admin/mobile/devices/:deviceId/revoke', requireGoogleSuperAdmin, async (req, res) => {
+  try {
+    const uid = req.user.uid;
+    const deviceId = sanitizeStr(req.params.deviceId, 80);
+    if (!ID_RE.test(deviceId)) {
+      return res.status(400).json({ error: 'Invalid device ID.' });
+    }
+    const snap = await db
+      .collection('superadmin_device_tokens')
+      .where('ownerId', '==', uid)
+      .where('deviceId', '==', deviceId)
+      .get();
+    if (snap.empty) {
+      return res.status(404).json({ error: 'Paired device not found.' });
+    }
+    const batch = db.batch();
+    let deviceName = deviceId;
+    for (const doc of snap.docs) {
+      deviceName = String(doc.data()?.deviceName || deviceId);
+      batch.delete(doc.ref);
+    }
+    await batch.commit();
+    await writeAudit(uid, 'mobile.device_revoked', deviceName, `Revoked mobile access for ${deviceId}.`);
+    return res.json({ ok: true, revoked: snap.size });
+  } catch (err) {
+    console.error('revoke mobile device error:', err);
+    return res.status(500).json({ error: 'Could not revoke device.' });
+  }
+});
+
+// Exchange a single-use pairing code for a revocable PSADM_ device token and initial state
+app.post('/api/v1/admin/mobile/pair', async (req, res) => {
+  try {
+    const clientIp = req.ip || 'unknown';
+    if (!checkPairingIpRateLimit(clientIp)) {
+      return res.status(429).json({ error: 'Too many pairing attempts. Wait 15 minutes and try again.' });
+    }
+    const normalized = normalizePairingCode(req.body?.code);
+    if (!PAIRING_CODE_RE.test(normalized)) {
+      return res.status(401).json({ error: 'Invalid or expired pairing code.' });
+    }
+    const deviceName = sanitizeStr(req.body?.deviceName || 'Android Phone', 80) || 'Android Phone';
+    const codeHash = hashSessionToken(normalized);
+    const codeRef = db.collection('superadmin_pairing_codes').doc(codeHash);
+
+    const deviceToken = `${MOBILE_TOKEN_PREFIX}${crypto.randomBytes(32).toString('base64url')}`;
+    const tokenHash = hashSessionToken(deviceToken);
+    const deviceId = `dev-${crypto.randomBytes(6).toString('hex')}`;
+
+    const txResult = await db.runTransaction(async (tx) => {
+      const txNowMs = Date.now();
+      const txNowIso = new Date(txNowMs).toISOString();
+      const codeSnap = await tx.get(codeRef);
+      if (!codeSnap.exists) {
+        return { ok: false, reason: 'invalid' };
+      }
+      const codeData = codeSnap.data() || {};
+      const ownerEmail = String(codeData.ownerEmail || '').trim().toLowerCase();
+      if (
+        !codeData.ownerId ||
+        ownerEmail !== SUPER_ADMIN_EMAIL ||
+        Number(codeData.expiresAtMs || 0) <= txNowMs
+      ) {
+        tx.delete(codeRef);
+        return { ok: false, reason: 'expired' };
+      }
+      tx.delete(codeRef);
+      tx.set(db.collection('superadmin_device_tokens').doc(tokenHash), {
+        tokenHash,
+        deviceId,
+        deviceName,
+        ownerId: codeData.ownerId,
+        ownerEmail: SUPER_ADMIN_EMAIL,
+        createdAtIso: txNowIso,
+        createdAtMs: txNowMs,
+        lastSeenAtIso: txNowIso,
+        lastSeenAtMs: txNowMs,
+      });
+      return { ok: true, ownerId: codeData.ownerId };
+    });
+
+    if (!txResult.ok) {
+      return res.status(401).json({ error: 'Invalid or expired pairing code.' });
+    }
+
+    const state = await loadOwnerAdminState(txResult.ownerId);
+    await writeAudit(txResult.ownerId, 'mobile.device_paired', deviceName, `Paired Android device (${deviceId}).`);
+    return res.json({
+      deviceToken,
+      deviceId,
+      deviceName,
+      ownerEmail: SUPER_ADMIN_EMAIL,
+      ...state,
+    });
+  } catch (err) {
+    console.error('mobile/pair error:', err);
+    return res.status(500).json({ error: 'Could not pair mobile device.' });
+  }
+});
+
+// Return live shops & plans snapshot for the Super Admin Android app (Google OR paired PSADM_ token)
+app.get('/api/v1/admin/mobile/state', requireAuth, async (req, res) => {
+  try {
+    const state = await loadOwnerAdminState(req.user.uid);
+    return res.json({
+      ...state,
+      authSource: req.user.authSource || 'google',
+      deviceId: req.user.deviceId || null,
+      deviceName: req.user.deviceName || null,
+    });
+  } catch (err) {
+    console.error('mobile/state error:', err);
+    return res.status(500).json({ error: 'Could not load cloud state.' });
+  }
+});
+
+// Disconnect the calling paired Android device (revokes its own PSADM_ token)
+app.post('/api/v1/admin/mobile/unlink', requireAuth, async (req, res) => {
+  try {
+    if (req.user.authSource !== 'mobile_device' || !req.user.deviceTokenHash) {
+      return res.status(400).json({ error: 'Provide a paired mobile device token to unlink.' });
+    }
+    await db.collection('superadmin_device_tokens').doc(req.user.deviceTokenHash).delete();
+    await writeAudit(
+      req.user.uid,
+      'mobile.device_unlinked',
+      req.user.deviceName || 'Android Phone',
+      `Device disconnected itself (${req.user.deviceId || 'unknown'}).`,
+    );
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('mobile/unlink error:', err);
+    return res.status(500).json({ error: 'Could not disconnect device.' });
+  }
+});
+
 // Seed default INR plans for a newly signed-in admin if they have none yet
-app.post('/api/v1/admin/plans/seed', requireAuth, async (req, res) => {
+app.post('/api/v1/admin/plans/seed', requireGoogleSuperAdmin, async (req, res) => {
   try {
     const uid = req.user.uid;
     const existing = await db.collection('plans').where('ownerId', '==', uid).limit(1).get();
@@ -993,7 +1307,7 @@ app.post('/api/v1/admin/plans/seed', requireAuth, async (req, res) => {
 });
 
 // Create or update a subscription plan
-app.put('/api/v1/admin/plans/:code', requireAuth, async (req, res) => {
+app.put('/api/v1/admin/plans/:code', requireGoogleSuperAdmin, async (req, res) => {
   try {
     const uid = req.user.uid;
     const code = sanitizeStr(req.params.code, 40).toLowerCase();
@@ -1137,7 +1451,7 @@ app.post('/api/v1/admin/shops/:shopId/suspend', requireAuth, async (req, res) =>
 });
 
 // Create or reset a shop's cloud login ID & password (scrypt hash stored strictly server-side)
-app.post('/api/v1/admin/shops/:shopId/credentials', requireAuth, async (req, res) => {
+app.post('/api/v1/admin/shops/:shopId/credentials', requireGoogleSuperAdmin, async (req, res) => {
   try {
     const uid = req.user.uid;
     const shopId = sanitizeStr(req.params.shopId, 80);
@@ -1225,7 +1539,7 @@ app.post('/api/v1/admin/shops/:shopId/credentials', requireAuth, async (req, res
 });
 
 // Revoke all active cloud sessions for a shop
-app.post('/api/v1/admin/shops/:shopId/credentials/revoke-sessions', requireAuth, async (req, res) => {
+app.post('/api/v1/admin/shops/:shopId/credentials/revoke-sessions', requireGoogleSuperAdmin, async (req, res) => {
   try {
     const uid = req.user.uid;
     const shopId = sanitizeStr(req.params.shopId, 80);
@@ -1304,7 +1618,7 @@ app.delete('/api/v1/admin/shops/:shopId', requireAuth, async (req, res) => {
 });
 
 // Save admin public signing key metadata (public key ONLY — never private keys!)
-app.post('/api/v1/admin/key-meta', requireAuth, async (req, res) => {
+app.post('/api/v1/admin/key-meta', requireGoogleSuperAdmin, async (req, res) => {
   try {
     const uid = req.user.uid;
     const keyId = sanitizeStr(req.body.keyId, 40);
@@ -1332,7 +1646,7 @@ app.post('/api/v1/admin/key-meta', requireAuth, async (req, res) => {
 });
 
 // Bulk import JSON backup exported from local Super Admin Console into Cloud DB
-app.post('/api/v1/admin/import-backup', requireAuth, async (req, res) => {
+app.post('/api/v1/admin/import-backup', requireGoogleSuperAdmin, async (req, res) => {
   try {
     const uid = req.user.uid;
     const plans = Array.isArray(req.body.plans) ? req.body.plans.slice(0, 30) : [];

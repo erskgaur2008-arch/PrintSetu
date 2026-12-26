@@ -14,11 +14,14 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import {
+  createMobilePairingCode,
   createShop,
   deleteShop,
   extendShop,
   importBackupToCloud,
+  listMobileDevices,
   recordShopLicense,
+  revokeMobileDevice,
   revokeShopSessions,
   savePlan,
   savePublicKeyMeta,
@@ -49,6 +52,7 @@ import {
   type AdminKeyBundle,
   type AuditEntry,
   type ManagedShop,
+  type PairedMobileDevice,
   type ShopEffectiveStatus,
   type SubscriptionLicensePayload,
   type SubscriptionPlan,
@@ -232,6 +236,29 @@ export function App() {
   // License verification tool
   const [verifyInput, setVerifyInput] = useState('');
   const [verifyOutput, setVerifyOutput] = useState<string | null>(null);
+
+  // Connect Android Phone modal
+  const [showPhoneModal, setShowPhoneModal] = useState(false);
+  const [pairedDevices, setPairedDevices] = useState<PairedMobileDevice[]>([]);
+  const [pairingCode, setPairingCode] = useState<string | null>(null);
+  const [pairingExpiresMs, setPairingExpiresMs] = useState<number>(0);
+  const [pairingSecondsLeft, setPairingSecondsLeft] = useState<number>(0);
+  const [phoneLoading, setPhoneLoading] = useState(false);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!showPhoneModal || !pairingExpiresMs) {
+      setPairingSecondsLeft(0);
+      return;
+    }
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((pairingExpiresMs - Date.now()) / 1000));
+      setPairingSecondsLeft(left);
+    };
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [showPhoneModal, pairingExpiresMs]);
 
   const standaloneUrl = useMemo(() => {
     const u = new URL(window.location.href);
@@ -800,6 +827,71 @@ export function App() {
     setVerifyOutput(JSON.stringify(res, null, 2));
   };
 
+  const refreshPairedDevices = async (rt: FirebaseRuntime) => {
+    setPhoneLoading(true);
+    setPhoneError(null);
+    try {
+      const res = await listMobileDevices(rt.auth);
+      setPairedDevices(res.devices);
+    } catch (err) {
+      setPhoneError(err instanceof Error ? err.message : 'Could not load paired devices.');
+    } finally {
+      setPhoneLoading(false);
+    }
+  };
+
+  const openPhoneModal = async () => {
+    setShowPhoneModal(true);
+    setPhoneError(null);
+    const rt = await ensureSignedIn();
+    if (!rt) return;
+    await refreshPairedDevices(rt);
+  };
+
+  const handleGeneratePairingCode = async () => {
+    const rt = await ensureSignedIn();
+    if (!rt) return;
+    setPhoneLoading(true);
+    setPhoneError(null);
+    try {
+      const res = await createMobilePairingCode(rt.auth);
+      setPairingCode(res.code);
+      setPairingExpiresMs(Date.parse(res.expiresAtIso) || Date.now() + res.ttlSeconds * 1000);
+      notify('ok', 'Generated 5-minute pairing code.');
+    } catch (err) {
+      setPhoneError(err instanceof Error ? err.message : 'Could not generate pairing code.');
+    } finally {
+      setPhoneLoading(false);
+    }
+  };
+
+  const handleCopyPairingCode = async () => {
+    if (!pairingCode) return;
+    try {
+      await navigator.clipboard.writeText(pairingCode);
+      notify('ok', `Copied pairing code ${pairingCode}.`);
+    } catch {
+      notify('err', 'Could not copy automatically — select and copy manually.');
+    }
+  };
+
+  const handleRevokeDevice = async (device: PairedMobileDevice) => {
+    if (!window.confirm(`Disconnect "${device.deviceName}" from live Cloud sync?`)) return;
+    const rt = await ensureSignedIn();
+    if (!rt) return;
+    setPhoneLoading(true);
+    setPhoneError(null);
+    try {
+      await revokeMobileDevice(rt.auth, device.deviceId);
+      setPairedDevices((prev) => prev.filter((d) => d.deviceId !== device.deviceId));
+      notify('ok', `Disconnected ${device.deviceName}.`);
+    } catch (err) {
+      setPhoneError(err instanceof Error ? err.message : 'Could not revoke device.');
+    } finally {
+      setPhoneLoading(false);
+    }
+  };
+
   // ---------- Signed-Out Executive Auth Gate ----------
   if (!user) {
     return (
@@ -962,6 +1054,9 @@ export function App() {
             <p className="console-subtitle">{meta.subtitle}</p>
           </div>
           <div className="topbar-actions">
+            <button type="button" className="btn btn-secondary" onClick={() => void openPhoneModal()}>
+              Connect Phone
+            </button>
             {shops.length > 0 && (
               <button
                 type="button"
@@ -1163,6 +1258,9 @@ export function App() {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                     <button type="button" className="btn btn-primary" onClick={openNewShopForm}>
                       + Add New Print Shop
+                    </button>
+                    <button type="button" className="btn btn-secondary" onClick={() => void openPhoneModal()}>
+                      Connect Android App
                     </button>
                     <button type="button" className="btn btn-secondary" onClick={() => setTab('plans')}>
                       Edit Pricing Plans
@@ -1853,6 +1951,130 @@ export function App() {
                 )}
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* ---------- MODAL: CONNECT ANDROID PHONE ---------- */}
+      {showPhoneModal && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="phone-modal-title">
+          <div className="card modal-card" style={{ maxWidth: 560 }}>
+            <div className="modal-head">
+              <div>
+                <h2 id="phone-modal-title" className="card-title">
+                  Connect Android Super Admin App
+                </h2>
+                <p className="muted">
+                  Generate a one-time 5-minute code to sync your PrintSetu Super Admin phone app live with Cloud Firestore.
+                </p>
+              </div>
+              <button type="button" className="btn btn-secondary" onClick={() => setShowPhoneModal(false)}>
+                Close
+              </button>
+            </div>
+
+            {phoneError && (
+              <div className="alert alert-err" role="alert">
+                {phoneError}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={phoneLoading}
+                  onClick={() => void handleGeneratePairingCode()}
+                >
+                  {phoneLoading ? 'Working…' : pairingCode && pairingSecondsLeft > 0 ? 'Generate New Code' : 'Generate Pairing Code'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={phoneLoading}
+                  onClick={() => runtime && void refreshPairedDevices(runtime)}
+                >
+                  Refresh Devices
+                </button>
+              </div>
+
+              {pairingCode && (
+                <div
+                  className={`alert ${pairingSecondsLeft > 0 ? 'alert-ok' : 'alert-warn'}`}
+                  style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                    <div>
+                      <div className="sub" style={{ fontWeight: 700, marginBottom: 4 }}>
+                        {pairingSecondsLeft > 0
+                          ? `One-time code (expires in ${Math.floor(pairingSecondsLeft / 60)}:${String(pairingSecondsLeft % 60).padStart(2, '0')})`
+                          : 'Code expired — generate a new code'}
+                      </div>
+                      <div className="mono" style={{ fontSize: 28, fontWeight: 800, letterSpacing: '0.14em' }}>
+                        {pairingCode}
+                      </div>
+                    </div>
+                    {pairingSecondsLeft > 0 && (
+                      <button type="button" className="btn btn-primary" onClick={() => void handleCopyPairingCode()}>
+                        Copy Code
+                      </button>
+                    )}
+                  </div>
+                  <div className="sub" style={{ lineHeight: 1.5 }}>
+                    Open <strong>PrintSetu Super Admin</strong> on your Android phone → <strong>Cloud</strong> tab → enter this code → tap <strong>Connect &amp; Sync</strong>.
+                  </div>
+                </div>
+              )}
+
+              <div style={{ marginTop: 6 }}>
+                <h3 style={{ fontSize: 14, fontWeight: 700, marginBottom: 8 }}>
+                  Paired Android Devices ({pairedDevices.length})
+                </h3>
+                {pairedDevices.length === 0 ? (
+                  <p className="muted" style={{ fontSize: 13 }}>
+                    No phones paired yet. Generate a code above to link your phone.
+                  </p>
+                ) : (
+                  <div className="table-wrap">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Device</th>
+                          <th>Last Seen (UTC)</th>
+                          <th>Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pairedDevices.map((d) => (
+                          <tr key={d.deviceId}>
+                            <td>
+                              <strong>{d.deviceName}</strong>
+                              <div className="mono sub" style={{ fontSize: 11 }}>{d.deviceId}</div>
+                            </td>
+                            <td className="mono sub" style={{ fontSize: 12 }}>
+                              {d.lastSeenAtIso ? d.lastSeenAtIso.slice(0, 16).replace('T', ' ') : '—'}
+                              <div style={{ fontSize: 11 }}>
+                                Paired {d.createdAtIso ? d.createdAtIso.slice(0, 10) : '—'}
+                              </div>
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                className="mini-btn danger"
+                                disabled={phoneLoading}
+                                onClick={() => void handleRevokeDevice(d)}
+                              >
+                                Revoke
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       )}

@@ -10,6 +10,8 @@ rules_version = '2';
 // - /shop_sessions/{tokenHash}: Server-only SHA-256 hashed opaque shop sessions (no client access).
 // - /shop_sync_tokens/{tokenHash}: Server-only SHA-256 hashed PC sync tokens (no client access).
 // - /shop_sync_snapshots/{shopId}: Server-only anonymized PC operational telemetry (no client access).
+// - /superadmin_pairing_codes/{codeHash}: Server-only hashed one-time mobile pairing codes (no client access).
+// - /superadmin_device_tokens/{tokenHash}: Server-only hashed revocable Super Admin mobile tokens (no client access).
 //
 // Access Matrix (All writes performed strictly server-side via verified Admin SDK routes):
 // - Super Admin strictly restricted to verified email 'erskgaur2008@gmail.com'.
@@ -22,6 +24,8 @@ rules_version = '2';
 // - /shop_sessions/{tokenHash}: read, write -> server only (false).
 // - /shop_sync_tokens/{tokenHash}: read, write -> server only (false).
 // - /shop_sync_snapshots/{shopId}: read, write -> server only (false).
+// - /superadmin_pairing_codes/{codeHash}: read, write -> server only (false).
+// - /superadmin_device_tokens/{tokenHash}: read, write -> server only (false).
 // - All other paths: denied by default.
 
 service cloud.firestore {
@@ -79,6 +83,14 @@ service cloud.firestore {
     }
 
     match /shop_sync_snapshots/{shopId} {
+      allow read, write: if false;
+    }
+
+    match /superadmin_pairing_codes/{codeHash} {
+      allow read, write: if false;
+    }
+
+    match /superadmin_device_tokens/{tokenHash} {
       allow read, write: if false;
     }
 

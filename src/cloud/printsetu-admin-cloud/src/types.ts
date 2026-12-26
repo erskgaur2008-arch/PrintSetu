@@ -98,3 +98,16 @@ export interface SuperAdminState {
   shops: ManagedShop[];
   auditLog: AuditEntry[];
 }
+
+export interface PairedMobileDevice {
+  deviceId: string;
+  deviceName: string;
+  createdAtIso: string;
+  lastSeenAtIso: string;
+}
+
+export interface MobilePairingCodeResponse {
+  code: string;
+  expiresAtIso: string;
+  ttlSeconds: number;
+}

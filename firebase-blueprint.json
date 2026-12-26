@@ -164,6 +164,36 @@
         "syncedAtMs": { "type": "integer" }
       },
       "required": ["shopId", "syncedAtIso", "syncedAtMs"]
+    },
+    "SuperAdminPairingCode": {
+      "title": "Super Admin Mobile Pairing Code",
+      "description": "Server-only SHA-256 hashed single-use 5-minute code for pairing the PrintSetu Super Admin Android app.",
+      "type": "object",
+      "properties": {
+        "codeHash": { "type": "string", "maxLength": 64 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "createdAtMs": { "type": "integer" },
+        "expiresAtMs": { "type": "integer" }
+      },
+      "required": ["codeHash", "ownerId", "ownerEmail", "createdAtMs", "expiresAtMs"]
+    },
+    "SuperAdminDeviceToken": {
+      "title": "Super Admin Paired Device Token",
+      "description": "Server-only SHA-256 hashed revocable device token bound to a single paired Super Admin Android phone.",
+      "type": "object",
+      "properties": {
+        "tokenHash": { "type": "string", "maxLength": 64 },
+        "deviceId": { "type": "string", "maxLength": 40 },
+        "deviceName": { "type": "string", "maxLength": 80 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "createdAtIso": { "type": "string", "maxLength": 40 },
+        "createdAtMs": { "type": "integer" },
+        "lastSeenAtIso": { "type": "string", "maxLength": 40 },
+        "lastSeenAtMs": { "type": "integer" }
+      },
+      "required": ["tokenHash", "deviceId", "deviceName", "ownerId", "ownerEmail", "createdAtMs"]
     }
   },
   "firestore": {
@@ -202,6 +232,14 @@
     "/shop_sync_snapshots/{shopId}": {
       "schema": "ShopSyncSnapshot",
       "description": "Server-only anonymized operational telemetry pushed from shop Windows PCs (no direct client access)."
+    },
+    "/superadmin_pairing_codes/{codeHash}": {
+      "schema": "SuperAdminPairingCode",
+      "description": "Server-only hashed single-use mobile pairing codes (no direct client access)."
+    },
+    "/superadmin_device_tokens/{tokenHash}": {
+      "schema": "SuperAdminDeviceToken",
+      "description": "Server-only hashed revocable mobile device tokens for Super Admin Android sync (no direct client access)."
     }
   }
 }
