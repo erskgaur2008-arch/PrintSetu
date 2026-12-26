@@ -13,6 +13,7 @@ The **PrintSetu** mark combines a folded sheet of bond paper rising over an arch
 | `printsetu-icon-512.png` | 512×512 PNG for app stores, installers, and Android adaptive icons. |
 | `printsetu-icon-192.png` | 192×192 PNG for Android web/PWA icons. |
 | `printsetu-icon-180.png` | 180×180 PNG for Apple touch icons. |
+| `printsetu.ico` | Multi-resolution Windows executable & window icon (16–256 px). |
 
 ## Core Colors
 
