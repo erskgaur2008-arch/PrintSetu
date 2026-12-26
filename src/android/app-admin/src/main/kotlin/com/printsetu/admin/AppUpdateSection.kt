@@ -11,13 +11,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.printsetu.core.designsystem.AppUpdateCard
-import com.printsetu.core.designsystem.launchVerifiedApkInstaller
 import com.printsetu.core.network.AppUpdateClient
 import com.printsetu.core.network.AppUpdateInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 @Composable
 fun AppUpdateSection(assetName: String = AppUpdateClient.ASSET_ADMIN_APK) {
@@ -25,14 +23,13 @@ fun AppUpdateSection(assetName: String = AppUpdateClient.ASSET_ADMIN_APK) {
     val scope = rememberCoroutineScope()
     val currentVersion = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
-            .getOrNull() ?: "0.2.2"
+            .getOrNull() ?: "0.2.3"
     }
 
     var latest by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var statusText by remember { mutableStateOf<String?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var progressPct by remember { mutableStateOf<Int?>(null) }
 
     fun check(silent: Boolean) {
         scope.launch {
@@ -46,7 +43,11 @@ fun AppUpdateSection(assetName: String = AppUpdateClient.ASSET_ADMIN_APK) {
                     AppUpdateClient.checkForUpdate(currentVersion, assetName)
                 }
                 latest = info
-                statusText = info.statusMessage
+                statusText = if (info.isUpdateAvailable) {
+                    "${info.statusMessage} Tap Download Update to open GitHub Releases."
+                } else {
+                    info.statusMessage
+                }
                 errorText = null
             } catch (ex: Exception) {
                 if (!silent) {
@@ -67,44 +68,25 @@ fun AppUpdateSection(assetName: String = AppUpdateClient.ASSET_ADMIN_APK) {
         currentVersion = currentVersion,
         latestTag = latest?.tagName,
         statusText = statusText,
-        releaseNotes = latest?.releaseNotes,
+        releaseNotes = latest?.releaseNotes?.let { AppUpdateClient.formatReleaseNotes(it) },
         hasUpdate = latest?.isUpdateAvailable == true,
-        canInstallVerified = latest?.expectedSha256 != null && latest?.downloadUrl?.isNotBlank() == true,
         busy = busy,
-        progressPct = progressPct,
         errorText = errorText,
         onCheck = { check(silent = false) },
-        onDownloadAndInstall = {
-            val info = latest ?: return@AppUpdateCard
-            scope.launch {
-                busy = true
-                errorText = null
-                progressPct = 0
-                statusText = "Downloading and verifying SHA-256 checksum..."
-                try {
-                    val apkFile = withContext(Dispatchers.IO) {
-                        AppUpdateClient.downloadAndVerifyApk(
-                            info,
-                            File(context.cacheDir, "updates"),
-                        ) { pct -> progressPct = pct }
-                    }
-                    val note = launchVerifiedApkInstaller(context, apkFile)
-                    statusText = note ?: "SHA-256 verified! Follow Android prompt to install ${info.tagName}."
-                } catch (ex: Exception) {
-                    errorText = ex.message ?: "Update download failed."
-                    statusText = null
-                } finally {
-                    busy = false
-                    progressPct = null
-                }
-            }
-        },
         onOpenReleasePage = {
             val url = latest?.releasePageUrl ?: return@AppUpdateCard
             if (AppUpdateClient.isAllowedDownloadUrl(url)) {
-                runCatching {
+                val opened = runCatching {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                 }
+                if (opened.isSuccess) {
+                    errorText = null
+                    statusText = "Opened official PrintSetu release page in your browser."
+                } else {
+                    errorText = "No browser app found to open the release page."
+                }
+            } else {
+                errorText = "Blocked untrusted release URL."
             }
         },
     )

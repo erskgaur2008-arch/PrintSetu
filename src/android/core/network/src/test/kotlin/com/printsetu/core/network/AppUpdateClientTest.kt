@@ -97,4 +97,24 @@ class AppUpdateClientTest {
         assertTrue(info.isUpdateAvailable)
         assertEquals(hash, info.expectedSha256)
     }
+
+    @Test
+    fun formatReleaseNotes_stripsMarkdownAndTruncatesCleanly() {
+        val raw = """
+            ## PrintSetu **v0.2.3**
+            - **Shop Counter App:** `app-counter-release.apk`
+            > Signed with [PrintSetu Key](https://github.com/erskgaur2008-arch/PrintSetu)
+        """.trimIndent()
+        val formatted = AppUpdateClient.formatReleaseNotes(raw)
+        assertFalse(formatted.contains("**"))
+        assertFalse(formatted.contains("`"))
+        assertFalse(formatted.contains("##"))
+        assertTrue(formatted.contains("PrintSetu v0.2.3"))
+        assertTrue(formatted.contains("• Shop Counter App: app-counter-release.apk"))
+        assertTrue(formatted.contains("Signed with PrintSetu Key"))
+
+        val truncated = AppUpdateClient.formatReleaseNotes("A".repeat(120), maxChars = 40)
+        assertEquals(40, truncated.length)
+        assertTrue(truncated.endsWith("…"))
+    }
 }
