@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="PrintSetu Logo Monochrome">
+  <path d="M43 24h29l13 13v22c-6.6-2.8-13.7-4.3-21-4.3s-14.4 1.5-21 4.3V24z" fill="currentColor"/>
+  <path d="M26 72c11.2-7.8 24.4-12 38-12s26.8 4.2 38 12v24H84c0-11-9-20-20-20s-20 9-20 20H26V72z" fill="currentColor"/>
+  <circle cx="64" cy="89" r="6.5" fill="currentColor"/>
+</svg>

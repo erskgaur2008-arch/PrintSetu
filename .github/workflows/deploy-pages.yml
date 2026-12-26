@@ -6,6 +6,8 @@ on:
     paths:
       - "src/web/customer-page/**"
       - "src/web/shop-site/**"
+      - "src/web/public-site/**"
+      - "assets/brand/**"
       - ".github/workflows/deploy-pages.yml"
   workflow_dispatch:
 
@@ -20,7 +22,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Static Customer QR & Shop Site
+    name: Build Static Public Site, Customer QR & Shop Site
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -55,9 +57,10 @@ jobs:
       - name: Assemble Pages artifact
         run: |
           rm -rf _site
-          mkdir -p _site/site _site/admin
+          mkdir -p _site/site _site/admin _site/product
           cp -r src/web/customer-page/dist/. _site/
           cp -r src/web/shop-site/dist/. _site/site/
+          cp -r src/web/public-site/. _site/product/
           cat <<'EOF' > _site/admin/index.html
           <!doctype html>
           <html lang="en">
