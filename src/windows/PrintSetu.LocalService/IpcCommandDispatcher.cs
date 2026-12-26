@@ -1,6 +1,7 @@
 using System.Text.Json;
 using PrintSetu.Contracts;
 using PrintSetu.Core;
+using PrintSetu.LocalService.Cloud;
 using PrintSetu.LocalService.Security;
 
 namespace PrintSetu.LocalService;
@@ -21,17 +22,23 @@ public sealed partial class IpcCommandDispatcher
     private readonly LocalServiceState _state;
     private readonly ServiceDiagnosticsProvider _diagnostics;
     private readonly PairingAndTokenService _pairing;
+    private readonly ShopLicenseStore _licenseStore;
+    private readonly CloudLicenseStatusClient _cloudLicenseClient;
     private readonly ILogger<IpcCommandDispatcher> _logger;
 
     public IpcCommandDispatcher(
         LocalServiceState state,
         ServiceDiagnosticsProvider diagnostics,
         PairingAndTokenService pairing,
+        ShopLicenseStore licenseStore,
+        CloudLicenseStatusClient cloudLicenseClient,
         ILogger<IpcCommandDispatcher> logger)
     {
         _state = state;
         _diagnostics = diagnostics;
         _pairing = pairing;
+        _licenseStore = licenseStore;
+        _cloudLicenseClient = cloudLicenseClient;
         _logger = logger;
     }
 
@@ -85,6 +92,14 @@ public sealed partial class IpcCommandDispatcher
                 IpcCommands.UpdateSettings => await HandleUpdateSettingsAsync(request, cancellationToken)
                     .ConfigureAwait(false),
                 IpcCommands.CreatePairingCode => HandleCreatePairingCode(request),
+                IpcCommands.GetLicenseStatus => OkResponse(request.RequestId, _licenseStore.GetSnapshot()),
+                IpcCommands.ActivateOfflineLicense => await HandleActivateOfflineLicenseAsync(request, cancellationToken)
+                    .ConfigureAwait(false),
+                IpcCommands.CheckCloudLicense => await HandleCheckCloudLicenseAsync(request, cancellationToken)
+                    .ConfigureAwait(false),
+                IpcCommands.ClearLicense => OkResponse(
+                    request.RequestId,
+                    await _licenseStore.ClearAsync(cancellationToken).ConfigureAwait(false)),
                 _ => ErrorResponse(request.RequestId, "unknown_command", $"Unknown IPC command '{request.Command}'."),
             };
         }
@@ -163,6 +178,82 @@ public sealed partial class IpcCommandDispatcher
                 request.RequestId,
                 Ok: false,
                 Error: error ?? new ApiError("invalid_settings", "Settings update failed."));
+    }
+
+    private async Task<IpcResponse> HandleActivateOfflineLicenseAsync(IpcRequest request, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.PayloadJson))
+        {
+            return ErrorResponse(request.RequestId, "missing_payload", "Offline activation payload is required.");
+        }
+
+        ActivateOfflineLicenseRequest? req;
+        try
+        {
+            req = JsonSerializer.Deserialize<ActivateOfflineLicenseRequest>(request.PayloadJson, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            return ErrorResponse(request.RequestId, "invalid_payload", "Offline activation payload is invalid JSON.");
+        }
+
+        if (req is null)
+        {
+            return ErrorResponse(request.RequestId, "invalid_payload", "Offline activation payload cannot be null.");
+        }
+
+        (bool ok, ShopActivationSnapshot snapshot, ApiError? error) =
+            await _licenseStore.ActivateOfflineAsync(req, cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        return ok
+            ? OkResponse(request.RequestId, snapshot)
+            : new IpcResponse(
+                IpcCommands.CurrentProtocolVersion,
+                request.RequestId,
+                Ok: false,
+                Error: error ?? new ApiError("invalid_license", "Offline license activation failed."));
+    }
+
+    private async Task<IpcResponse> HandleCheckCloudLicenseAsync(IpcRequest request, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.PayloadJson))
+        {
+            return ErrorResponse(request.RequestId, "missing_payload", "Cloud check payload is required.");
+        }
+
+        CheckCloudLicenseRequest? req;
+        try
+        {
+            req = JsonSerializer.Deserialize<CheckCloudLicenseRequest>(request.PayloadJson, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            return ErrorResponse(request.RequestId, "invalid_payload", "Cloud check payload is invalid JSON.");
+        }
+
+        if (req is null || string.IsNullOrWhiteSpace(req.ShopIdOrSlug))
+        {
+            return ErrorResponse(request.RequestId, "invalid_request", "Shop ID or slug is required.");
+        }
+
+        (bool ok, CloudLicenseStatusPayload? payload, ApiError? error) =
+            await _cloudLicenseClient.FetchStatusAsync(req.CloudBaseUrl, req.ShopIdOrSlug, cancellationToken)
+                .ConfigureAwait(false);
+
+        if (!ok || payload is null)
+        {
+            return new IpcResponse(
+                IpcCommands.CurrentProtocolVersion,
+                request.RequestId,
+                Ok: false,
+                Error: error ?? new ApiError("cloud_error", "Failed to verify shop status from cloud."));
+        }
+
+        string baseUrl = ShopLicenseStore.ValidateAndNormalizeCloudBaseUrl(req.CloudBaseUrl);
+        ShopActivationSnapshot saved = await _licenseStore
+            .ApplyCloudStatusAsync(baseUrl, payload, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+        return OkResponse(request.RequestId, saved);
     }
 
     public static string SerializeResponse(IpcResponse response) =>

@@ -30,6 +30,9 @@ public static class PrintSetuPaths
     public static string GetSettingsFilePath(string dataDirectory) =>
         Path.Combine(dataDirectory, "config", "service-settings.json");
 
+    public static string GetLicenseFilePath(string dataDirectory) =>
+        Path.Combine(dataDirectory, "config", "license-activation.json");
+
     public static string GetDatabaseFilePath(string dataDirectory) =>
         Path.Combine(dataDirectory, "data", "printsetu.db");
 

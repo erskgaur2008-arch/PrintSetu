@@ -29,6 +29,9 @@ string dataDirectory = builder.Configuration["PrintSetu:DataDirectory"]
 using JsonSettingsStore settingsStore = new(dataDirectory);
 var (settings, startupWarnings) = await settingsStore.LoadOrCreateAsync();
 
+using ShopLicenseStore licenseStore = new(settingsStore.DataDirectory);
+_ = await licenseStore.LoadAndGetSnapshotAsync();
+
 // Allow explicit config overrides for isolated test hosts (must still pass loopback validation).
 string? overrideHost = builder.Configuration["PrintSetu:BindHost"];
 string? overridePort = builder.Configuration["PrintSetu:BindPort"];
@@ -68,11 +71,16 @@ DocumentVault documentVault = new(vaultPath);
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(settingsStore);
+builder.Services.AddSingleton(licenseStore);
 builder.Services.AddSingleton(serviceState);
 builder.Services.AddSingleton(diagnosticsProvider);
 builder.Services.AddSingleton(documentVault);
 builder.Services.AddSingleton<PairingAndTokenService>();
 builder.Services.AddSingleton<ShopProfileSignatureService>();
+builder.Services.AddHttpClient<PrintSetu.LocalService.Cloud.CloudLicenseStatusClient>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(10);
+});
 builder.Services.AddSingleton<PrintSetu.LocalService.Remote.IRemoteRelayClient, PrintSetu.LocalService.Remote.DisabledRemoteRelayClient>();
 builder.Services.AddSingleton<PrintSetu.LocalService.Cloud.ICloudSyncAdapter, PrintSetu.LocalService.Cloud.DisabledCloudSyncAdapter>();
 builder.Services.AddSingleton<IPrintProvider>(_ => PrintProviderFactory.CreateDefault());
@@ -183,6 +191,9 @@ app.MapGet("/api/v1/system/info", (LocalServiceState state) =>
         Version: serviceVersion,
         Mode: "local-only",
         CloudEnabled: state.CurrentSettings.CloudEnabled)));
+
+app.MapGet("/api/v1/system/license", (ShopLicenseStore store) =>
+    Results.Ok(store.GetSnapshot()));
 
 app.MapPrintSetuApiV1();
 app.MapPrintSetuOperationsV1();

@@ -93,6 +93,13 @@ public partial class MainWindow : Window
                 }
             }
 
+            IpcResponse licenseResponse = await _ipcClient.GetLicenseStatusAsync();
+            ShopActivationSnapshot? licenseSnapshot = LocalServiceIpcClient.DeserializePayload<ShopActivationSnapshot>(licenseResponse);
+            if (licenseSnapshot is not null)
+            {
+                RenderLicenseSnapshot(licenseSnapshot, fillInputs: loadSettingsIntoForm);
+            }
+
             FooterText.Text = $"Last refreshed at {DateTime.Now:HH:mm:ss} • Named Pipe IPC only — zero unauthenticated LAN exposure.";
         }
         catch (Exception ex)
@@ -226,6 +233,158 @@ public partial class MainWindow : Window
             ToolLaunchStatusText.Foreground = new SolidColorBrush(Color.FromRgb(180, 35, 24));
             ToolLaunchStatusText.Text = $"Could not open browser ({ex.Message}). Visit {targetUrl} manually.";
         }
+    }
+
+    private async void CheckCloudButton_Click(object sender, RoutedEventArgs e)
+    {
+        LicenseMessageText.Foreground = Brushes.DimGray;
+        LicenseMessageText.Text = "Checking subscription status from cloud...";
+
+        string shopIdOrSlug = CloudShopIdBox.Text.Trim();
+        string cloudUrl = CloudBaseUrlBox.Text.Trim();
+
+        try
+        {
+            IpcResponse response = await _ipcClient.CheckCloudLicenseAsync(
+                new CheckCloudLicenseRequest(shopIdOrSlug, cloudUrl));
+            if (!response.Ok)
+            {
+                ShowLicenseError(response.Error?.Message ?? "Cloud activation check failed.");
+                return;
+            }
+
+            ShopActivationSnapshot? snapshot = LocalServiceIpcClient.DeserializePayload<ShopActivationSnapshot>(response);
+            if (snapshot is not null)
+            {
+                RenderLicenseSnapshot(snapshot, fillInputs: true);
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowLicenseError($"Could not reach local service: {ex.Message}");
+        }
+    }
+
+    private async void ActivateOfflineButton_Click(object sender, RoutedEventArgs e)
+    {
+        LicenseMessageText.Foreground = Brushes.DimGray;
+        LicenseMessageText.Text = "Verifying offline license signature...";
+
+        ActivateOfflineLicenseRequest request = new(
+            Token: OfflineTokenBox.Text.Trim(),
+            TrustedPublicKeySpkiBase64: TrustedPublicKeyBox.Text.Trim());
+
+        try
+        {
+            IpcResponse response = await _ipcClient.ActivateOfflineLicenseAsync(request);
+            if (!response.Ok)
+            {
+                ShowLicenseError(response.Error?.Message ?? "Offline activation failed.");
+                return;
+            }
+
+            ShopActivationSnapshot? snapshot = LocalServiceIpcClient.DeserializePayload<ShopActivationSnapshot>(response);
+            if (snapshot is not null)
+            {
+                RenderLicenseSnapshot(snapshot, fillInputs: true);
+                OfflineTokenBox.Text = string.Empty;
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowLicenseError($"Could not reach local service: {ex.Message}");
+        }
+    }
+
+    private async void ClearLicenseButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (MessageBox.Show(
+                "Remove the saved shop activation from this computer?",
+                "Clear Activation",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        try
+        {
+            IpcResponse response = await _ipcClient.ClearLicenseAsync();
+            ShopActivationSnapshot? snapshot = LocalServiceIpcClient.DeserializePayload<ShopActivationSnapshot>(response);
+            if (snapshot is not null)
+            {
+                RenderLicenseSnapshot(snapshot, fillInputs: false);
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowLicenseError($"Could not clear activation: {ex.Message}");
+        }
+    }
+
+    private void RenderLicenseSnapshot(ShopActivationSnapshot snapshot, bool fillInputs)
+    {
+        LicenseShopText.Text = string.IsNullOrWhiteSpace(snapshot.ShopName) && string.IsNullOrWhiteSpace(snapshot.ShopId)
+            ? "—"
+            : $"{snapshot.ShopName} ({snapshot.ShopId})";
+        LicensePlanText.Text = string.IsNullOrWhiteSpace(snapshot.PlanName) ? "—" : snapshot.PlanName;
+        LicenseExpiryText.Text = string.IsNullOrWhiteSpace(snapshot.ExpiresAtIso)
+            ? "—"
+            : $"{snapshot.ExpiresAtIso} ({snapshot.DaysRemaining}d left, +{snapshot.GraceDays}d grace)";
+        LicenseSourceText.Text = snapshot.Source switch
+        {
+            "offline_token" => "Offline PSETU1 Key",
+            "cloud_status" => "Cloud Sync",
+            _ => "None",
+        };
+        LicenseLimitsText.Text = snapshot.IsActivated
+            ? $"{snapshot.MaxCounters} counter(s) • {snapshot.MaxPrinters} printer(s)"
+            : "—";
+        LicenseLastCheckedText.Text = string.IsNullOrWhiteSpace(snapshot.LastCheckedAtIso)
+            ? "—"
+            : snapshot.LastCheckedAtIso.Length >= 19
+                ? snapshot.LastCheckedAtIso[..19].Replace('T', ' ') + " UTC"
+                : snapshot.LastCheckedAtIso;
+        LicenseFeaturesText.Text = snapshot.Features.Count > 0 ? string.Join(", ", snapshot.Features) : "—";
+
+        (Color bg, Color fg, string label) = snapshot.Status switch
+        {
+            "active" => (Color.FromRgb(209, 231, 221), Color.FromRgb(15, 81, 50), "Active"),
+            "expiring_soon" => (Color.FromRgb(255, 243, 205), Color.FromRgb(146, 64, 14), "Expiring Soon"),
+            "grace_period" => (Color.FromRgb(255, 243, 205), Color.FromRgb(146, 64, 14), "Grace Period"),
+            "expired" => (Color.FromRgb(248, 215, 218), Color.FromRgb(132, 32, 41), "Expired"),
+            "suspended" => (Color.FromRgb(248, 215, 218), Color.FromRgb(132, 32, 41), "Suspended"),
+            _ => (Color.FromRgb(233, 236, 239), Color.FromRgb(73, 80, 87), "Unlicensed"),
+        };
+
+        LicenseBadge.Background = new SolidColorBrush(bg);
+        LicenseBadgeText.Foreground = new SolidColorBrush(fg);
+        LicenseBadgeText.Text = label;
+
+        LicenseMessageText.Foreground = new SolidColorBrush(fg);
+        LicenseMessageText.Text = snapshot.Message;
+
+        if (fillInputs)
+        {
+            if (!string.IsNullOrWhiteSpace(snapshot.CloudBaseUrl) && string.IsNullOrWhiteSpace(CloudBaseUrlBox.Text))
+            {
+                CloudBaseUrlBox.Text = snapshot.CloudBaseUrl;
+            }
+            if (!string.IsNullOrWhiteSpace(snapshot.ShopId) && string.IsNullOrWhiteSpace(CloudShopIdBox.Text))
+            {
+                CloudShopIdBox.Text = snapshot.ShopId;
+            }
+            if (!string.IsNullOrWhiteSpace(snapshot.TrustedPublicKeySpkiBase64) && string.IsNullOrWhiteSpace(TrustedPublicKeyBox.Text))
+            {
+                TrustedPublicKeyBox.Text = snapshot.TrustedPublicKeySpkiBase64;
+            }
+        }
+    }
+
+    private void ShowLicenseError(string message)
+    {
+        LicenseMessageText.Foreground = new SolidColorBrush(Color.FromRgb(180, 35, 24));
+        LicenseMessageText.Text = message;
     }
 
     private void SetConnected()
