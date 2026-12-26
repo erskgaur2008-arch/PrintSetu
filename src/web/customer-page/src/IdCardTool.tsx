@@ -34,7 +34,6 @@ interface SideState {
   img: HTMLImageElement | null;
   name: string | null;
   rotationDeg: 0 | 90 | 180 | 270;
-  fineAngleDeg: number; // -15° .. +15° fine manual straightening
   quad: DocumentQuad | null;
   detectStatus: 'auto' | 'manual' | 'full';
   detectMethod: string;
@@ -46,7 +45,6 @@ const EMPTY_SIDE: SideState = {
   img: null,
   name: null,
   rotationDeg: 0,
-  fineAngleDeg: 0,
   quad: null,
   detectStatus: 'full',
   detectMethod: '',
@@ -57,29 +55,6 @@ const CARD_SIZES = {
   standard: { label: 'Standard (85.6 × 54 mm)', widthMm: 85.6, heightMm: 54.0 },
   large: { label: 'Large Copy (96 × 60 mm)', widthMm: 96.0, heightMm: 60.0 },
 } as const;
-
-function renderCanvasWithFineAngle(
-  img: HTMLImageElement,
-  rotationDeg: 0 | 90 | 180 | 270,
-  fineAngleDeg: number,
-  maxDim = 1200,
-): HTMLCanvasElement {
-  const base = imageToCanvas(img, rotationDeg, maxDim);
-  if (Math.abs(fineAngleDeg) < 0.1) return base;
-
-  const out = document.createElement('canvas');
-  out.width = base.width;
-  out.height = base.height;
-  const ctx = out.getContext('2d');
-  if (!ctx) return base;
-
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(0, 0, out.width, out.height);
-  ctx.translate(out.width / 2, out.height / 2);
-  ctx.rotate((fineAngleDeg * Math.PI) / 180);
-  ctx.drawImage(base, -base.width / 2, -base.height / 2);
-  return out;
-}
 
 export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardToolProps) {
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -113,15 +88,15 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
 
   const frontBase = useMemo(() => {
     if (!front.img) return null;
-    const raw = renderCanvasWithFineAngle(front.img, front.rotationDeg, front.fineAngleDeg, 1200);
+    const raw = imageToCanvas(front.img, front.rotationDeg, 1200);
     return { canvas: raw, dataUrl: raw.toDataURL('image/jpeg', 0.9) };
-  }, [front.img, front.rotationDeg, front.fineAngleDeg]);
+  }, [front.img, front.rotationDeg]);
 
   const backBase = useMemo(() => {
     if (!back.img) return null;
-    const raw = renderCanvasWithFineAngle(back.img, back.rotationDeg, back.fineAngleDeg, 1200);
+    const raw = imageToCanvas(back.img, back.rotationDeg, 1200);
     return { canvas: raw, dataUrl: raw.toDataURL('image/jpeg', 0.9) };
-  }, [back.img, back.rotationDeg, back.fineAngleDeg]);
+  }, [back.img, back.rotationDeg]);
 
   const warpedFront = useMemo(() => {
     if (!frontBase) return null;
@@ -178,7 +153,6 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
     }
 
     if (res.quad && res.crop) {
-      const deg = ((res.crop.angleRad * 180) / Math.PI).toFixed(1);
       const methodLabel =
         res.crop.method === 'rotated_blob'
           ? 'Rotated edges'
@@ -189,7 +163,7 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
         quad: res.quad,
         status: 'auto',
         method: methodLabel,
-        message: `${methodLabel} snapped (${deg}°) — tap Adjust Corners to tweak`,
+        message: 'Auto-cropped & straightened — tap Adjust Corners to tweak',
       };
     }
 
@@ -230,7 +204,6 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
           img,
           name: file.name,
           rotationDeg: initRot,
-          fineAngleDeg: 0,
           quad: det.quad,
           detectStatus: det.status,
           detectMethod: det.method,
@@ -256,22 +229,10 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
     setter((prev) => ({
       ...prev,
       rotationDeg: nextRot,
-      fineAngleDeg: 0,
       quad: det.quad,
       detectStatus: det.status,
       detectMethod: det.method,
       detectMessage: det.message,
-    }));
-  };
-
-  const nudgeFineAngle = (side: 'front' | 'back', delta: number) => {
-    const setter = side === 'front' ? setFront : setBack;
-    setter((prev) => ({
-      ...prev,
-      fineAngleDeg: Math.max(-15, Math.min(15, prev.fineAngleDeg + delta)),
-      quad: null,
-      detectStatus: 'full',
-      detectMessage: 'Fine tilt applied',
     }));
   };
 
@@ -433,16 +394,6 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
             </button>
           </div>
 
-          <div className="id-slot-actions" style={{ alignItems: 'center' }}>
-            <button type="button" className="mini-chip" onClick={() => nudgeFineAngle(side, -1)} aria-label="Tilt left 1 degree">
-              −1°
-            </button>
-            <span className="preview-caption tabular">{state.fineAngleDeg}°</span>
-            <button type="button" className="mini-chip" onClick={() => nudgeFineAngle(side, 1)} aria-label="Tilt right 1 degree">
-              +1°
-            </button>
-          </div>
-
           <div className="id-slot-actions">
             <button type="button" className="btn-link" onClick={() => rotateSide(side)}>
               Rotate 90°
@@ -462,7 +413,7 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
   return (
     <div className="tool-panel">
       <p className="muted">
-        3-stage automatic ID card detection &amp; edge snapping with fine tilt controls. Prints starting from the{' '}
+        Automatically crops, rotates, and straightens card photos. Prints starting from the{' '}
         <strong>top centre</strong> of an A4 sheet.
       </p>
 
