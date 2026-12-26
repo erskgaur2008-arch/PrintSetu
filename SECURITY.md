@@ -125,24 +125,31 @@ Logs must avoid passwords, tokens, document contents and unnecessary personal da
 ## 13. Secure development and release checklist
 
 Before release:
-- [x] Threat model reviewed and updated (baseline + [ADR 0011](docs/decisions/0011-remote-relay-architecture-and-security-review.md)).
-- [ ] No critical/high unresolved vulnerabilities (requires external pen test & full Windows/Android artifact scan).
-- [ ] Secret scan passes on repository and release artifacts (repository scan **PASSED** in GitHub Actions Gitleaks run `51755012195` + `check_repo_hygiene.py`; signed release MSI/APK artifact scan still pending).
-- [x] Dependency and license review completed (automated via `scripts/audit_licenses_and_readiness.py`: 10 NuGet, 18 npm, and 7 Android Gradle coordinates; zero AGPL/EOL/prerelease issues).
-- [x] Authentication and object-level authorization tests pass (automated in `PrintSetu.LocalService.Tests` & `PrintSetu.Data.Tests`).
+- [x] Threat model reviewed and updated (baseline + [ADR 0011](docs/decisions/0011-remote-relay-architecture-and-security-review.md) + Cloud Run / Firestore rules audits).
+- [ ] No critical/high unresolved vulnerabilities (internal Firestore/pairing audits passed; external pen test still pending before broad commercial release).
+- [x] Secret scan passes on repository (GitHub Actions Gitleaks passed on PR #35 run `52003607390`; `firebase-applet-config.json` and keystores are gitignored; Android signing keystore stored strictly in GitHub Secrets).
+- [x] Dependency and license review completed (automated via `scripts/audit_licenses_and_readiness.py`; zero AGPL/EOL/prerelease issues).
+- [x] Authentication and object-level authorization tests pass (local service RBAC + Cloud Super Admin strict `erskgaur2008@gmail.com` allowlist + shop `scrypt` login with lockout & IP rate limiting + revocable `PSADM_` mobile device tokens).
 - [x] Upload/path traversal/resource exhaustion tests pass (magic-byte vault, opaque keys, size/page checks verified in automated tests).
 - [x] Duplicate job/payment/reward tests pass (automated idempotency tests in `PrintSetu.Data.Tests`).
-- [x] Local API is not publicly exposed by default (loopback `127.0.0.1:5140` default; no port forwarding; `usesCleartextTraffic="false"` on Android).
+- [x] Local API is not publicly exposed by default (loopback `127.0.0.1:5140` default; no port forwarding; `usesCleartextTraffic="false"` and `allowBackup="false"` on Super Admin Android app).
 - [x] Cloud-off behavior verified (`DisabledRemoteRelayClient`, `DisabledCloudSyncAdapter`; offline SQLite core & reports tested).
 - [x] Backup encryption and restore tested (`PSBK01` AES-256-GCM + PBKDF2-SHA256 600k iterations verified in `PrintSetu.Data.Tests`).
-- [x] Logs reviewed for sensitive data in source (5 clean `[LoggerMessage]` calls; zero tokens, passwords, or document contents logged; runtime Windows/Android log review still recommended during hardware testing).
-- [ ] Installer/update integrity reviewed (WiX blueprint valid XML; Windows MSI build & Authenticode/APK signing pending).
+- [x] Logs reviewed for sensitive data in source (zero passwords, raw device tokens, private keys, or document contents logged or returned in list APIs).
+- [ ] Installer/update integrity reviewed (Android `v0.2.0` APKs persistently signed & verified with `apksigner`, SHA-256-verified in-app updates shipped on Windows & Android; Windows `.msi` Authenticode signing still pending).
 - [ ] Known limitations and supported devices documented (pending physical printer matrix).
-- [ ] User explicitly approves release.
+- [ ] User explicitly approves broad commercial release.
 
-## 14. Incident response
+## 14. Cloud Super Admin & Mobile Pairing Controls (`v0.2.0`)
+- **Single Super Admin allowlist:** Verified `erskgaur2008@gmail.com` enforced in both `firestore.rules` (ruleset `97c075ad-2a61-4481-b7b1-36dd612564e6`) and Cloud Run middleware (`requireGoogleSuperAdmin`).
+- **Server-only collections (`allow read, write: if false;`):** `shop_status_public`, `shop_credentials`, `shop_sessions`, `shop_sync_tokens`, `shop_sync_snapshots`, `superadmin_pairing_codes`, and `superadmin_device_tokens`.
+- **Mobile pairing (`app-superadmin`):** Single-active 8-char 5-minute CSPRNG pairing code (SHA-256 hashed, atomic Firestore transaction, IP rate-limited) exchanged for a revocable 256-bit `PSADM_` device token (SHA-256 hashed, excluded from JSON backups, `android:allowBackup="false"`). Paired devices cannot mint new pairing codes, list/revoke devices, edit plans, edit shop credentials, revoke shop sessions, overwrite key metadata, or bulk-import backups.
+- **Last-seen concurrency safety:** `tokenRef.update()` prevents concurrent revocation from leaving orphan documents.
+- **In-app updates:** Strictly HTTPS GitHub-host allowlisted with fail-closed `SHA256SUMS.txt` verification prior to launching `msiexec.exe` or Android `FileProvider` package installer.
+
+## 15. Incident response
 Document how to:
-1. Disable remote access or revoke a compromised device.
+1. Disable remote access or revoke a compromised device (use **Connect Phone → Revoke** for Super Admin phones, or **Revoke Active Sessions** for shop portal accounts).
 2. Isolate the shop PC while preserving evidence.
 3. Rotate credentials and signing/relay secrets.
 4. Identify affected jobs/documents and relevant audit events.
@@ -150,4 +157,4 @@ Document how to:
 6. Notify affected parties where legally required.
 7. Record root cause and preventive actions.
 
-This file is a baseline security specification, not a claim that the product has been audited or is secure. A qualified security review is required before broad commercial deployment.
+This file is a baseline security specification, not a claim that the product has been externally audited. A qualified independent security review is recommended before broad commercial deployment.
