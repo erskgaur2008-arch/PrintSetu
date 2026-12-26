@@ -136,6 +136,22 @@ function getInitials(name: string): string {
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
+function formatIstTimestamp(iso: string, includeSeconds = false): string {
+  if (!iso) return '—';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso.slice(0, includeSeconds ? 19 : 16).replace('T', ' ');
+  return new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    ...(includeSeconds ? { second: '2-digit' } : {}),
+    hour12: true,
+  }).format(date);
+}
+
 function buildRenewalReminderMessage(shop: ManagedShop, plan: SubscriptionPlan | undefined): string {
   const days = getDaysRemaining(shop.expiresAtIso);
   const planName = plan?.name ?? shop.planCode;
@@ -1274,7 +1290,7 @@ export function App() {
                             <div className="sub" style={{ marginTop: 2 }}>{entry.details}</div>
                           </div>
                           <span className="mono sub" style={{ whiteSpace: 'nowrap' }}>
-                            {entry.timestampIso.slice(5, 16).replace('T', ' ')}
+                            {formatIstTimestamp(entry.timestampIso)}
                           </span>
                         </li>
                       ))}
@@ -1706,7 +1722,7 @@ export function App() {
                     <table className="data-table">
                       <thead>
                         <tr>
-                          <th>Time (UTC)</th>
+                          <th>Time (IST)</th>
                           <th>Action</th>
                           <th>Target</th>
                           <th>Details</th>
@@ -1715,7 +1731,7 @@ export function App() {
                       <tbody>
                         {auditLog.map((entry) => (
                           <tr key={entry.id}>
-                            <td className="mono sub">{entry.timestampIso.slice(0, 19).replace('T', ' ')}</td>
+                            <td className="mono sub">{formatIstTimestamp(entry.timestampIso, true)}</td>
                             <td>
                               <span className="login-chip mono">{entry.action}</span>
                             </td>
@@ -2116,7 +2132,7 @@ export function App() {
                       <thead>
                         <tr>
                           <th>Device</th>
-                          <th>Last Seen (UTC)</th>
+                          <th>Last Seen (IST)</th>
                           <th>Action</th>
                         </tr>
                       </thead>
@@ -2128,7 +2144,7 @@ export function App() {
                               <div className="mono sub" style={{ fontSize: 11 }}>{d.deviceId}</div>
                             </td>
                             <td className="mono sub" style={{ fontSize: 12 }}>
-                              {d.lastSeenAtIso ? d.lastSeenAtIso.slice(0, 16).replace('T', ' ') : '—'}
+                              {formatIstTimestamp(d.lastSeenAtIso)}
                               <div style={{ fontSize: 11 }}>
                                 Paired {d.createdAtIso ? d.createdAtIso.slice(0, 10) : '—'}
                               </div>

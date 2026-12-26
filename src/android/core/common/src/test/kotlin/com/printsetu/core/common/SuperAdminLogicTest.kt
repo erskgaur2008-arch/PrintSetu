@@ -112,4 +112,17 @@ class SuperAdminLogicTest {
         assertFalse(SuperAdminCalculator.isValidPairingCode("SHORT"))
         assertFalse(SuperAdminCalculator.isValidPairingCode("ABCD-2345-EXTRA"))
     }
+
+    @Test
+    fun formatIstTimestamp_convertsUtcToKolkataIst() {
+        assertEquals(
+            "27 Dec 2026, 04:38 AM",
+            SuperAdminCalculator.formatIstTimestamp("2026-12-26T23:08:00Z"),
+        )
+        assertEquals(
+            "27 Dec 2026, 04:38:45 AM",
+            SuperAdminCalculator.formatIstTimestamp("2026-12-26T23:08:45.123Z", includeSeconds = true),
+        )
+        assertEquals("", SuperAdminCalculator.formatIstTimestamp(""))
+    }
 }
