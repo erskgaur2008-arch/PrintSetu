@@ -8,10 +8,11 @@ import {
   fetchPublicShop,
   uploadDocumentWithProgress,
 } from './api';
+import { DocumentScanPanel, type DocumentScanOptions } from './DocumentScanPanel';
 import { IdCardTool } from './IdCardTool';
 import { PassportPhotoTool } from './PassportPhotoTool';
 import { IS_STATIC_PREVIEW } from './previewMode';
-import { BUILT_IN_PHOTO_PRESETS, type PassportPhotoPreset } from './sheetLayout';
+import { BUILT_IN_PHOTO_PRESETS, canvasToPngFile, type PassportPhotoPreset } from './sheetLayout';
 import {
   countSelectedPages,
   estimatePricePaise,
@@ -98,6 +99,13 @@ export function App() {
   const [toolMode, setToolMode] = useState<ToolMode>('document');
   const [photoPresets, setPhotoPresets] = useState<PassportPhotoPreset[]>(BUILT_IN_PHOTO_PRESETS);
   const [uploadedDoc, setUploadedDoc] = useState<UploadedDocument | null>(null);
+  const [scanOptions, setScanOptions] = useState<DocumentScanOptions>({
+    autoCrop: false,
+    enhanceMode: 'none',
+    rotationDeg: 0,
+  });
+  const scanCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const scanModifiedRef = useRef<boolean>(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState(false);
 
@@ -282,6 +290,9 @@ export function App() {
       const uploaded = await uploadDocumentWithProgress(shop.slug, file, (pct) => setUploadProgress(pct));
       const previewUrl = uploaded.contentType.startsWith('image/') ? URL.createObjectURL(file) : undefined;
       setUploadedDoc({ ...uploaded, previewUrl });
+      setScanOptions({ autoCrop: false, enhanceMode: 'none', rotationDeg: 0 });
+      scanCanvasRef.current = null;
+      scanModifiedRef.current = false;
       setConfig((prev) => ({ ...prev, pageRange: 'all' }));
       setIdempotencyKey(crypto.randomUUID());
     } catch (err: unknown) {
@@ -293,13 +304,31 @@ export function App() {
     }
   };
 
+  const handleProcessedCanvasReady = useCallback(
+    (canvas: HTMLCanvasElement | null, isModified: boolean) => {
+      scanCanvasRef.current = canvas;
+      scanModifiedRef.current = isModified;
+    },
+    [],
+  );
+
   const handleRequestQuote = async () => {
     if (!shop || !uploadedDoc || !pageSelection.valid) return;
     setError(null);
     setBusy(true);
 
     try {
-      const created = await createQuotedJob(shop.slug, counterId, idempotencyKey, uploadedDoc, config);
+      let targetDoc = uploadedDoc;
+      if (scanModifiedRef.current && scanCanvasRef.current) {
+        const baseName = uploadedDoc.fileName.replace(/\.[^.]+$/, '') || 'document';
+        const enhancedFile = await canvasToPngFile(scanCanvasRef.current, `${baseName}-scan.png`);
+        const reuploaded = await uploadDocumentWithProgress(shop.slug, enhancedFile, (pct) =>
+          setUploadProgress(pct),
+        );
+        targetDoc = { ...reuploaded, previewUrl: uploadedDoc.previewUrl };
+      }
+
+      const created = await createQuotedJob(shop.slug, counterId, idempotencyKey, targetDoc, config);
       setReceipt(created);
       if (created.statusToken) {
         setActiveToken(created.statusToken);
@@ -309,6 +338,7 @@ export function App() {
       setError(err instanceof Error ? err.message : 'Could not calculate server quote.');
     } finally {
       setBusy(false);
+      setUploadProgress(null);
     }
   };
 
@@ -326,6 +356,9 @@ export function App() {
       const nextKey = crypto.randomUUID();
 
       setUploadedDoc(nextDoc);
+      setScanOptions({ autoCrop: false, enhanceMode: 'none', rotationDeg: 0 });
+      scanCanvasRef.current = null;
+      scanModifiedRef.current = false;
       setConfig(nextConfig);
       setIdempotencyKey(nextKey);
 
@@ -374,6 +407,9 @@ export function App() {
   const handleStartNewJob = () => {
     saveActiveJob(null);
     setUploadedDoc(null);
+    setScanOptions({ autoCrop: false, enhanceMode: 'none', rotationDeg: 0 });
+    scanCanvasRef.current = null;
+    scanModifiedRef.current = false;
     setReceipt(null);
     setActiveToken(null);
     setJobStatus(null);
@@ -599,7 +635,12 @@ export function App() {
                 id="btn-change-file"
                 type="button"
                 className="btn-link"
-                onClick={() => setUploadedDoc(null)}
+                onClick={() => {
+                  setUploadedDoc(null);
+                  setScanOptions({ autoCrop: false, enhanceMode: 'none', rotationDeg: 0 });
+                  scanCanvasRef.current = null;
+                  scanModifiedRef.current = false;
+                }}
                 disabled={busy}
               >
                 Change
@@ -609,6 +650,16 @@ export function App() {
 
           {uploadedDoc && (
             <>
+              {uploadedDoc.contentType.startsWith('image/') && uploadedDoc.previewUrl && (
+                <DocumentScanPanel
+                  imageUrl={uploadedDoc.previewUrl}
+                  fileName={uploadedDoc.fileName}
+                  options={scanOptions}
+                  onChange={setScanOptions}
+                  onProcessedCanvasReady={handleProcessedCanvasReady}
+                />
+              )}
+
               <div className="field">
                 <span className="field-label">Colour Mode</span>
                 <div className="segmented" role="group" aria-label="Colour Mode">

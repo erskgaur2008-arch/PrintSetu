@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { buildBgRemovedCanvas } from './imageProcessing';
 import type { PrintConfig } from './types';
 import {
   ACCEPTANCE_DISCLAIMER,
@@ -7,6 +8,7 @@ import {
   computePassportSheet,
   drawPassportSheet,
   loadImageElement,
+  type DrawableImage,
   type PassportPhotoPreset,
   type PhotoFraming,
 } from './sheetLayout';
@@ -25,6 +27,13 @@ const DEFAULT_FRAMING: PhotoFraming = {
   rotationDeg: 0,
 };
 
+const BG_SWATCHES = [
+  { hex: '#FFFFFF', label: 'White' },
+  { hex: '#1D4ED8', label: 'Blue' },
+  { hex: '#DBEAFE', label: 'Sky Blue' },
+  { hex: '#E5E7EB', label: 'Light Grey' },
+];
+
 export function PassportPhotoTool({
   presets,
   availablePaperSizes,
@@ -41,6 +50,9 @@ export function PassportPhotoTool({
   const [framing, setFraming] = useState<PhotoFraming>(DEFAULT_FRAMING);
   const [showCutGuides, setShowCutGuides] = useState(true);
   const [copies, setCopies] = useState<number>(6);
+  const [removeBg, setRemoveBg] = useState(false);
+  const [bgColor, setBgColor] = useState<string>(presets[0]?.defaultBackgroundHex ?? '#FFFFFF');
+  const [bgTolerance, setBgTolerance] = useState<number>(40);
   const [generating, setGenerating] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -55,13 +67,26 @@ export function PassportPhotoTool({
     [preset, sheetSpec],
   );
 
-  // Keep requested copies within the current sheet's physical capacity.
   const effectiveCopies = Math.min(Math.max(1, copies), Math.max(1, fullLayout.maxPhotoCount));
 
   const layout = useMemo(
     () => computePassportSheet(preset, sheetSpec, 300, effectiveCopies),
     [preset, sheetSpec, effectiveCopies],
   );
+
+  // Compute background-removed canvas locally when toggled on.
+  const bgResult = useMemo(() => {
+    if (!loadedImg || !removeBg) {
+      return null;
+    }
+    return buildBgRemovedCanvas(
+      loadedImg,
+      { tolerance: bgTolerance, backgroundHex: bgColor, feather: true },
+      900,
+    );
+  }, [loadedImg, removeBg, bgTolerance, bgColor]);
+
+  const activeSource: DrawableImage | null = bgResult ? bgResult.canvas : loadedImg;
 
   useEffect(() => {
     return () => {
@@ -70,18 +95,18 @@ export function PassportPhotoTool({
   }, [photoUrl]);
 
   useEffect(() => {
-    if (!previewCanvasRef.current || !loadedImg) return;
+    if (!previewCanvasRef.current || !activeSource) return;
     const previewScale = sheetSize === 'A4' ? 0.24 : 0.42;
     drawPassportSheet(
       previewCanvasRef.current,
       layout,
-      loadedImg,
+      activeSource,
       framing,
-      preset.defaultBackgroundHex,
+      removeBg ? bgColor : preset.defaultBackgroundHex,
       showCutGuides,
       previewScale,
     );
-  }, [loadedImg, layout, framing, preset.defaultBackgroundHex, showCutGuides, sheetSize]);
+  }, [activeSource, layout, framing, removeBg, bgColor, preset.defaultBackgroundHex, showCutGuides, sheetSize]);
 
   const handleFileChange = async (file: File | null) => {
     if (!file) return;
@@ -117,13 +142,21 @@ export function PassportPhotoTool({
     if (!loadedImg) {
       throw new Error('Please upload a portrait photo first.');
     }
+    const source: DrawableImage = removeBg
+      ? buildBgRemovedCanvas(
+          loadedImg,
+          { tolerance: bgTolerance, backgroundHex: bgColor, feather: true },
+          1400,
+        ).canvas
+      : loadedImg;
+
     const exportCanvas = document.createElement('canvas');
     drawPassportSheet(
       exportCanvas,
       layout,
-      loadedImg,
+      source,
       framing,
-      preset.defaultBackgroundHex,
+      removeBg ? bgColor : preset.defaultBackgroundHex,
       showCutGuides,
       1,
     );
@@ -198,7 +231,7 @@ export function PassportPhotoTool({
             onChange={(e) => void handleFileChange(e.target.files?.[0] ?? null)}
           />
           <span className="upload-title">Tap to choose portrait photo</span>
-          <span className="upload-hint">JPG, JPEG, or PNG • Good lighting &amp; plain background works best</span>
+          <span className="upload-hint">JPG, JPEG, or PNG • Plain wall works best for background remover</span>
         </label>
       ) : (
         <>
@@ -214,6 +247,66 @@ export function PassportPhotoTool({
             </div>
           </div>
 
+          <div className="control-card">
+            <div className="control-card-head">
+              <label className="check-row" style={{ fontWeight: 700, color: 'var(--ink)' }}>
+                <input
+                  id="chk-passport-bg-remove"
+                  type="checkbox"
+                  checked={removeBg}
+                  onChange={(e) => setRemoveBg(e.target.checked)}
+                />
+                <span>Remove &amp; Replace Background</span>
+              </label>
+              {removeBg && bgResult && (
+                <span className="status-mini tabular">
+                  {Math.round(bgResult.removedRatio * 100)}% cleared
+                </span>
+              )}
+            </div>
+
+            {removeBg && (
+              <>
+                <div className="swatch-row" role="group" aria-label="Replacement background colour">
+                  {BG_SWATCHES.map((swatch) => (
+                    <button
+                      key={swatch.hex}
+                      type="button"
+                      className={`swatch-btn ${bgColor.toLowerCase() === swatch.hex.toLowerCase() ? 'selected' : ''}`}
+                      onClick={() => setBgColor(swatch.hex)}
+                      title={swatch.label}
+                    >
+                      <span
+                        className="swatch-dot"
+                        style={{ backgroundColor: swatch.hex }}
+                        aria-hidden="true"
+                      />
+                      <span>{swatch.label}</span>
+                    </button>
+                  ))}
+                </div>
+
+                <label className="slider-label">
+                  <span>Sensitivity ({bgTolerance})</span>
+                  <input
+                    id="range-bg-tolerance"
+                    type="range"
+                    className="range-input"
+                    min={15}
+                    max={80}
+                    step={1}
+                    value={bgTolerance}
+                    onChange={(e) => setBgTolerance(Number(e.target.value))}
+                  />
+                </label>
+
+                <span className="estimate-note">
+                  Processed locally in your browser. Works best on plain or lightly textured walls.
+                </span>
+              </>
+            )}
+          </div>
+
           <div className="field-grid">
             <div className="field">
               <label className="field-label" htmlFor="select-passport-preset">
@@ -223,7 +316,14 @@ export function PassportPhotoTool({
                 id="select-passport-preset"
                 className="select"
                 value={presetCode}
-                onChange={(e) => setPresetCode(e.target.value)}
+                onChange={(e) => {
+                  const nextCode = e.target.value;
+                  setPresetCode(nextCode);
+                  const nextPreset = presets.find((p) => p.code === nextCode);
+                  if (nextPreset) {
+                    setBgColor(nextPreset.defaultBackgroundHex);
+                  }
+                }}
               >
                 {presets.map((p) => (
                   <option key={p.code} value={p.code}>

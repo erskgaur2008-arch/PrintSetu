@@ -179,6 +179,8 @@ export function computeIdFrontBackA4(
   cardHeightMm = 54.0,
   verticalGapMm = 16.0,
   dpi = 300,
+  verticalAlign: 'top' | 'center' = 'top',
+  topMarginMm = 12.0,
 ): IdCardSheetLayout {
   const sheetWidthPx = mmToPx(210.0, dpi);
   const sheetHeightPx = mmToPx(297.0, dpi);
@@ -188,7 +190,10 @@ export function computeIdFrontBackA4(
 
   const x = Math.floor((sheetWidthPx - cardW) / 2);
   const totalBlockH = 2 * cardH + gap;
-  const startY = Math.max(0, Math.floor((sheetHeightPx - totalBlockH) / 2));
+  const startY =
+    verticalAlign === 'top'
+      ? mmToPx(topMarginMm, dpi)
+      : Math.max(0, Math.floor((sheetHeightPx - totalBlockH) / 2));
 
   return {
     dpi,
@@ -247,9 +252,18 @@ export function loadImageElement(src: string): Promise<HTMLImageElement> {
   });
 }
 
+export type DrawableImage = HTMLImageElement | HTMLCanvasElement;
+
+function getDrawableSize(img: DrawableImage): { width: number; height: number } {
+  if (img instanceof HTMLCanvasElement) {
+    return { width: img.width, height: img.height };
+  }
+  return { width: img.naturalWidth, height: img.naturalHeight };
+}
+
 function drawTransformedImageInBox(
   ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
+  img: DrawableImage,
   box: PhotoPlacementPx,
   mode: 'cover' | 'contain',
   framing: PhotoFraming,
@@ -257,8 +271,9 @@ function drawTransformedImageInBox(
   grayscale: boolean,
 ): void {
   const isQuarterTurn = framing.rotationDeg === 90 || framing.rotationDeg === 270;
-  const effW = isQuarterTurn ? img.naturalHeight : img.naturalWidth;
-  const effH = isQuarterTurn ? img.naturalWidth : img.naturalHeight;
+  const { width: srcW, height: srcH } = getDrawableSize(img);
+  const effW = isQuarterTurn ? srcH : srcW;
+  const effH = isQuarterTurn ? srcW : srcH;
 
   const rect = computeImageDrawRect(effW, effH, box.widthPx, box.heightPx, mode, framing);
 
@@ -289,7 +304,7 @@ function drawTransformedImageInBox(
 export function drawPassportSheet(
   canvas: HTMLCanvasElement,
   layout: PassportSheetLayout,
-  img: HTMLImageElement,
+  img: DrawableImage,
   framing: PhotoFraming,
   backgroundHex: string,
   showCutGuides: boolean,
@@ -327,8 +342,8 @@ export function drawPassportSheet(
 export function drawIdCardSheet(
   canvas: HTMLCanvasElement,
   layout: IdCardSheetLayout,
-  frontImg: HTMLImageElement | null,
-  backImg: HTMLImageElement | null,
+  frontImg: DrawableImage | null,
+  backImg: DrawableImage | null,
   frontFraming: PhotoFraming,
   backFraming: PhotoFraming,
   grayscale: boolean,
@@ -347,7 +362,7 @@ export function drawIdCardSheet(
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, layout.sheetWidthPx, layout.sheetHeightPx);
 
-  const drawSlot = (box: PhotoPlacementPx, img: HTMLImageElement | null, framing: PhotoFraming, label: string) => {
+  const drawSlot = (box: PhotoPlacementPx, img: DrawableImage | null, framing: PhotoFraming, label: string) => {
     if (img) {
       drawTransformedImageInBox(ctx, img, box, 'contain', framing, '#FFFFFF', grayscale);
     } else {
