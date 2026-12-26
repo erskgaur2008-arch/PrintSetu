@@ -95,4 +95,46 @@ describe('idCardDetector 3-stage pipeline', () => {
     expect(enhanced.data[centerIdx]).toBeGreaterThan(200);
     expect(enhanced.data[0]).toBeLessThan(40);
   });
+
+  it('ignores bright pastel corner mat and finds shadowed card touching left edge in portrait frame', () => {
+    const w = 232;
+    const h = 512;
+    const img = makeImg(w, h, [58, 33, 25]); // dark brown bottom mat
+
+    for (let y = 0; y < h; y += 1) {
+      for (let x = 0; x < w; x += 1) {
+        const j = (y * w + x) * 4;
+        const weave = ((x + y) % 7 < 3 ? 10 : -10);
+        if (y < 230 && x > w * 0.52 + (y * 0.25)) {
+          // Bright pastel pink corner touching top + right borders (must NOT be chosen as card).
+          img.data[j] = Math.min(255, Math.max(0, 178 + weave));
+          img.data[j + 1] = Math.min(255, Math.max(0, 136 + weave));
+          img.data[j + 2] = Math.min(255, Math.max(0, 172 + weave));
+        } else if (y < 245) {
+          // Yellow-green woven top-left mat.
+          img.data[j] = Math.min(255, Math.max(0, 146 + weave));
+          img.data[j + 1] = Math.min(255, Math.max(0, 144 + weave));
+          img.data[j + 2] = Math.min(255, Math.max(0, 94 + weave));
+        } else {
+          img.data[j] = Math.min(255, Math.max(0, 62 + weave));
+          img.data[j + 1] = Math.min(255, Math.max(0, 38 + weave));
+          img.data[j + 2] = Math.min(255, Math.max(0, 28 + weave));
+        }
+      }
+    }
+
+    // Shadowed neutral gray-white horizontal ID card tilted -4° touching left edge (x=0).
+    drawRotatedCard(img, 74, 266, 148, 94, -4, [132, 132, 146]);
+
+    const crop = detectIdCardCropFromImageData(img);
+    expect(crop).not.toBeNull();
+    expect(crop!.cy).toBeGreaterThan(220);
+    expect(crop!.cy).toBeLessThan(310);
+    expect(Math.abs(crop!.cx - 74)).toBeLessThanOrEqual(8);
+    expect(Math.abs(crop!.width - 148)).toBeLessThanOrEqual(12);
+    expect(Math.abs(crop!.height - 94)).toBeLessThanOrEqual(10);
+    const angleDeg = (crop!.angleRad * 180) / Math.PI;
+    expect(Math.abs(angleDeg - -4)).toBeLessThanOrEqual(4);
+  });
 });
+
