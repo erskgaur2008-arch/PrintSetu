@@ -143,6 +143,67 @@ async function revokeShopSessions(shopId) {
   return deleted;
 }
 
+const PC_ONLINE_WINDOW_MS = 120_000;
+
+async function revokeShopSyncTokens(shopId) {
+  const snap = await db.collection('shop_sync_tokens').where('shopId', '==', shopId).get();
+  if (snap.empty) return 0;
+  let deleted = 0;
+  for (let i = 0; i < snap.docs.length; i += 400) {
+    const batch = db.batch();
+    const slice = snap.docs.slice(i, i + 400);
+    for (const doc of slice) {
+      batch.delete(doc.ref);
+      deleted += 1;
+    }
+    await batch.commit();
+  }
+  return deleted;
+}
+
+async function resolveActiveShopSession(req) {
+  const header = req.headers.authorization || '';
+  if (!header.startsWith('Bearer ')) {
+    return { status: 401, error: 'Missing session token.' };
+  }
+  const rawToken = header.slice('Bearer '.length).trim();
+  if (!rawToken || rawToken.length > 200) {
+    return { status: 401, error: 'Invalid session token.' };
+  }
+  const tokenHash = hashSessionToken(rawToken);
+  const sessionRef = db.collection('shop_sessions').doc(tokenHash);
+  const sessionSnap = await sessionRef.get();
+  if (!sessionSnap.exists) {
+    return { status: 401, error: 'Session expired or revoked. Please sign in again.' };
+  }
+  const session = sessionSnap.data();
+  const nowMs = Date.now();
+  if (!session?.expiresAtMs || Number(session.expiresAtMs) <= nowMs) {
+    await sessionRef.delete().catch(() => {});
+    return { status: 401, error: 'Session expired. Please sign in again.' };
+  }
+  const [credSnap, shopSnap] = await Promise.all([
+    db.collection('shop_credentials').doc(session.shopId).get(),
+    db.collection('shops').doc(session.shopId).get(),
+  ]);
+  if (!credSnap.exists || credSnap.data()?.enabled === false || !shopSnap.exists) {
+    await sessionRef.delete().catch(() => {});
+    return { status: 403, error: 'This shop login is no longer active.' };
+  }
+  const shop = shopSnap.data();
+  const effectiveStatus = computeEffectiveStatus(shop, nowMs);
+  if (effectiveStatus === 'suspended' || effectiveStatus === 'expired') {
+    await sessionRef.delete().catch(() => {});
+    return {
+      status: 403,
+      error: effectiveStatus === 'suspended'
+        ? 'This shop account is suspended.'
+        : `This shop subscription expired on ${shop.expiresAtIso}.`,
+    };
+  }
+  return { ok: true, session, shop, nowMs };
+}
+
 const DEFAULT_PLANS = [
   {
     code: 'trial',
@@ -646,6 +707,254 @@ app.post('/api/v1/shop/logout', async (req, res) => {
   }
 });
 
+// Link a Windows PrintSetu PC to a shop using the shop's Login ID & password (returns scoped PC sync token)
+app.post('/api/v1/shop/pc-link', async (req, res) => {
+  try {
+    const clientIp = req.ip || 'unknown';
+    if (!checkLoginIpRateLimit(clientIp)) {
+      return res.status(429).json({ error: 'Too many link attempts from this network. Try again later.' });
+    }
+
+    const loginId = sanitizeStr(req.body?.loginId, 120).toLowerCase();
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const machineName = sanitizeStr(req.body?.machineName || 'Windows Print Server', 80);
+    if (!loginId || !LOGIN_ID_RE.test(loginId) || !password || password.length > 128) {
+      await verifyPassword(password || 'x', DUMMY_SALT, DUMMY_HASH);
+      return res.status(401).json({ error: 'Invalid login ID or password.' });
+    }
+
+    const credQuery = await db.collection('shop_credentials').where('loginId', '==', loginId).limit(1).get();
+    if (credQuery.empty) {
+      await verifyPassword(password, DUMMY_SALT, DUMMY_HASH);
+      return res.status(401).json({ error: 'Invalid login ID or password.' });
+    }
+
+    const credDoc = credQuery.docs[0];
+    const cred = credDoc.data() || {};
+    const nowMs = Date.now();
+    if (Number(cred.lockedUntilMs || 0) > nowMs) {
+      const waitMin = Math.max(1, Math.ceil((Number(cred.lockedUntilMs) - nowMs) / 60_000));
+      return res.status(429).json({
+        error: `Account temporarily locked due to repeated failed attempts. Try again in ${waitMin} minute(s).`,
+      });
+    }
+
+    const ok = await verifyPassword(password, cred.passwordSalt, cred.passwordHash);
+    if (!ok) {
+      const nextAttempts = Number(cred.failedAttempts || 0) + 1;
+      const shouldLock = nextAttempts >= MAX_FAILED_ATTEMPTS;
+      await credDoc.ref.set(
+        {
+          failedAttempts: shouldLock ? 0 : nextAttempts,
+          lockedUntilMs: shouldLock ? nowMs + LOCKOUT_MS : 0,
+          updatedAt: new Date(nowMs).toISOString(),
+        },
+        { merge: true },
+      );
+      return res.status(shouldLock ? 429 : 401).json({
+        error: shouldLock
+          ? 'Account temporarily locked for 15 minutes after 5 failed attempts.'
+          : 'Invalid login ID or password.',
+      });
+    }
+
+    if (cred.enabled === false) {
+      return res.status(403).json({ error: 'This shop login has been disabled.' });
+    }
+
+    const shopSnap = await db.collection('shops').doc(cred.shopId).get();
+    if (!shopSnap.exists) {
+      return res.status(403).json({ error: 'Associated shop account was not found.' });
+    }
+    const shop = shopSnap.data();
+    const status = computeEffectiveStatus(shop, nowMs);
+    if (status === 'suspended') {
+      return res.status(403).json({ error: 'This shop account is suspended.' });
+    }
+    if (status === 'expired') {
+      return res.status(403).json({ error: `This shop subscription expired on ${shop.expiresAtIso}.` });
+    }
+
+    await credDoc.ref.set({ failedAttempts: 0, lockedUntilMs: 0, updatedAt: new Date(nowMs).toISOString() }, { merge: true });
+
+    const syncToken = `PSYN_${crypto.randomBytes(32).toString('base64url')}`;
+    const tokenHash = hashSessionToken(syncToken);
+    await db.collection('shop_sync_tokens').doc(tokenHash).set({
+      tokenHash,
+      shopId: shop.id,
+      loginId,
+      machineName,
+      createdAtMs: nowMs,
+      lastUsedAtMs: nowMs,
+    });
+
+    const planDetails = await resolvePlanDetails(shop.ownerId, shop.planCode);
+    return res.json({
+      syncToken,
+      shopId: shop.id,
+      shopSlug: shop.slug,
+      shopName: shop.name,
+      loginId,
+      planCode: shop.planCode,
+      planName: planDetails.name,
+      expiresAtIso: shop.expiresAtIso,
+      graceDays: shop.graceDays,
+      maxCounters: shop.maxCounters,
+      maxPrinters: shop.maxPrinters,
+      features: planDetails.features,
+    });
+  } catch (err) {
+    console.error('shop/pc-link error:', err);
+    return res.status(500).json({ error: 'Could not link PC software.' });
+  }
+});
+
+// Receive anonymized operational sync snapshot pushed by Windows PrintSetu.LocalService
+app.post('/api/v1/shop/sync/push', async (req, res) => {
+  try {
+    const header = req.headers.authorization || '';
+    if (!header.startsWith('Bearer ')) {
+      return res.status(401).json({ error: 'Missing PC sync token.' });
+    }
+    const rawToken = header.slice('Bearer '.length).trim();
+    if (!rawToken.startsWith('PSYN_') || rawToken.length > 200) {
+      return res.status(401).json({ error: 'Invalid PC sync token.' });
+    }
+
+    const tokenHash = hashSessionToken(rawToken);
+    const tokenRef = db.collection('shop_sync_tokens').doc(tokenHash);
+    const tokenSnap = await tokenRef.get();
+    if (!tokenSnap.exists) {
+      return res.status(401).json({ error: 'PC sync link was revoked or is invalid.' });
+    }
+
+    const tokenData = tokenSnap.data();
+    const nowMs = Date.now();
+    const [credSnap, shopSnap] = await Promise.all([
+      db.collection('shop_credentials').doc(tokenData.shopId).get(),
+      db.collection('shops').doc(tokenData.shopId).get(),
+    ]);
+    if (!credSnap.exists || credSnap.data()?.enabled === false || !shopSnap.exists) {
+      return res.status(403).json({ error: 'This shop account is disabled or missing.' });
+    }
+    const shop = shopSnap.data();
+    const effectiveStatus = computeEffectiveStatus(shop, nowMs);
+    if (effectiveStatus === 'suspended' || effectiveStatus === 'expired') {
+      return res.status(403).json({
+        error: effectiveStatus === 'suspended' ? 'Shop suspended.' : 'Shop subscription expired.',
+      });
+    }
+
+    const body = req.body || {};
+    const printers = Array.isArray(body.printers)
+      ? body.printers.slice(0, 30).map((p) => ({
+          name: sanitizeStr(p?.name, 100),
+          status: sanitizeStr(p?.status || 'unknown', 40),
+          isDefault: Boolean(p?.isDefault),
+        })).filter((p) => p.name)
+      : [];
+
+    const recentJobs = Array.isArray(body.recentJobs)
+      ? body.recentJobs.slice(0, 15).map((j) => ({
+          jobNumber: sanitizeStr(j?.jobNumber, 40),
+          status: sanitizeStr(j?.status || 'received', 40),
+          sourceChannel: sanitizeStr(j?.sourceChannel || 'qr_lan', 40),
+          quotedAmountPaise: clampInt(j?.quotedAmountPaise, 0, 100_000_000, 0),
+          paymentStatus: sanitizeStr(j?.paymentStatus || 'unpaid', 30),
+          createdAtIso: sanitizeStr(j?.createdAtIso, 40),
+        })).filter((j) => j.jobNumber)
+      : [];
+
+    const syncedAtIso = new Date(nowMs).toISOString();
+    const snapshot = {
+      shopId: shop.id,
+      machineName: sanitizeStr(body.machineName || tokenData.machineName || 'Windows Print Server', 80),
+      serviceVersion: sanitizeStr(body.serviceVersion || '0.1.0', 40),
+      databaseStatus: sanitizeStr(body.databaseStatus || 'unknown', 40),
+      vaultStatus: sanitizeStr(body.vaultStatus || 'unknown', 40),
+      pendingJobsCount: clampInt(body.pendingJobsCount, 0, 100_000, 0),
+      printingJobsCount: clampInt(body.printingJobsCount, 0, 100_000, 0),
+      completedTodayCount: clampInt(body.completedTodayCount, 0, 100_000, 0),
+      failedJobsCount: clampInt(body.failedJobsCount, 0, 100_000, 0),
+      revenueTodayPaise: clampInt(body.revenueTodayPaise, 0, 1_000_000_000, 0),
+      printers,
+      recentJobs,
+      syncedAtIso,
+      syncedAtMs: nowMs,
+    };
+
+    await Promise.all([
+      db.collection('shop_sync_snapshots').doc(shop.id).set(snapshot),
+      tokenRef.set({ lastUsedAtMs: nowMs }, { merge: true }),
+    ]);
+
+    return res.json({ ok: true, syncedAtIso });
+  } catch (err) {
+    console.error('shop/sync/push error:', err);
+    return res.status(500).json({ error: 'Could not save PC sync snapshot.' });
+  }
+});
+
+// Return shop profile + latest synced PC operational snapshot for the Shop Dashboard
+app.get('/api/v1/shop/dashboard', async (req, res) => {
+  try {
+    const authResult = await resolveActiveShopSession(req);
+    if (!authResult.ok) {
+      return res.status(authResult.status).json({ error: authResult.error });
+    }
+    const { session, shop, nowMs } = authResult;
+    const [planDetails, snapshotSnap, tokenQuery] = await Promise.all([
+      resolvePlanDetails(shop.ownerId, shop.planCode),
+      db.collection('shop_sync_snapshots').doc(shop.id).get(),
+      db.collection('shop_sync_tokens').where('shopId', '==', shop.id).limit(1).get(),
+    ]);
+
+    const sync = snapshotSnap.exists ? snapshotSnap.data() : null;
+    const syncedAtMs = Number(sync?.syncedAtMs || 0);
+    const pcOnline = syncedAtMs > 0 && nowMs - syncedAtMs <= PC_ONLINE_WINDOW_MS;
+    const lastSeenSecondsAgo = syncedAtMs > 0 ? Math.max(0, Math.floor((nowMs - syncedAtMs) / 1000)) : null;
+
+    return res.json({
+      ...buildPublicShopSessionPayload(shop, session.loginId, planDetails, session.expiresAtMs),
+      pcLinked: !tokenQuery.empty,
+      pcOnline,
+      lastSeenSecondsAgo,
+      sync,
+    });
+  } catch (err) {
+    console.error('shop/dashboard error:', err);
+    return res.status(500).json({ error: 'Could not load shop dashboard.' });
+  }
+});
+
+// Revoke linked Windows PC sync tokens (callable by either active Shop web session or PC sync token)
+app.post('/api/v1/shop/sync/unlink', async (req, res) => {
+  try {
+    const header = req.headers.authorization || '';
+    if (!header.startsWith('Bearer ')) {
+      return res.status(401).json({ error: 'Missing authorization token.' });
+    }
+    const rawToken = header.slice('Bearer '.length).trim();
+    if (rawToken.startsWith('PSYN_')) {
+      const tokenSnap = await db.collection('shop_sync_tokens').doc(hashSessionToken(rawToken)).get();
+      if (!tokenSnap.exists) return res.json({ ok: true, revoked: 0 });
+      const shopId = tokenSnap.data().shopId;
+      const revoked = await revokeShopSyncTokens(shopId);
+      return res.json({ ok: true, revoked });
+    }
+
+    const authResult = await resolveActiveShopSession(req);
+    if (!authResult.ok) {
+      return res.status(authResult.status).json({ error: authResult.error });
+    }
+    const revoked = await revokeShopSyncTokens(authResult.shop.id);
+    return res.json({ ok: true, revoked });
+  } catch (err) {
+    console.error('shop/sync/unlink error:', err);
+    return res.status(500).json({ error: 'Could not unlink PC software.' });
+  }
+});
+
 // Seed default INR plans for a newly signed-in admin if they have none yet
 app.post('/api/v1/admin/plans/seed', requireAuth, async (req, res) => {
   try {
@@ -983,7 +1292,9 @@ app.delete('/api/v1/admin/shops/:shopId', requireAuth, async (req, res) => {
     await ref.delete();
     await db.collection('shop_status_public').doc(shopId).delete();
     await db.collection('shop_credentials').doc(shopId).delete();
+    await db.collection('shop_sync_snapshots').doc(shopId).delete();
     await revokeShopSessions(shopId);
+    await revokeShopSyncTokens(shopId);
     await writeAudit(uid, 'shop.deleted', shopName, `Removed shop ${shopId}`);
     return res.json({ deleted: true });
   } catch (err) {

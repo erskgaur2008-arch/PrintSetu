@@ -10,7 +10,15 @@ import {
   verifySignedEnvelopeSignature,
 } from './config';
 import { DEFAULT_SHOP_CONFIG, type ShopSiteConfig, type SignedShopProfileEnvelope } from './types';
-import { StaffToolsWorkspace, type StaffToolId } from './tools/StaffToolsWorkspace';
+import { ShopDashboard } from './dashboard/ShopDashboard';
+import { ShopLoginPage } from './dashboard/ShopLoginPage';
+import {
+  CLOUD_API_BASE,
+  loadSavedSession,
+  saveSession,
+  type StaffSession,
+  type StaffToolId,
+} from './dashboard/types';
 
 const VALID_TOOLS: StaffToolId[] = ['pdf', 'scan', 'enhance', 'resume', 'passport', 'idcard'];
 
@@ -20,6 +28,17 @@ function readInitialTool(): StaffToolId | null {
   return VALID_TOOLS.includes(raw as StaffToolId) ? (raw as StaffToolId) : null;
 }
 
+function readInitialPortalOpen(): boolean {
+  if (typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  return (
+    params.get('view')?.toLowerCase() === 'login' ||
+    params.get('login') === '1' ||
+    params.get('view')?.toLowerCase() === 'dashboard' ||
+    readInitialTool() !== null
+  );
+}
+
 export function App() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const initialTool = useMemo(() => readInitialTool(), []);
@@ -27,7 +46,8 @@ export function App() {
   const [selectedCounterCode, setSelectedCounterCode] = useState<string>('');
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [editMode, setEditMode] = useState(false);
-  const [staffOpen, setStaffOpen] = useState<boolean>(initialTool !== null);
+  const [portalOpen, setPortalOpen] = useState<boolean>(() => readInitialPortalOpen());
+  const [session, setSession] = useState<StaffSession | null>(() => loadSavedSession());
   const [statusMessage, setStatusMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   // Attempt optional live read from same-origin public shop endpoint if hosted on PrintSetu.LocalService.
@@ -149,6 +169,62 @@ export function App() {
     }
   };
 
+  const handleSignedIn = (next: StaffSession) => {
+    saveSession(next);
+    setSession(next);
+    setPortalOpen(true);
+    setEditMode(false);
+    setStatusMessage(null);
+  };
+
+  const handleUpdateSession = (next: StaffSession) => {
+    saveSession(next);
+    setSession(next);
+  };
+
+  const handleSignOut = () => {
+    if (session?.mode === 'cloud' && session.token) {
+      void fetch(`${CLOUD_API_BASE}/api/v1/shop/logout`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${session.token}` },
+      }).catch(() => {});
+    }
+    saveSession(null);
+    setSession(null);
+  };
+
+  const handleSessionExpired = (message: string) => {
+    saveSession(null);
+    setSession(null);
+    setStatusMessage({ kind: 'err', text: message });
+  };
+
+  if (portalOpen) {
+    if (!session) {
+      return (
+        <ShopLoginPage
+          onSignedIn={handleSignedIn}
+          onBackToShop={() => setPortalOpen(false)}
+        />
+      );
+    }
+
+    return (
+      <ShopDashboard
+        session={session}
+        config={config}
+        qrDataUrl={qrDataUrl}
+        qrUrl={qrUrl}
+        initialTab={initialTool ? 'tools' : 'overview'}
+        initialTool={initialTool ?? 'pdf'}
+        onUpdateSession={handleUpdateSession}
+        onSessionExpired={handleSessionExpired}
+        onSignOut={handleSignOut}
+        onOpenPublicSite={() => setPortalOpen(false)}
+      />
+    );
+  }
+
   return (
     <main className="site-shell">
       <div className="topbar no-print">
@@ -162,11 +238,11 @@ export function App() {
             type="button"
             className="btn btn-primary"
             onClick={() => {
-              setStaffOpen((v) => !v);
+              setPortalOpen(true);
               setEditMode(false);
             }}
           >
-            {staffOpen ? 'Close Shop Tools' : 'Shop Login & Tools'}
+            {session ? 'Open Shop Dashboard' : 'Shop Login'}
           </button>
           <button
             id="btn-toggle-editor"
@@ -174,7 +250,6 @@ export function App() {
             className="btn btn-secondary"
             onClick={() => {
               setEditMode((v) => !v);
-              setStaffOpen(false);
             }}
           >
             {editMode ? 'Close Editor' : 'Edit & Preview'}
@@ -184,10 +259,6 @@ export function App() {
           </button>
         </div>
       </div>
-
-      {staffOpen && (
-        <StaffToolsWorkspace initialTool={initialTool ?? 'pdf'} onClose={() => setStaffOpen(false)} />
-      )}
 
       {editMode && (
         <section className="sheet no-print" aria-label="Shop profile editor">

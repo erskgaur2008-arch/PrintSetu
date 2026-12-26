@@ -25,6 +25,8 @@ public sealed partial class IpcCommandDispatcher
     private readonly ShopLicenseStore _licenseStore;
     private readonly CloudLicenseStatusClient _cloudLicenseClient;
     private readonly ILogger<IpcCommandDispatcher> _logger;
+    private readonly PcSyncStore? _pcSyncStore;
+    private readonly CloudDashboardSyncClient? _pcSyncClient;
 
     public IpcCommandDispatcher(
         LocalServiceState state,
@@ -32,7 +34,9 @@ public sealed partial class IpcCommandDispatcher
         PairingAndTokenService pairing,
         ShopLicenseStore licenseStore,
         CloudLicenseStatusClient cloudLicenseClient,
-        ILogger<IpcCommandDispatcher> logger)
+        ILogger<IpcCommandDispatcher> logger,
+        PcSyncStore? pcSyncStore = null,
+        CloudDashboardSyncClient? pcSyncClient = null)
     {
         _state = state;
         _diagnostics = diagnostics;
@@ -40,6 +44,8 @@ public sealed partial class IpcCommandDispatcher
         _licenseStore = licenseStore;
         _cloudLicenseClient = cloudLicenseClient;
         _logger = logger;
+        _pcSyncStore = pcSyncStore;
+        _pcSyncClient = pcSyncClient;
     }
 
     public async Task<IpcResponse> HandleRawLineAsync(string rawLine, CancellationToken cancellationToken)
@@ -100,6 +106,16 @@ public sealed partial class IpcCommandDispatcher
                 IpcCommands.ClearLicense => OkResponse(
                     request.RequestId,
                     await _licenseStore.ClearAsync(cancellationToken).ConfigureAwait(false)),
+                IpcCommands.GetPcSyncStatus => _pcSyncStore is not null
+                    ? OkResponse(request.RequestId, _pcSyncStore.GetStatusSnapshot())
+                    : ErrorResponse(request.RequestId, "sync_unavailable", "PC sync store is not configured."),
+                IpcCommands.LinkPcSync => await HandleLinkPcSyncAsync(request, cancellationToken)
+                    .ConfigureAwait(false),
+                IpcCommands.SyncPcNow => await HandleSyncPcNowAsync(request, cancellationToken)
+                    .ConfigureAwait(false),
+                IpcCommands.UnlinkPcSync => _pcSyncClient is not null
+                    ? OkResponse(request.RequestId, await _pcSyncClient.UnlinkAsync(cancellationToken).ConfigureAwait(false))
+                    : ErrorResponse(request.RequestId, "sync_unavailable", "PC sync client is not configured."),
                 _ => ErrorResponse(request.RequestId, "unknown_command", $"Unknown IPC command '{request.Command}'."),
             };
         }
@@ -254,6 +270,59 @@ public sealed partial class IpcCommandDispatcher
             .ApplyCloudStatusAsync(baseUrl, payload, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
         return OkResponse(request.RequestId, saved);
+    }
+
+    private async Task<IpcResponse> HandleLinkPcSyncAsync(IpcRequest request, CancellationToken cancellationToken)
+    {
+        if (_pcSyncClient is null)
+        {
+            return ErrorResponse(request.RequestId, "sync_unavailable", "PC sync client is not configured.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.PayloadJson))
+        {
+            return ErrorResponse(request.RequestId, "missing_payload", "PC sync link payload is required.");
+        }
+
+        LinkPcSyncRequest? req;
+        try
+        {
+            req = JsonSerializer.Deserialize<LinkPcSyncRequest>(request.PayloadJson, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            return ErrorResponse(request.RequestId, "invalid_payload", "PC sync link payload is invalid JSON.");
+        }
+
+        if (req is null)
+        {
+            return ErrorResponse(request.RequestId, "invalid_request", "Shop Login ID and password are required.");
+        }
+
+        var (ok, snapshot, error) = await _pcSyncClient.LinkAsync(req, cancellationToken).ConfigureAwait(false);
+        return ok
+            ? OkResponse(request.RequestId, snapshot)
+            : new IpcResponse(
+                IpcCommands.CurrentProtocolVersion,
+                request.RequestId,
+                Ok: false,
+                Error: error ?? new ApiError("link_failed", "Could not link PC software."));
+    }
+
+    private async Task<IpcResponse> HandleSyncPcNowAsync(IpcRequest request, CancellationToken cancellationToken)
+    {
+        if (_pcSyncClient is null || _pcSyncStore is null)
+        {
+            return ErrorResponse(request.RequestId, "sync_unavailable", "PC sync client is not configured.");
+        }
+
+        if (_pcSyncStore.GetActiveLink() is null)
+        {
+            return ErrorResponse(request.RequestId, "not_linked", "PC software is not linked to a Shop Dashboard yet.");
+        }
+
+        _ = await _pcSyncClient.PushSnapshotAsync(cancellationToken).ConfigureAwait(false);
+        return OkResponse(request.RequestId, _pcSyncStore.GetStatusSnapshot());
     }
 
     public static string SerializeResponse(IpcResponse response) =>

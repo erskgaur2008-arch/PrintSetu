@@ -388,6 +388,87 @@
           </Grid>
         </ScrollViewer>
       </TabItem>
+
+      <!-- Tab 4: Shop Dashboard Sync -->
+      <TabItem Header="  Dashboard Sync  " FontWeight="SemiBold">
+        <ScrollViewer Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="14" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Border Grid.Row="0" Background="White" BorderBrush="#DDE2E7" BorderThickness="1" CornerRadius="6" Padding="16">
+              <StackPanel>
+                <DockPanel Margin="0,0,0,10">
+                  <TextBlock DockPanel.Dock="Left" Text="Live Shop Dashboard Sync" FontSize="16" FontWeight="SemiBold" Foreground="#17212B" VerticalAlignment="Center" />
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Border x:Name="SyncBadge" CornerRadius="12" Padding="12,4" Background="#E9ECEF" Margin="0,0,10,0">
+                      <TextBlock x:Name="SyncBadgeText" Text="Not Linked" FontSize="12" FontWeight="SemiBold" Foreground="#495057" />
+                    </Border>
+                    <Button x:Name="SyncNowButton" Content="Sync Now" Padding="10,4" FontSize="12" Margin="0,0,6,0" Click="SyncNowButton_Click" />
+                    <Button x:Name="UnlinkSyncButton" Content="Disconnect" Padding="10,4" FontSize="12" Click="UnlinkSyncButton_Click" />
+                  </StackPanel>
+                </DockPanel>
+
+                <TextBlock Text="Syncs queue counts, today's revenue, printer status, and DB/vault health every 30 seconds to your Shop Dashboard. Zero customer files, names, or phone numbers leave this PC."
+                           FontSize="12" FontWeight="Normal" Foreground="#5A6774" TextWrapping="Wrap" Margin="0,0,0,10" />
+
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="150" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="140" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                  </Grid.RowDefinitions>
+
+                  <TextBlock Grid.Row="0" Grid.Column="0" Text="Shop Name / ID" Foreground="#5A6774" FontWeight="Normal" Margin="0,3" />
+                  <TextBlock x:Name="SyncShopText" Grid.Row="0" Grid.Column="1" Text="—" FontWeight="Medium" Margin="0,3" />
+                  <TextBlock Grid.Row="0" Grid.Column="2" Text="Login ID" Foreground="#5A6774" FontWeight="Normal" Margin="0,3" />
+                  <TextBlock x:Name="SyncLoginIdText" Grid.Row="0" Grid.Column="3" Text="—" FontWeight="Medium" Margin="0,3" />
+
+                  <TextBlock Grid.Row="1" Grid.Column="0" Text="PC Label" Foreground="#5A6774" FontWeight="Normal" Margin="0,3" />
+                  <TextBlock x:Name="SyncMachineText" Grid.Row="1" Grid.Column="1" Text="—" FontWeight="Normal" Margin="0,3" />
+                  <TextBlock Grid.Row="1" Grid.Column="2" Text="Last Synced" Foreground="#5A6774" FontWeight="Normal" Margin="0,3" />
+                  <TextBlock x:Name="SyncLastAtText" Grid.Row="1" Grid.Column="3" Text="—" FontWeight="Normal" Margin="0,3" />
+                </Grid>
+
+                <TextBlock x:Name="SyncMessageText" Margin="0,10,0,0" FontSize="12" FontWeight="Normal" Foreground="#495057" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+
+            <Border Grid.Row="2" Background="White" BorderBrush="#DDE2E7" BorderThickness="1" CornerRadius="6" Padding="16">
+              <StackPanel MaxWidth="520" HorizontalAlignment="Left">
+                <TextBlock Text="Connect PC to Your Shop Account" FontSize="15" FontWeight="SemiBold" Foreground="#17212B" />
+                <TextBlock Text="Enter your Shop Login ID and password. Your password is exchanged once over HTTPS for a scoped sync token and is never saved on this PC."
+                           FontSize="12" FontWeight="Normal" Foreground="#5A6774" TextWrapping="Wrap" Margin="0,2,0,12" />
+
+                <TextBlock Text="Cloud Server URL" FontWeight="Normal" Foreground="#495057" Margin="0,2,0,2" />
+                <TextBox x:Name="SyncCloudUrlBox" FontWeight="Normal" Padding="8,6" Margin="0,0,0,10"
+                         Text="https://printsetu-admin-cloud-556215778605.asia-east1.run.app" />
+
+                <TextBlock Text="Shop Login ID / Email" FontWeight="Normal" Foreground="#495057" Margin="0,2,0,2" />
+                <TextBox x:Name="SyncLoginIdBox" FontWeight="Normal" Padding="8,6" Margin="0,0,0,10" />
+
+                <TextBlock Text="Shop Password" FontWeight="Normal" Foreground="#495057" Margin="0,2,0,2" />
+                <PasswordBox x:Name="SyncPasswordBox" FontWeight="Normal" Padding="8,6" Margin="0,0,0,10" />
+
+                <TextBlock Text="PC Counter Label (optional)" FontWeight="Normal" Foreground="#495057" Margin="0,2,0,2" />
+                <TextBox x:Name="SyncMachineNameBox" FontWeight="Normal" Padding="8,6" Margin="0,0,0,12" />
+
+                <Button x:Name="LinkSyncButton" Content="Connect PC to Shop Dashboard" Padding="14,8"
+                        Background="#0F5C52" Foreground="White" FontWeight="SemiBold"
+                        BorderThickness="0" Click="LinkSyncButton_Click" />
+              </StackPanel>
+            </Border>
+          </Grid>
+        </ScrollViewer>
+      </TabItem>
     </TabControl>
 
     <!-- Footer -->
