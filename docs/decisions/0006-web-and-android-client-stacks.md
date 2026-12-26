@@ -13,9 +13,9 @@ PrintSetu delivers two web frontends (Shop Website, QR Customer Page) and three 
    - Share UI tokens and generated OpenAPI TypeScript clients across both apps.
 2. **Android clients (`src/android/`):** **Native Kotlin 2.x + Jetpack Compose (Material 3) + AGP 9.x** in a multi-module Gradle monorepo:
    - Shared modules: `:core:designsystem`, `:core:network`, `:core:auth`, `:core:imaging`.
-   - Separate app targets: `:app-customer`, `:app-counter`, `:app-admin`.
+   - Separate app targets: `:app-counter`, `:app-admin` (staff-only; Customer Android app removed 2026-12-26 — walk-in customers use QR browser page only).
    - Always commit and use a pinned Gradle Wrapper (`gradlew`); do not rely on system-installed Gradle versions.
-   - Target minimum Android API to be finalized before Phase 10 (proposed baseline: **API 26 / Android 8.0**).
+   - Target minimum Android API: **API 26 / Android 8.0**.
 3. **API contract:** Define a single OpenAPI specification in `contracts/openapi/` (Phase 6) as the source of truth for Web and Android clients.
 
 ## Consequences

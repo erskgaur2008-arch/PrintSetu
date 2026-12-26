@@ -21,7 +21,6 @@ include(
     ":core:common",
     ":core:network",
     ":core:designsystem",
-    ":app-customer",
     ":app-counter",
     ":app-admin",
 )

@@ -33,10 +33,10 @@ Get-FileHash artifacts/PrintSetu-Setup-unsigned.msi -Algorithm SHA256
 ## Automated Unsigned Test Artifacts (GitHub Actions)
 Run `.github/workflows/build-artifacts.yml` (via `workflow_dispatch`, `v*` tag, or PR touching packaging files) to download:
 - `printsetu-windows-installer-unsigned`: `PrintSetu-Setup-unsigned.msi` + `SHA256SUMS.txt`
-- `printsetu-android-debug-apks`: `app-customer-debug.apk`, `app-counter-debug.apk`, `app-admin-debug.apk` + `SHA256SUMS.txt`
+- `printsetu-android-debug-apks`: `app-counter-debug.apk`, `app-admin-debug.apk` + `SHA256SUMS.txt` (customers use QR browser only — no customer APK)
 
-## Android Release APKs
+## Android Staff Release APKs
 ```bash
 # Configure signing keys via CI/keystore secrets outside source control.
-cd src/android && gradle :core:common:test :app-customer:assembleDebug :app-counter:assembleDebug :app-admin:assembleDebug
+cd src/android && gradle :core:common:test :app-counter:assembleDebug :app-admin:assembleDebug
 ```

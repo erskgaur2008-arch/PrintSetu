@@ -47,7 +47,7 @@ Use this checklist when qualifying a build on real shop hardware (**Windows 10 2
 - [ ] Disconnect shop internet (WAN); keep local Wi-Fi router online.
 - [ ] Configure LAN HTTPS certificate per `ADR 0004` (never downgrade to unauthenticated HTTP in production).
 - [ ] Scan shop & counter QR on **Android Chrome** and **iOS Safari**: upload PDF/JPG/PNG, confirm quote, track job status via scoped token, verify token expiry and single-job isolation.
-- [ ] Install `app-customer-debug.apk`, `app-counter-debug.apk`, and `app-admin-debug.apk` on real Android phone(s); verify pairing code redemption, cert pin enforcement, RBAC denial of unauthorized actions, and immediate device revocation.
+- [ ] Install `app-counter-debug.apk` and `app-admin-debug.apk` on real staff Android phone(s); verify pairing code redemption, cert pin enforcement, RBAC denial of unauthorized actions, and immediate device revocation. (Walk-in customers use the QR browser page only.)
 
 ## 5. Operations, Backup & Security Sign-Off
 - [ ] Record Cash & manual UPI QR payment (verify server-authoritative amount), test duplicate idempotency key, test Admin-only refund, and test opt-in loyalty award/single-use redemption.
