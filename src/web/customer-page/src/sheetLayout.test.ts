@@ -41,16 +41,20 @@ describe('sheetLayout 300-DPI calculators', () => {
     expect(a4Clamped.photoCount).toBe(a4Full.maxPhotoCount);
   });
 
-  it('centers ID card front and back boxes vertically on A4 with 16mm gap', () => {
-    const layout = computeIdFrontBackA4(85.6, 54.0, 16.0, 300);
-    expect(layout.sheetWidthPx).toBe(2480);
-    expect(layout.sheetHeightPx).toBe(3508);
-    expect(layout.frontBox.widthPx).toBe(1011);
-    expect(layout.frontBox.heightPx).toBe(638);
-    expect(layout.frontBox.xPx).toBe(layout.backBox.xPx);
-    expect(layout.backBox.yPx - (layout.frontBox.yPx + layout.frontBox.heightPx)).toBe(mmToPx(16, 300));
+  it('places ID card front and back starting from top centre on A4 with 16mm gap (and supports vertical centre)', () => {
+    const topLayout = computeIdFrontBackA4(85.6, 54.0, 16.0, 300, 'top', 12.0);
+    expect(topLayout.sheetWidthPx).toBe(2480);
+    expect(topLayout.sheetHeightPx).toBe(3508);
+    expect(topLayout.frontBox.widthPx).toBe(1011);
+    expect(topLayout.frontBox.heightPx).toBe(638);
+    expect(topLayout.frontBox.yPx).toBe(mmToPx(12, 300));
+    expect(topLayout.frontBox.xPx).toBe(topLayout.backBox.xPx);
+    expect(topLayout.backBox.yPx - (topLayout.frontBox.yPx + topLayout.frontBox.heightPx)).toBe(mmToPx(16, 300));
     // Horizontally centered within 1px rounding tolerance.
-    expect(Math.abs(layout.frontBox.xPx * 2 + layout.frontBox.widthPx - layout.sheetWidthPx)).toBeLessThanOrEqual(1);
+    expect(Math.abs(topLayout.frontBox.xPx * 2 + topLayout.frontBox.widthPx - topLayout.sheetWidthPx)).toBeLessThanOrEqual(1);
+
+    const centerLayout = computeIdFrontBackA4(85.6, 54.0, 16.0, 300, 'center');
+    expect(centerLayout.frontBox.yPx).toBeGreaterThan(topLayout.frontBox.yPx);
   });
 
   it('computes cover and contain draw rects with safe zoom clamping', () => {

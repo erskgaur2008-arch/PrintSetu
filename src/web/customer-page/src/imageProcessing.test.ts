@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest';
+import {
+  detectDocumentQuadFromImageData,
+  enhanceDocumentImageData,
+  removePassportBackgroundImageData,
+  warpPerspectiveImageData,
+} from './imageProcessing';
+
+function createBuffer(
+  width: number,
+  height: number,
+  fill: [number, number, number] = [255, 255, 255],
+): ImageData {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < width * height; i += 1) {
+    const idx = i * 4;
+    data[idx] = fill[0];
+    data[idx + 1] = fill[1];
+    data[idx + 2] = fill[2];
+    data[idx + 3] = 255;
+  }
+  return { data, width, height, colorSpace: 'srgb' } as ImageData;
+}
+
+function fillRect(
+  img: ImageData,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  color: [number, number, number],
+): void {
+  for (let y = y0; y < y1; y += 1) {
+    for (let x = x0; x < x1; x += 1) {
+      const idx = (y * img.width + x) * 4;
+      img.data[idx] = color[0];
+      img.data[idx + 1] = color[1];
+      img.data[idx + 2] = color[2];
+      img.data[idx + 3] = 255;
+    }
+  }
+}
+
+describe('imageProcessing pure client-side algorithms', () => {
+  it('removes plain border-connected background and replaces with target colour while keeping subject', () => {
+    const img = createBuffer(80, 100, [210, 215, 220]); // light wall
+    // Center dark portrait subject.
+    fillRect(img, 24, 24, 56, 98, [60, 45, 40]);
+
+    const res = removePassportBackgroundImageData(img, {
+      tolerance: 38,
+      backgroundHex: '#1D4ED8',
+      feather: false,
+    });
+
+    // Corner pixel replaced with blue (#1D4ED8 -> 29, 78, 216).
+    expect(res.imageData.data[0]).toBe(29);
+    expect(res.imageData.data[1]).toBe(78);
+    expect(res.imageData.data[2]).toBe(216);
+
+    // Center subject pixel preserved.
+    const centerIdx = (50 * 80 + 40) * 4;
+    expect(res.imageData.data[centerIdx]).toBe(60);
+    expect(res.imageData.data[centerIdx + 1]).toBe(45);
+    expect(res.imageData.data[centerIdx + 2]).toBe(40);
+    expect(res.removedRatio).toBeGreaterThan(0.5);
+  });
+
+  it('detects white document edges on a dark desk and warps to flat rectangle', () => {
+    const img = createBuffer(160, 120, [40, 35, 30]); // dark wood desk
+    fillRect(img, 26, 20, 134, 100, [245, 245, 240]); // white document sheet
+
+    const detection = detectDocumentQuadFromImageData(img);
+    expect(detection.found).toBe(true);
+    expect(detection.quad).not.toBeNull();
+    expect(Math.abs(detection.quad!.topLeft.x - 26)).toBeLessThanOrEqual(3);
+    expect(Math.abs(detection.quad!.topLeft.y - 20)).toBeLessThanOrEqual(3);
+    expect(Math.abs(detection.quad!.bottomRight.x - 133)).toBeLessThanOrEqual(3);
+    expect(Math.abs(detection.quad!.bottomRight.y - 99)).toBeLessThanOrEqual(3);
+
+    const warped = warpPerspectiveImageData(img, detection.quad!, 200);
+    expect(warped.width).toBeGreaterThan(80);
+    expect(warped.height).toBeGreaterThan(60);
+    // Center of warped document is clean white.
+    const midIdx = (Math.floor(warped.height / 2) * warped.width + Math.floor(warped.width / 2)) * 4;
+    expect(warped.data[midIdx]).toBeGreaterThan(230);
+  });
+
+  it('honestly returns found=false when image has uniform colour with no document edge', () => {
+    const flat = createBuffer(100, 100, [200, 200, 200]);
+    const detection = detectDocumentQuadFromImageData(flat);
+    expect(detection.found).toBe(false);
+    expect(detection.quad).toBeNull();
+  });
+
+  it('enhances shadowed paper into crisp black-and-white scan output', () => {
+    const img = createBuffer(100, 80, [160, 155, 145]); // shadowed gray paper
+    fillRect(img, 30, 30, 70, 42, [35, 35, 35]); // dark text bar
+
+    const enhanced = enhanceDocumentImageData(img, 'bw_scan');
+    // Background becomes pure white.
+    expect(enhanced.data[0]).toBe(255);
+    expect(enhanced.data[1]).toBe(255);
+    expect(enhanced.data[2]).toBe(255);
+
+    // Dark ink remains dark.
+    const inkIdx = (36 * 100 + 50) * 4;
+    expect(enhanced.data[inkIdx]).toBeLessThan(60);
+  });
+});
