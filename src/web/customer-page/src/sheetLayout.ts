@@ -339,6 +339,24 @@ export function drawPassportSheet(
   ctx.restore();
 }
 
+function traceRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.closePath();
+}
+
 export function drawIdCardSheet(
   canvas: HTMLCanvasElement,
   layout: IdCardSheetLayout,
@@ -363,11 +381,16 @@ export function drawIdCardSheet(
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, layout.sheetWidthPx, layout.sheetHeightPx);
 
+  const cornerRadius = Math.round((3.0 / 25.4) * layout.dpi);
+
   const drawSlot = (box: PhotoPlacementPx, img: DrawableImage | null, framing: PhotoFraming, label: string) => {
+    ctx.save();
+    traceRoundedRect(ctx, box.xPx, box.yPx, box.widthPx, box.heightPx, cornerRadius);
+    ctx.clip();
+
     if (img) {
       drawTransformedImageInBox(ctx, img, box, cardFitMode, framing, '#FFFFFF', grayscale);
     } else {
-      ctx.save();
       ctx.fillStyle = '#F9F8F4';
       ctx.fillRect(box.xPx, box.yPx, box.widthPx, box.heightPx);
       ctx.fillStyle = '#7A808A';
@@ -375,17 +398,18 @@ export function drawIdCardSheet(
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(label, box.xPx + box.widthPx / 2, box.yPx + box.heightPx / 2);
-      ctx.restore();
     }
+    ctx.restore();
 
     if (showCardBorder || !img) {
       ctx.save();
       ctx.strokeStyle = img ? '#9CA3AF' : '#C9C5B9';
-      ctx.lineWidth = Math.max(1, Math.round(layout.dpi / 150));
+      ctx.lineWidth = Math.max(1, Math.round(layout.dpi / 120));
       if (!img) {
         ctx.setLineDash([16, 12]);
       }
-      ctx.strokeRect(box.xPx, box.yPx, box.widthPx, box.heightPx);
+      traceRoundedRect(ctx, box.xPx, box.yPx, box.widthPx, box.heightPx, cornerRadius);
+      ctx.stroke();
       ctx.restore();
     }
   };
