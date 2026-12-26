@@ -36,6 +36,8 @@ public sealed record RecordRefundRequest(
 
 public sealed record BuildUpiQrRequest(string Vpa, string PayeeName, string JobId);
 
+public sealed record ConfirmUpiRequest(string UtrReference, string IdempotencyKey);
+
 public sealed record LoyaltyAccountRequest(string AnonymousHandle);
 
 public sealed record LoyaltyAwardRequest(string AccountId, string JobId, long Points, string IdempotencyKey);
@@ -246,6 +248,130 @@ public static class OperationsEndpoints
             }
 
             return Results.Ok(await reports.BuildDailySummaryAsync(device.ShopId, utcDate, ct));
+        });
+
+        // -------- UPI Confirmation (server-authoritative amount + duplicate-UTR guard) --------
+        staff.MapPost("/jobs/{jobId}/confirm-upi", async (
+            string jobId, ConfirmUpiRequest req, HttpContext http, PrintSetuDbContext db,
+            PairingAndTokenService auth, BillingService billing, CancellationToken ct) =>
+        {
+            var (device, err) = await RequireAsync(http, db, auth, ct, StaffRoles.Admin, StaffRoles.Counter);
+            if (err is not null || device is null)
+            {
+                return err!;
+            }
+
+            var res = await billing.ConfirmUpiPaymentAsync(
+                device.ShopId, jobId, req.UtrReference, req.IdempotencyKey, device.DeviceId, ct);
+            return res.Ok && res.Data is not null
+                ? Results.Ok(new
+                {
+                    paymentId = res.Data.Id,
+                    jobId,
+                    isDuplicate = res.IsDuplicate,
+                    amountPaise = res.Data.AmountPaise,
+                    method = res.Data.Method,
+                    referenceId = res.Data.ReferenceId,
+                })
+                : Results.Json(
+                    new ApiError(res.ErrorCode ?? "upi_confirm_failed", res.ErrorMessage ?? "Failed."),
+                    statusCode: res.ErrorCode == "duplicate_utr" ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest);
+        });
+
+        // -------- GST / Thermal Receipt Formatter (offline 58mm/80mm text or HTML) --------
+        staff.MapGet("/jobs/{jobId}/receipt", async (
+            string jobId, string? format, int? width, int? gstRate, bool? inclusive, bool? interState,
+            string? gstin, HttpContext http, PrintSetuDbContext db,
+            PairingAndTokenService auth, CancellationToken ct) =>
+        {
+            var (device, err) = await RequireAsync(http, db, auth, ct, StaffRoles.Admin, StaffRoles.Counter, StaffRoles.ReadOnly);
+            if (err is not null || device is null)
+            {
+                return err!;
+            }
+
+            PrintJob? job = await db.PrintJobs.AsNoTracking()
+                .FirstOrDefaultAsync(j => j.Id == jobId && j.ShopId == device.ShopId, ct);
+            if (job is null)
+            {
+                return Results.NotFound(new ApiError("job_not_found", "Job was not found."));
+            }
+
+            Shop? shop = await db.Shops.AsNoTracking().FirstOrDefaultAsync(s => s.Id == device.ShopId, ct);
+            PaymentRecord? lastPayment = await db.PaymentRecords.AsNoTracking()
+                .Where(p => p.JobId == job.Id && p.Status == "recorded")
+                .OrderByDescending(p => p.CreatedAtMs)
+                .FirstOrDefaultAsync(ct);
+
+            GstBreakdown gst = ReceiptAndGstFormatter.CalculateGst(
+                job.QuotedAmountPaise,
+                gstRate ?? 0,
+                isTaxInclusive: inclusive ?? true,
+                isInterState: interState ?? false);
+
+            ReceiptDocument receipt = new(
+                ShopName: shop?.Name ?? "PrintSetu Shop",
+                ShopAddress: shop?.Address ?? string.Empty,
+                ShopPhone: shop?.Phone ?? string.Empty,
+                Gstin: gstin,
+                InvoiceNumber: $"INV-{job.JobNumber}",
+                JobNumber: job.JobNumber,
+                IssuedAtUtc: DateTimeOffset.FromUnixTimeMilliseconds(job.CreatedAtMs),
+                Items: [new ReceiptLineItem($"Print Job ({job.SourceChannel})", 1, job.QuotedAmountPaise)],
+                Gst: gst,
+                PaymentStatus: job.PaymentStatus,
+                PaymentMethod: lastPayment?.Method ?? "unpaid",
+                PaymentReference: lastPayment?.ReferenceId);
+
+            if (string.Equals(format, "html", StringComparison.OrdinalIgnoreCase))
+            {
+                return Results.Content(ReceiptAndGstFormatter.FormatHtmlInvoice(receipt), "text/html; charset=utf-8");
+            }
+
+            int paperWidth = width is 58 or 80 ? width.Value : 80;
+            return Results.Text(ReceiptAndGstFormatter.FormatThermalReceipt(receipt, paperWidth), "text/plain; charset=utf-8");
+        });
+
+        // -------- Daily Cash / UPI Closing Report Export (CSV or 58mm/80mm Thermal) --------
+        staff.MapGet("/reports/daily/export", async (
+            string? date, string? format, int? width, HttpContext http, PrintSetuDbContext db,
+            PairingAndTokenService auth, ReportsService reports, TimeProvider timeProvider, CancellationToken ct) =>
+        {
+            var (device, err) = await RequireAsync(http, db, auth, ct, StaffRoles.Admin, StaffRoles.Counter, StaffRoles.ReadOnly);
+            if (err is not null || device is null)
+            {
+                return err!;
+            }
+
+            DateOnly utcDate = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
+            if (!string.IsNullOrWhiteSpace(date) && !DateOnly.TryParse(date, System.Globalization.CultureInfo.InvariantCulture, out utcDate))
+            {
+                return Results.BadRequest(new ApiError("invalid_date", "Date must be formatted as YYYY-MM-DD."));
+            }
+
+            DailyOperationsReport report = await reports.BuildDailySummaryAsync(device.ShopId, utcDate, ct);
+            if (string.Equals(format, "thermal", StringComparison.OrdinalIgnoreCase))
+            {
+                Shop? shop = await db.Shops.AsNoTracking().FirstOrDefaultAsync(s => s.Id == device.ShopId, ct);
+                int paperWidth = width is 58 or 80 ? width.Value : 80;
+                string slip = ReceiptAndGstFormatter.FormatDailyClosingThermal(
+                    shop?.Name ?? "PrintSetu Shop",
+                    report.DateUtc,
+                    report.TotalOrders,
+                    report.OrdersByStatus,
+                    report.GrossCollectedPaise,
+                    report.TotalRefundedPaise,
+                    report.NetCollectedPaise,
+                    report.CollectedByMethodPaise,
+                    paperWidth);
+                return Results.Text(slip, "text/plain; charset=utf-8");
+            }
+
+            string csv = ReportsService.BuildDailyClosingCsv(report);
+            return Results.File(
+                System.Text.Encoding.UTF8.GetBytes(csv),
+                "text/csv; charset=utf-8",
+                $"printsetu-closing-{report.DateUtc}.csv");
         });
 
         // -------- Phase 16: Optional Cloud Status (disabled by default) --------

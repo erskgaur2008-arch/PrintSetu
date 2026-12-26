@@ -136,6 +136,32 @@ function getInitials(name: string): string {
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
+function buildRenewalReminderMessage(shop: ManagedShop, plan: SubscriptionPlan | undefined): string {
+  const days = getDaysRemaining(shop.expiresAtIso);
+  const planName = plan?.name ?? shop.planCode;
+  const priceText = plan ? formatInr(plan.priceMonthlyInr) : 'your plan rate';
+  const statusLine =
+    days > 0
+      ? `expires in ${days} day${days === 1 ? '' : 's'} on ${shop.expiresAtIso}`
+      : days === 0
+        ? `expires today (${shop.expiresAtIso})`
+        : `expired ${Math.abs(days)} day${Math.abs(days) === 1 ? '' : 's'} ago (${shop.expiresAtIso})`;
+  return [
+    `Hello ${shop.ownerName || shop.name},`,
+    `Friendly reminder from PrintSetu: your ${planName} subscription for "${shop.name}" ${statusLine}.`,
+    `Renewal amount: ${priceText}/month.`,
+    `Please reply after payment so we can extend your service immediately.`,
+    `Thank you — PrintSetu Support`,
+  ].join('\n');
+}
+
+function buildWhatsAppUrl(phone: string, message: string): string | null {
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length < 10) return null;
+  const normalized = digits.length === 10 ? `91${digits}` : digits;
+  return `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`;
+}
+
 function NavIcon({ id }: { id: TabId }) {
   const common = { width: 17, height: 17, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   switch (id) {
@@ -1180,6 +1206,35 @@ export function App() {
                                     <button type="button" className="mini-btn primary" disabled={busy} onClick={() => void handleExtend(shop, 30)}>
                                       +30d
                                     </button>
+                                    {(() => {
+                                      const msg = buildRenewalReminderMessage(shop, planMap.get(shop.planCode));
+                                      const waUrl = buildWhatsAppUrl(shop.phone, msg);
+                                      return (
+                                        <>
+                                          {waUrl && (
+                                            <a
+                                              href={waUrl}
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                              className="mini-btn"
+                                            >
+                                              WhatsApp
+                                            </a>
+                                          )}
+                                          <button
+                                            type="button"
+                                            className="mini-btn"
+                                            onClick={() => {
+                                              void navigator.clipboard?.writeText(msg)
+                                                .then(() => notify('ok', `Copied renewal reminder for ${shop.name}.`))
+                                                .catch(() => notify('err', 'Could not copy reminder message.'));
+                                            }}
+                                          >
+                                            Remind
+                                          </button>
+                                        </>
+                                      );
+                                    })()}
                                     {shop.suspended && (
                                       <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleToggleSuspend(shop)}>
                                         Activate
@@ -1394,6 +1449,27 @@ export function App() {
                                 <button type="button" className="mini-btn primary" disabled={busy} onClick={() => openCredModal(shop)}>
                                   Login
                                 </button>
+                                {(() => {
+                                  const msg = buildRenewalReminderMessage(shop, plan);
+                                  const waUrl = buildWhatsAppUrl(shop.phone, msg);
+                                  return waUrl ? (
+                                    <a href={waUrl} target="_blank" rel="noopener noreferrer" className="mini-btn">
+                                      WhatsApp
+                                    </a>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className="mini-btn"
+                                      onClick={() => {
+                                        void navigator.clipboard?.writeText(msg)
+                                          .then(() => notify('ok', `Copied renewal reminder for ${shop.name}.`))
+                                          .catch(() => notify('err', 'Could not copy reminder message.'));
+                                      }}
+                                    >
+                                      Remind
+                                    </button>
+                                  );
+                                })()}
                                 <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleExtend(shop, 30)}>
                                   +30d
                                 </button>

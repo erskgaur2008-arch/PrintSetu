@@ -68,6 +68,22 @@ public sealed class BillingService(PrintSetuDbContext db, AuditLogger audit, Tim
             return new OperationResult<PaymentRecord>(true, IsDuplicate: true, existing, null, null);
         }
 
+        string cleanRef = (referenceId ?? string.Empty).Trim();
+        if (normalizedMethod == "upi_qr" && cleanRef.Length > 0)
+        {
+            List<string> existingRefs = await _db.PaymentRecords.AsNoTracking()
+                .Where(p => p.ShopId == shopId && p.Method == "upi_qr" && p.Status == "recorded" && p.ReferenceId != "")
+                .Select(p => p.ReferenceId)
+                .ToListAsync(ct)
+                .ConfigureAwait(false);
+            if (existingRefs.Contains(cleanRef, StringComparer.OrdinalIgnoreCase))
+            {
+                return OperationResult.Fail<PaymentRecord>(
+                    "duplicate_utr",
+                    $"UPI reference '{cleanRef}' has already been recorded for another payment.");
+            }
+        }
+
         PrintJob? job = await _db.PrintJobs
             .FirstOrDefaultAsync(j => j.Id == jobId && j.ShopId == shopId, ct)
             .ConfigureAwait(false);
@@ -83,7 +99,7 @@ public sealed class BillingService(PrintSetuDbContext db, AuditLogger audit, Tim
             ShopId = shopId,
             JobId = jobId,
             Method = normalizedMethod,
-            ReferenceId = referenceId.Trim(),
+            ReferenceId = cleanRef,
             AmountPaise = amountPaise,
             CurrencyCode = job.CurrencyCode,
             Status = "recorded",
@@ -105,6 +121,42 @@ public sealed class BillingService(PrintSetuDbContext db, AuditLogger audit, Tim
         await _db.SaveChangesAsync(ct).ConfigureAwait(false);
 
         return new OperationResult<PaymentRecord>(true, IsDuplicate: false, payment, null, null);
+    }
+
+    public async Task<OperationResult<PaymentRecord>> ConfirmUpiPaymentAsync(
+        string shopId,
+        string jobId,
+        string utrReference,
+        string idempotencyKey,
+        string actorId,
+        CancellationToken ct = default)
+    {
+        string cleanUtr = (utrReference ?? string.Empty).Trim();
+        if (cleanUtr.Length is < 6 or > 40 || !cleanUtr.All(c => char.IsAsciiLetterOrDigit(c) || c == '-' || c == '_'))
+        {
+            return OperationResult.Fail<PaymentRecord>(
+                "invalid_utr",
+                "UPI UTR / reference must be 6–40 alphanumeric characters.");
+        }
+
+        PrintJob? job = await _db.PrintJobs.AsNoTracking()
+            .FirstOrDefaultAsync(j => j.Id == jobId && j.ShopId == shopId, ct)
+            .ConfigureAwait(false);
+        if (job is null)
+        {
+            return OperationResult.Fail<PaymentRecord>("job_not_found", "Print job was not found for this shop.");
+        }
+
+        // Strictly settles the server-authoritative QuotedAmountPaise.
+        return await RecordPaymentAsync(
+            shopId,
+            jobId,
+            method: "upi_qr",
+            referenceId: cleanUtr,
+            amountPaise: job.QuotedAmountPaise,
+            idempotencyKey: idempotencyKey,
+            actorId: actorId,
+            ct: ct).ConfigureAwait(false);
     }
 
     public async Task<OperationResult<RefundRecord>> RecordRefundAsync(
@@ -470,5 +522,42 @@ public sealed class ReportsService(PrintSetuDbContext db)
             NetCollectedPaise: gross - refunded,
             CollectedByMethodPaise: byMethod,
             PendingCloudOutboxCount: outboxPending);
+    }
+
+    public static string BuildDailyClosingCsv(DailyOperationsReport report)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        static string Cell(string? raw)
+        {
+            string s = (raw ?? string.Empty).Replace("\"", "\"\"");
+            if (s.Length > 0 && s[0] is '=' or '+' or '-' or '@' or '\t' or '\r')
+            {
+                s = "'" + s;
+            }
+
+            return $"\"{s}\"";
+        }
+
+        static string Rupees(long paise) =>
+            string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0.00}", paise / 100m);
+
+        StringBuilder sb = new();
+        sb.AppendLine("Category,Key,Value");
+        sb.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"{Cell("meta")},{Cell("date_utc")},{Cell(report.DateUtc)}");
+        sb.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"{Cell("meta")},{Cell("total_orders")},{report.TotalOrders}");
+        foreach (KeyValuePair<string, int> kv in report.OrdersByStatus.OrderBy(k => k.Key, StringComparer.Ordinal))
+        {
+            sb.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"{Cell("status")},{Cell(kv.Key)},{kv.Value}");
+        }
+
+        foreach (KeyValuePair<string, long> kv in report.CollectedByMethodPaise.OrderBy(k => k.Key, StringComparer.Ordinal))
+        {
+            sb.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"{Cell("payment_method_inr")},{Cell(kv.Key)},{Rupees(kv.Value)}");
+        }
+
+        sb.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"{Cell("summary_inr")},{Cell("gross_collected")},{Rupees(report.GrossCollectedPaise)}");
+        sb.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"{Cell("summary_inr")},{Cell("total_refunded")},{Rupees(report.TotalRefundedPaise)}");
+        sb.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"{Cell("summary_inr")},{Cell("net_collected")},{Rupees(report.NetCollectedPaise)}");
+        return sb.ToString();
     }
 }

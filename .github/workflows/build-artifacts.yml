@@ -85,9 +85,33 @@ jobs:
           } finally {
             Pop-Location
           }
+          $certB64 = $env:PRINTSETU_WIN_CERT_P12_BASE64
+          $certPass = $env:PRINTSETU_WIN_CERT_PASSWORD
+          if (-not [string]::IsNullOrWhiteSpace($certB64) -and -not [string]::IsNullOrWhiteSpace($certPass)) {
+            $pfxPath = Join-Path $env:RUNNER_TEMP "printsetu-codesign.pfx"
+            try {
+              [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($certB64))
+              $signtool = Get-ChildItem -Path "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter "signtool.exe" |
+                Where-Object { $_.FullName -match "\\x64\\signtool\.exe$" } |
+                Sort-Object FullName -Descending | Select-Object -First 1
+              if (-not $signtool) { throw "signtool.exe not found on runner." }
+              & $signtool.FullName sign /fd SHA256 /f $pfxPath /p $certPass /tr "http://timestamp.digicert.com" /td SHA256 "artifacts/PrintSetu-Setup-unsigned.msi"
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              & $signtool.FullName verify /pa "artifacts/PrintSetu-Setup-unsigned.msi"
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              Write-Host "MSI Authenticode signature verified."
+            } finally {
+              if (Test-Path $pfxPath) { Remove-Item -Force $pfxPath }
+            }
+          } else {
+            Write-Host "Note: PRINTSETU_WIN_CERT_P12_BASE64 not configured; MSI remains unsigned."
+          }
           $hash = (Get-FileHash artifacts/PrintSetu-Setup-unsigned.msi -Algorithm SHA256).Hash.ToLower()
           "$hash  PrintSetu-Setup-unsigned.msi" | Out-File -Encoding ascii artifacts/SHA256SUMS.txt
           Get-Content artifacts/SHA256SUMS.txt
+        env:
+          PRINTSETU_WIN_CERT_P12_BASE64: ${{ secrets.PRINTSETU_WIN_CERT_P12_BASE64 }}
+          PRINTSETU_WIN_CERT_PASSWORD: ${{ secrets.PRINTSETU_WIN_CERT_PASSWORD }}
 
       - name: Smoke test MSI install, repair, major upgrade and uninstall retention
         shell: pwsh
@@ -252,6 +276,18 @@ jobs:
               echo "Verifying signature for $apk"
               "$APKSIGNER" verify --print-certs "$apk"
             done
+            echo "Building Google Play Store AABs (REQUEST_INSTALL_PACKAGES stripped)..."
+            cd src/android
+            gradle --no-daemon -Pplaystore=true :app-counter:bundleRelease :app-admin:bundleRelease
+            cd ../..
+            mkdir -p artifacts/playstore
+            cp src/android/app-counter/build/outputs/bundle/release/app-counter-release.aab artifacts/playstore/app-counter-playstore.aab
+            cp src/android/app-admin/build/outputs/bundle/release/app-admin-release.aab artifacts/playstore/app-admin-playstore.aab
+            for aab in artifacts/playstore/*.aab; do
+              echo "Verifying signature for $aab"
+              jarsigner -verify "$aab" >/dev/null
+            done
+            (cd artifacts/playstore && sha256sum *.aab > SHA256SUMS-playstore.txt && cat SHA256SUMS-playstore.txt)
           fi
           (cd artifacts/android && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
@@ -264,6 +300,15 @@ jobs:
         with:
           name: printsetu-android-release-apks
           path: artifacts/android/
+          retention-days: 30
+
+      - name: Upload Google Play Store AAB artifacts
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: printsetu-playstore-aabs
+          path: artifacts/playstore/
+          if-no-files-found: ignore
           retention-days: 30
 
   publish-release:
