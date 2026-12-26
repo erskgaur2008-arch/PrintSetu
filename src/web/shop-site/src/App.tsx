@@ -431,7 +431,12 @@ export function App() {
 
       <footer className="footer no-print">
         Powered by PrintSetu • Local-first printing with zero mandatory customer registration •{' '}
-        <a href="../admin/" style={{ color: 'var(--accent)', fontWeight: 600, textDecoration: 'none' }}>
+        <a
+          href="https://printsetu-admin-cloud-556215778605.asia-east1.run.app"
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{ color: 'var(--accent)', fontWeight: 600, textDecoration: 'none' }}
+        >
           Super Admin
         </a>
       </footer>
