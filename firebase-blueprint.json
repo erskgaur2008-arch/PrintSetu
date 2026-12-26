@@ -1,0 +1,120 @@
+{
+  "entities": {
+    "Shop": {
+      "title": "Managed Shop",
+      "description": "A PrintSetu tenant shop and its subscription metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "slug": { "type": "string", "maxLength": 80, "pattern": "^[a-z0-9-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "ownerName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "city": { "type": "string", "maxLength": 120 },
+        "planCode": { "type": "string", "maxLength": 40, "pattern": "^[a-z0-9_-]+$" },
+        "startedAtIso": { "type": "string", "maxLength": 20 },
+        "expiresAtIso": { "type": "string", "maxLength": 20 },
+        "graceDays": { "type": "integer" },
+        "maxCounters": { "type": "integer" },
+        "maxPrinters": { "type": "integer" },
+        "suspended": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "lastLicenseId": { "type": "string", "maxLength": 80 },
+        "lastIssuedAtIso": { "type": "string", "maxLength": 40 },
+        "lastLicenseToken": { "type": "string", "maxLength": 2048 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "ownerId", "slug", "name", "planCode", "startedAtIso", "expiresAtIso", "graceDays", "maxCounters", "maxPrinters", "suspended"]
+    },
+    "Plan": {
+      "title": "Subscription Plan",
+      "description": "An INR subscription plan definition owned by the Super Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "code": { "type": "string", "maxLength": 40, "pattern": "^[a-z0-9_-]+$" },
+        "name": { "type": "string", "maxLength": 80 },
+        "priceMonthlyInr": { "type": "integer" },
+        "durationDays": { "type": "integer" },
+        "graceDays": { "type": "integer" },
+        "maxCounters": { "type": "integer" },
+        "maxPrinters": { "type": "integer" },
+        "features": { "type": "array" },
+        "description": { "type": "string", "maxLength": 400 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "ownerId", "code", "name", "priceMonthlyInr", "durationDays", "graceDays", "maxCounters", "maxPrinters", "features"]
+    },
+    "AuditEntry": {
+      "title": "Audit Log Entry",
+      "description": "Immutable audit record of an admin shop, plan, or license action.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 80 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "timestampIso": { "type": "string", "maxLength": 40 },
+        "action": { "type": "string", "maxLength": 60 },
+        "target": { "type": "string", "maxLength": 120 },
+        "details": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["id", "ownerId", "timestampIso", "action", "target", "details"]
+    },
+    "AdminMeta": {
+      "title": "Admin Public Metadata",
+      "description": "Super Admin display profile and public license verification key (never private keys).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "keyId": { "type": "string", "maxLength": 40 },
+        "publicKeySpkiBase64": { "type": "string", "maxLength": 512 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["ownerId"]
+    },
+    "PublicShopStatus": {
+      "title": "Public Shop License Status",
+      "description": "Server-managed minimal non-PII status projection queried by Windows PrintSetu shop servers.",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string", "maxLength": 80 },
+        "slug": { "type": "string", "maxLength": 80 },
+        "planCode": { "type": "string", "maxLength": 40 },
+        "expiresAtIso": { "type": "string", "maxLength": 20 },
+        "graceDays": { "type": "integer" },
+        "maxCounters": { "type": "integer" },
+        "maxPrinters": { "type": "integer" },
+        "suspended": { "type": "boolean" },
+        "features": { "type": "array" },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["shopId", "slug", "planCode", "expiresAtIso", "graceDays", "maxCounters", "maxPrinters", "suspended", "features"]
+    }
+  },
+  "firestore": {
+    "/shops/{shopId}": {
+      "schema": "Shop",
+      "description": "Shops managed by the authenticated Super Admin (scoped by ownerId)."
+    },
+    "/plans/{planId}": {
+      "schema": "Plan",
+      "description": "INR subscription plans owned by the authenticated Super Admin (scoped by ownerId)."
+    },
+    "/audit_logs/{entryId}": {
+      "schema": "AuditEntry",
+      "description": "Audit log records owned by the authenticated Super Admin (append-only, scoped by ownerId)."
+    },
+    "/admin_meta/{uid}": {
+      "schema": "AdminMeta",
+      "description": "Super Admin metadata and public verification key (scoped by uid)."
+    },
+    "/shop_status_public/{shopId}": {
+      "schema": "PublicShopStatus",
+      "description": "Server-only non-PII status projection read exclusively via the backend API (no direct client access)."
+    }
+  }
+}

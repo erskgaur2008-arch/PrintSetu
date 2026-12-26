@@ -1,0 +1,5 @@
+node_modules/
+firebase-applet-config.json
+.env
+.env.*
+*.log
