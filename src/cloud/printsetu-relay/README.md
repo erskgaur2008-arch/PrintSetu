@@ -1,6 +1,6 @@
 # PrintSetu Zero-Knowledge 4G/5G Remote Relay (Optional / Enterprise)
 
-Implements the outbound-only encrypted envelope relay defined in [ADR 0011](../../docs/decisions/0011-remote-relay-architecture-and-security-review.md) and `RemoteEnvelopeCrypto.cs`.
+Implements the outbound-only encrypted envelope relay defined in [ADR 0011](../../../docs/decisions/0011-remote-relay-architecture-and-security-review.md) and `RemoteEnvelopeCrypto.cs`.
 
 ## Security Properties
 - **Ciphertext-only (zero-knowledge):** Rejects any unexpected/plaintext fields; only accepts `printsetu-remote-e2ee-v1` envelopes encrypted with ephemeral `ECDH P-256` + `HKDF-SHA256` + `AES-256-GCM`.
