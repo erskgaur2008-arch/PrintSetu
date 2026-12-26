@@ -68,6 +68,24 @@ public sealed class LocalServiceIpcClient
     public Task<IpcResponse> ClearLicenseAsync(CancellationToken cancellationToken = default) =>
         SendAsync(IpcCommands.ClearLicense, payloadJson: null, cancellationToken);
 
+    public Task<IpcResponse> GetPcSyncStatusAsync(CancellationToken cancellationToken = default) =>
+        SendAsync(IpcCommands.GetPcSyncStatus, payloadJson: null, cancellationToken);
+
+    public Task<IpcResponse> LinkPcSyncAsync(
+        LinkPcSyncRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync(
+            IpcCommands.LinkPcSync,
+            JsonSerializer.Serialize(request, JsonOptions),
+            cancellationToken,
+            timeoutOverride: TimeSpan.FromSeconds(20));
+
+    public Task<IpcResponse> SyncPcNowAsync(CancellationToken cancellationToken = default) =>
+        SendAsync(IpcCommands.SyncPcNow, payloadJson: null, cancellationToken, timeoutOverride: TimeSpan.FromSeconds(15));
+
+    public Task<IpcResponse> UnlinkPcSyncAsync(CancellationToken cancellationToken = default) =>
+        SendAsync(IpcCommands.UnlinkPcSync, payloadJson: null, cancellationToken, timeoutOverride: TimeSpan.FromSeconds(15));
+
     public static T? DeserializePayload<T>(IpcResponse response)
     {
         if (!response.Ok || string.IsNullOrWhiteSpace(response.PayloadJson))

@@ -8,6 +8,8 @@ rules_version = '2';
 // - /shop_status_public/{shopId}: Server-only minimal non-PII status projection queried via API.
 // - /shop_credentials/{shopId}: Server-only scrypt password hashes & lockout state (no client access).
 // - /shop_sessions/{tokenHash}: Server-only SHA-256 hashed opaque shop sessions (no client access).
+// - /shop_sync_tokens/{tokenHash}: Server-only SHA-256 hashed PC sync tokens (no client access).
+// - /shop_sync_snapshots/{shopId}: Server-only anonymized PC operational telemetry (no client access).
 //
 // Access Matrix (All writes performed strictly server-side via verified Admin SDK routes):
 // - Super Admin strictly restricted to verified email 'erskgaur2008@gmail.com'.
@@ -18,6 +20,8 @@ rules_version = '2';
 // - /shop_status_public/{shopId}: read, write -> server only (false).
 // - /shop_credentials/{shopId}: read, write -> server only (false).
 // - /shop_sessions/{tokenHash}: read, write -> server only (false).
+// - /shop_sync_tokens/{tokenHash}: read, write -> server only (false).
+// - /shop_sync_snapshots/{shopId}: read, write -> server only (false).
 // - All other paths: denied by default.
 
 service cloud.firestore {
@@ -28,8 +32,8 @@ service cloud.firestore {
 
     function isSuperAdmin() {
       return isAuthenticated()
-        && request.auth.token.email == 'erskgaur2008@gmail.com'
-        && request.auth.token.email_verified == true;
+        && request.auth.token.get('email', '') == 'erskgaur2008@gmail.com'
+        && request.auth.token.get('email_verified', false) == true;
     }
 
     function isSuperAdminDocOwner() {
@@ -67,6 +71,14 @@ service cloud.firestore {
     }
 
     match /shop_sessions/{tokenHash} {
+      allow read, write: if false;
+    }
+
+    match /shop_sync_tokens/{tokenHash} {
+      allow read, write: if false;
+    }
+
+    match /shop_sync_snapshots/{shopId} {
       allow read, write: if false;
     }
 

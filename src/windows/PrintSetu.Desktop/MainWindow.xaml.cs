@@ -100,6 +100,13 @@ public partial class MainWindow : Window
                 RenderLicenseSnapshot(licenseSnapshot, fillInputs: loadSettingsIntoForm);
             }
 
+            IpcResponse syncResponse = await _ipcClient.GetPcSyncStatusAsync();
+            PcSyncStatusSnapshot? syncSnapshot = LocalServiceIpcClient.DeserializePayload<PcSyncStatusSnapshot>(syncResponse);
+            if (syncSnapshot is not null)
+            {
+                RenderSyncSnapshot(syncSnapshot, fillInputs: loadSettingsIntoForm);
+            }
+
             FooterText.Text = $"Last refreshed at {DateTime.Now:HH:mm:ss} • Named Pipe IPC only — zero unauthenticated LAN exposure.";
         }
         catch (Exception ex)
@@ -400,6 +407,162 @@ public partial class MainWindow : Window
         StatusBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(132, 32, 41));
         StatusBadgeText.Text = "Disconnected";
         WarningsText.Text = reason;
+    }
+
+    private async void LinkSyncButton_Click(object sender, RoutedEventArgs e)
+    {
+        string loginId = SyncLoginIdBox.Text.Trim();
+        string password = SyncPasswordBox.Password;
+        string cloudUrl = SyncCloudUrlBox.Text.Trim();
+        string machineName = SyncMachineNameBox.Text.Trim();
+
+        if (string.IsNullOrWhiteSpace(loginId) || string.IsNullOrWhiteSpace(password))
+        {
+            ShowSyncError("Enter your Shop Login ID and password.");
+            return;
+        }
+
+        SyncMessageText.Foreground = Brushes.DimGray;
+        SyncMessageText.Text = "Connecting PC to Shop Dashboard...";
+        try
+        {
+            IpcResponse response = await _ipcClient.LinkPcSyncAsync(new LinkPcSyncRequest(
+                LoginId: loginId,
+                Password: password,
+                MachineName: string.IsNullOrWhiteSpace(machineName) ? null : machineName,
+                CloudBaseUrl: string.IsNullOrWhiteSpace(cloudUrl) ? null : cloudUrl));
+
+            // Clear password from memory/UI immediately regardless of outcome.
+            SyncPasswordBox.Password = string.Empty;
+
+            if (!response.Ok)
+            {
+                ShowSyncError(response.Error?.Message ?? "Could not connect PC software.");
+                return;
+            }
+
+            PcSyncStatusSnapshot? snapshot = LocalServiceIpcClient.DeserializePayload<PcSyncStatusSnapshot>(response);
+            if (snapshot is not null)
+            {
+                RenderSyncSnapshot(snapshot, fillInputs: true);
+            }
+        }
+        catch (Exception ex)
+        {
+            SyncPasswordBox.Password = string.Empty;
+            ShowSyncError($"Could not reach local service: {ex.Message}");
+        }
+    }
+
+    private async void SyncNowButton_Click(object sender, RoutedEventArgs e)
+    {
+        SyncMessageText.Foreground = Brushes.DimGray;
+        SyncMessageText.Text = "Pushing live dashboard snapshot...";
+        try
+        {
+            IpcResponse response = await _ipcClient.SyncPcNowAsync();
+            if (!response.Ok)
+            {
+                ShowSyncError(response.Error?.Message ?? "Manual sync failed.");
+                return;
+            }
+
+            PcSyncStatusSnapshot? snapshot = LocalServiceIpcClient.DeserializePayload<PcSyncStatusSnapshot>(response);
+            if (snapshot is not null)
+            {
+                RenderSyncSnapshot(snapshot, fillInputs: false);
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowSyncError($"Sync failed: {ex.Message}");
+        }
+    }
+
+    private async void UnlinkSyncButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (MessageBox.Show(
+                "Disconnect this PC from the online Shop Dashboard? Local printing will continue normally.",
+                "Disconnect Dashboard Sync",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        try
+        {
+            IpcResponse response = await _ipcClient.UnlinkPcSyncAsync();
+            PcSyncStatusSnapshot? snapshot = LocalServiceIpcClient.DeserializePayload<PcSyncStatusSnapshot>(response);
+            if (snapshot is not null)
+            {
+                RenderSyncSnapshot(snapshot, fillInputs: false);
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowSyncError($"Could not disconnect: {ex.Message}");
+        }
+    }
+
+    private void RenderSyncSnapshot(PcSyncStatusSnapshot snapshot, bool fillInputs)
+    {
+        SyncShopText.Text = snapshot.IsLinked ? $"{snapshot.ShopName} ({snapshot.ShopId})" : "—";
+        SyncLoginIdText.Text = string.IsNullOrWhiteSpace(snapshot.LoginId) ? "—" : snapshot.LoginId;
+        SyncMachineText.Text = string.IsNullOrWhiteSpace(snapshot.MachineName) ? Environment.MachineName : snapshot.MachineName;
+        SyncLastAtText.Text = string.IsNullOrWhiteSpace(snapshot.LastSyncedAtIso)
+            ? "—"
+            : snapshot.LastSyncedAtIso.Length >= 19
+                ? snapshot.LastSyncedAtIso[..19].Replace('T', ' ') + " UTC"
+                : snapshot.LastSyncedAtIso;
+
+        if (!snapshot.IsLinked)
+        {
+            SyncBadge.Background = new SolidColorBrush(Color.FromRgb(233, 236, 239));
+            SyncBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(73, 80, 87));
+            SyncBadgeText.Text = "Not Linked";
+            SyncMessageText.Foreground = new SolidColorBrush(Color.FromRgb(73, 80, 87));
+        }
+        else if (!string.IsNullOrWhiteSpace(snapshot.LastError))
+        {
+            SyncBadge.Background = new SolidColorBrush(Color.FromRgb(255, 243, 205));
+            SyncBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(146, 64, 14));
+            SyncBadgeText.Text = "Sync Warning";
+            SyncMessageText.Foreground = new SolidColorBrush(Color.FromRgb(146, 64, 14));
+        }
+        else
+        {
+            SyncBadge.Background = new SolidColorBrush(Color.FromRgb(209, 231, 221));
+            SyncBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(15, 81, 50));
+            SyncBadgeText.Text = "Synced";
+            SyncMessageText.Foreground = new SolidColorBrush(Color.FromRgb(15, 81, 50));
+        }
+
+        SyncMessageText.Text = snapshot.Message;
+        SyncNowButton.IsEnabled = snapshot.IsLinked;
+        UnlinkSyncButton.IsEnabled = snapshot.IsLinked;
+
+        if (fillInputs)
+        {
+            if (!string.IsNullOrWhiteSpace(snapshot.CloudBaseUrl) && string.IsNullOrWhiteSpace(SyncCloudUrlBox.Text))
+            {
+                SyncCloudUrlBox.Text = snapshot.CloudBaseUrl;
+            }
+            if (!string.IsNullOrWhiteSpace(snapshot.LoginId) && string.IsNullOrWhiteSpace(SyncLoginIdBox.Text))
+            {
+                SyncLoginIdBox.Text = snapshot.LoginId;
+            }
+            if (!string.IsNullOrWhiteSpace(snapshot.MachineName) && string.IsNullOrWhiteSpace(SyncMachineNameBox.Text))
+            {
+                SyncMachineNameBox.Text = snapshot.MachineName;
+            }
+        }
+    }
+
+    private void ShowSyncError(string message)
+    {
+        SyncMessageText.Foreground = new SolidColorBrush(Color.FromRgb(180, 35, 24));
+        SyncMessageText.Text = message;
     }
 
     private void ShowSettingsError(string message)

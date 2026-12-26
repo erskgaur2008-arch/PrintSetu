@@ -32,6 +32,9 @@ var (settings, startupWarnings) = await settingsStore.LoadOrCreateAsync();
 using ShopLicenseStore licenseStore = new(settingsStore.DataDirectory);
 _ = await licenseStore.LoadAndGetSnapshotAsync();
 
+using PcSyncStore pcSyncStore = new(settingsStore.DataDirectory);
+_ = await pcSyncStore.LoadAsync();
+
 // Allow explicit config overrides for isolated test hosts (must still pass loopback validation).
 string? overrideHost = builder.Configuration["PrintSetu:BindHost"];
 string? overridePort = builder.Configuration["PrintSetu:BindPort"];
@@ -72,6 +75,7 @@ DocumentVault documentVault = new(vaultPath);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(settingsStore);
 builder.Services.AddSingleton(licenseStore);
+builder.Services.AddSingleton(pcSyncStore);
 builder.Services.AddSingleton(serviceState);
 builder.Services.AddSingleton(diagnosticsProvider);
 builder.Services.AddSingleton(documentVault);
@@ -81,6 +85,11 @@ builder.Services.AddHttpClient<PrintSetu.LocalService.Cloud.CloudLicenseStatusCl
 {
     client.Timeout = TimeSpan.FromSeconds(10);
 });
+builder.Services.AddHttpClient<PrintSetu.LocalService.Cloud.CloudDashboardSyncClient>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(12);
+});
+builder.Services.AddHostedService<PrintSetu.LocalService.Cloud.CloudDashboardSyncHostedService>();
 builder.Services.AddSingleton<PrintSetu.LocalService.Remote.IRemoteRelayClient, PrintSetu.LocalService.Remote.DisabledRemoteRelayClient>();
 builder.Services.AddSingleton<PrintSetu.LocalService.Cloud.ICloudSyncAdapter, PrintSetu.LocalService.Cloud.DisabledCloudSyncAdapter>();
 builder.Services.AddSingleton<IPrintProvider>(_ => PrintProviderFactory.CreateDefault());
@@ -194,6 +203,9 @@ app.MapGet("/api/v1/system/info", (LocalServiceState state) =>
 
 app.MapGet("/api/v1/system/license", (ShopLicenseStore store) =>
     Results.Ok(store.GetSnapshot()));
+
+app.MapGet("/api/v1/system/sync-status", (PcSyncStore syncStore) =>
+    Results.Ok(syncStore.GetStatusSnapshot()));
 
 app.MapPrintSetuApiV1();
 app.MapPrintSetuOperationsV1();

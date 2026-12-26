@@ -42,4 +42,8 @@ public static class IpcCommands
     public const string ActivateOfflineLicense = "activate_offline_license";
     public const string CheckCloudLicense = "check_cloud_license";
     public const string ClearLicense = "clear_license";
+    public const string GetPcSyncStatus = "get_pc_sync_status";
+    public const string LinkPcSync = "link_pc_sync";
+    public const string SyncPcNow = "sync_pc_now";
+    public const string UnlinkPcSync = "unlink_pc_sync";
 }
