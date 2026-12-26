@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using PrintSetu.Contracts;
@@ -11,6 +13,7 @@ public partial class MainWindow : Window
     private readonly LocalServiceIpcClient _ipcClient = new();
     private readonly DispatcherTimer _pollTimer;
     private bool _settingsLoaded;
+    private int _currentBindPort = 5140;
 
     public MainWindow()
     {
@@ -81,6 +84,7 @@ public partial class MainWindow : Window
                 LocalServiceSettings? settings = LocalServiceIpcClient.DeserializePayload<LocalServiceSettings>(settingsResponse);
                 if (settings is not null)
                 {
+                    _currentBindPort = settings.BindPort is >= 1024 and <= 65535 ? settings.BindPort : 5140;
                     ShopNameBox.Text = settings.ShopName;
                     BindPortBox.Text = settings.BindPort.ToString(CultureInfo.InvariantCulture);
                     RetentionHoursBox.Text = settings.DocumentRetentionHours.ToString(CultureInfo.InvariantCulture);
@@ -187,6 +191,40 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             ShowSettingsError($"Failed to reach local service: {ex.Message}");
+        }
+    }
+
+    private void LaunchToolButton_Click(object sender, RoutedEventArgs e)
+    {
+        string tag = (sender as Button)?.Tag?.ToString() ?? "site";
+        string baseUrl = $"http://127.0.0.1:{_currentBindPort}";
+        string targetUrl = tag switch
+        {
+            "customer" => $"{baseUrl}/?shop=demo",
+            "site" => $"{baseUrl}/site/",
+            "pdf" => $"{baseUrl}/site/?tool=pdf",
+            "scan" => $"{baseUrl}/site/?tool=scan",
+            "enhance" => $"{baseUrl}/site/?tool=enhance",
+            "resume" => $"{baseUrl}/site/?tool=resume",
+            "passport" => $"{baseUrl}/site/?tool=passport",
+            "idcard" => $"{baseUrl}/site/?tool=idcard",
+            _ => $"{baseUrl}/site/",
+        };
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = targetUrl,
+                UseShellExecute = true,
+            });
+            ToolLaunchStatusText.Foreground = new SolidColorBrush(Color.FromRgb(15, 81, 50));
+            ToolLaunchStatusText.Text = $"Opened {targetUrl} in your default browser.";
+        }
+        catch (Exception ex)
+        {
+            ToolLaunchStatusText.Foreground = new SolidColorBrush(Color.FromRgb(180, 35, 24));
+            ToolLaunchStatusText.Text = $"Could not open browser ({ex.Message}). Visit {targetUrl} manually.";
         }
     }
 

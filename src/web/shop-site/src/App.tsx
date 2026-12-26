@@ -10,13 +10,24 @@ import {
   verifySignedEnvelopeSignature,
 } from './config';
 import { DEFAULT_SHOP_CONFIG, type ShopSiteConfig, type SignedShopProfileEnvelope } from './types';
+import { StaffToolsWorkspace, type StaffToolId } from './tools/StaffToolsWorkspace';
+
+const VALID_TOOLS: StaffToolId[] = ['pdf', 'scan', 'enhance', 'resume', 'passport', 'idcard'];
+
+function readInitialTool(): StaffToolId | null {
+  if (typeof window === 'undefined') return null;
+  const raw = new URLSearchParams(window.location.search).get('tool')?.toLowerCase() ?? '';
+  return VALID_TOOLS.includes(raw as StaffToolId) ? (raw as StaffToolId) : null;
+}
 
 export function App() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const initialTool = useMemo(() => readInitialTool(), []);
   const [config, setConfig] = useState<ShopSiteConfig>(DEFAULT_SHOP_CONFIG);
   const [selectedCounterCode, setSelectedCounterCode] = useState<string>('');
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [editMode, setEditMode] = useState(false);
+  const [staffOpen, setStaffOpen] = useState<boolean>(initialTool !== null);
   const [statusMessage, setStatusMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   // Attempt optional live read from same-origin public shop endpoint if hosted on PrintSetu.LocalService.
@@ -145,12 +156,26 @@ export function App() {
           <span className="brand-dot" aria-hidden="true" />
           <span>PrintSetu Shop Profile</span>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            id="btn-shop-login"
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              setStaffOpen((v) => !v);
+              setEditMode(false);
+            }}
+          >
+            {staffOpen ? 'Close Shop Tools' : 'Shop Login & Tools'}
+          </button>
           <button
             id="btn-toggle-editor"
             type="button"
             className="btn btn-secondary"
-            onClick={() => setEditMode((v) => !v)}
+            onClick={() => {
+              setEditMode((v) => !v);
+              setStaffOpen(false);
+            }}
           >
             {editMode ? 'Close Editor' : 'Edit & Preview'}
           </button>
@@ -159,6 +184,10 @@ export function App() {
           </button>
         </div>
       </div>
+
+      {staffOpen && (
+        <StaffToolsWorkspace initialTool={initialTool ?? 'pdf'} onClose={() => setStaffOpen(false)} />
+      )}
 
       {editMode && (
         <section className="sheet no-print" aria-label="Shop profile editor">
