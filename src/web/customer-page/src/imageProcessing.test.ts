@@ -107,4 +107,29 @@ describe('imageProcessing pure client-side algorithms', () => {
     const inkIdx = (36 * 100 + 50) * 4;
     expect(enhanced.data[inkIdx]).toBeLessThan(60);
   });
+
+  it('composites AI person probability mask onto solid background colour cleanly', async () => {
+    const { compositePersonMask } = await import('./bgRemoval');
+    const img = createBuffer(20, 20, [90, 140, 100]); // green wall
+    fillRect(img, 6, 6, 14, 14, [200, 160, 130]); // person face
+
+    const prob = new Float32Array(20 * 20);
+    for (let y = 6; y < 14; y += 1) {
+      for (let x = 6; x < 14; x += 1) {
+        prob[y * 20 + x] = 0.98;
+      }
+    }
+
+    const res = compositePersonMask(img, prob, 20, 20, '#FFFFFF', 0.5, 0.12);
+    // Corner replaced with pure white.
+    expect(res.imageData.data[0]).toBe(255);
+    expect(res.imageData.data[1]).toBe(255);
+    expect(res.imageData.data[2]).toBe(255);
+    // Center person pixel preserved.
+    const centerIdx = (10 * 20 + 10) * 4;
+    expect(res.imageData.data[centerIdx]).toBe(200);
+    expect(res.imageData.data[centerIdx + 1]).toBe(160);
+    expect(res.imageData.data[centerIdx + 2]).toBe(130);
+    expect(res.removedRatio).toBeGreaterThan(0.7);
+  });
 });

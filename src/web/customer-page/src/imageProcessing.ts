@@ -691,13 +691,15 @@ export function enhanceDocumentImageData(
       if (mode === 'bw_scan') {
         const ratio = luma[pos] / normBase;
         let v: number;
-        if (ratio >= 0.91) {
+        if (ratio >= 0.94) {
           v = 255;
-        } else if (ratio <= 0.52) {
-          v = 18;
+        } else if (ratio <= 0.44) {
+          v = 14;
         } else {
-          const t = (ratio - 0.52) / (0.91 - 0.52);
-          v = Math.round(18 + t * t * (255 - 18));
+          // Gentle curve keeps passport faces, fine Hindi/English text, and QR codes crisp.
+          const t = (ratio - 0.44) / (0.94 - 0.44);
+          const curved = Math.pow(t, 1.35);
+          v = Math.round(14 + curved * (255 - 14));
         }
         out[idx] = v;
         out[idx + 1] = v;
@@ -852,4 +854,70 @@ export function buildBgRemovedCanvas(
   const result = removePassportBackgroundImageData(data, options);
   ctx.putImageData(result.imageData, 0, 0);
   return { canvas: srcCanvas, removedRatio: result.removedRatio };
+}
+
+/**
+ * Detects a document/card quad on a downscaled copy and returns coordinates scaled back to sourceCanvas space.
+ */
+export function detectScaledQuad(sourceCanvas: HTMLCanvasElement): QuadDetectionResult {
+  const maxDetectDim = 320;
+  const detectScale =
+    Math.max(sourceCanvas.width, sourceCanvas.height) > maxDetectDim
+      ? maxDetectDim / Math.max(sourceCanvas.width, sourceCanvas.height)
+      : 1;
+
+  const smallCanvas = document.createElement('canvas');
+  smallCanvas.width = Math.max(1, Math.round(sourceCanvas.width * detectScale));
+  smallCanvas.height = Math.max(1, Math.round(sourceCanvas.height * detectScale));
+  const smallCtx = smallCanvas.getContext('2d');
+  if (!smallCtx) {
+    return { found: false, quad: null, areaRatio: 0, reason: 'Canvas unavailable.' };
+  }
+
+  smallCtx.drawImage(sourceCanvas, 0, 0, smallCanvas.width, smallCanvas.height);
+  const smallData = smallCtx.getImageData(0, 0, smallCanvas.width, smallCanvas.height);
+  const raw = detectDocumentQuadFromImageData(smallData);
+  if (!raw.found || !raw.quad) {
+    return raw;
+  }
+
+  return {
+    ...raw,
+    quad: scaleQuad(
+      raw.quad,
+      sourceCanvas.width / smallCanvas.width,
+      sourceCanvas.height / smallCanvas.height,
+    ),
+  };
+}
+
+/**
+ * Warps sourceCanvas using an explicit user-adjusted or auto-detected quad and optionally enhances clarity.
+ */
+export function warpCanvasWithQuad(
+  sourceCanvas: HTMLCanvasElement,
+  quad: DocumentQuad | null,
+  enhanceMode: DocumentEnhanceMode,
+  maxOutputDim = 1400,
+): HTMLCanvasElement {
+  let workingCanvas = sourceCanvas;
+  if (quad) {
+    const srcCtx = sourceCanvas.getContext('2d');
+    if (srcCtx) {
+      const srcData = srcCtx.getImageData(0, 0, sourceCanvas.width, sourceCanvas.height);
+      const warped = warpPerspectiveImageData(srcData, quad, maxOutputDim);
+      workingCanvas = imageDataToCanvas(warped);
+    }
+  }
+
+  if (enhanceMode !== 'none') {
+    const workCtx = workingCanvas.getContext('2d');
+    if (workCtx) {
+      const data = workCtx.getImageData(0, 0, workingCanvas.width, workingCanvas.height);
+      const enhanced = enhanceDocumentImageData(data, enhanceMode);
+      workingCanvas = imageDataToCanvas(enhanced);
+    }
+  }
+
+  return workingCanvas;
 }
