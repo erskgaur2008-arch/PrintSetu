@@ -45,6 +45,8 @@ export interface ManagedShop {
   lastLicenseId?: string;
   lastIssuedAtIso?: string;
   lastLicenseToken?: string;
+  loginId?: string;
+  loginEnabled?: boolean;
 }
 
 export type ShopEffectiveStatus = 'active' | 'expiring_soon' | 'grace_period' | 'expired' | 'suspended';

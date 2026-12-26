@@ -109,3 +109,26 @@ export async function importBackupToCloud(
     body: JSON.stringify(payload),
   });
 }
+
+export async function saveShopCredentials(
+  auth: Auth,
+  shopId: string,
+  payload: { loginId: string; password?: string; enabled: boolean },
+): Promise<{ loginId: string; loginEnabled: boolean; passwordChanged: boolean; sessionsRevoked: number }> {
+  return requestJson(`/api/v1/admin/shops/${encodeURIComponent(shopId)}/credentials`, {
+    method: 'POST',
+    headers: await authHeaders(auth),
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function revokeShopSessions(
+  auth: Auth,
+  shopId: string,
+): Promise<{ revoked: number }> {
+  return requestJson(`/api/v1/admin/shops/${encodeURIComponent(shopId)}/credentials/revoke-sessions`, {
+    method: 'POST',
+    headers: await authHeaders(auth),
+  });
+}
+

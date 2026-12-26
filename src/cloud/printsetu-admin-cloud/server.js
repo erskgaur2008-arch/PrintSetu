@@ -35,6 +35,113 @@ const adminAuth = getAuth(adminApp);
 const db = getFirestore(adminApp, databaseId);
 
 const DAY_MS = 86_400_000;
+const SUPER_ADMIN_EMAIL = 'erskgaur2008@gmail.com';
+const LOGIN_ID_RE = /^[a-z0-9._@+-]{3,120}$/;
+const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1 };
+const SCRYPT_KEYLEN = 64;
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const MAX_FAILED_ATTEMPTS = 5;
+const LOCKOUT_MS = 15 * 60 * 1000;
+const LOGIN_IP_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_IP_MAX_ATTEMPTS = 25;
+
+const ALLOWED_SHOP_ORIGINS = new Set([
+  'https://erskgaur2008-arch.github.io',
+]);
+
+function isAllowedShopOrigin(origin) {
+  if (!origin) return false;
+  if (ALLOWED_SHOP_ORIGINS.has(origin)) return true;
+  try {
+    const parsed = new URL(origin);
+    return (
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+    );
+  } catch {
+    return false;
+  }
+}
+
+function shopCorsMiddleware(req, res, next) {
+  const origin = req.headers.origin;
+  if (origin && isAllowedShopOrigin(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Max-Age', '600');
+  }
+  if (req.method === 'OPTIONS') {
+    return res.status(204).end();
+  }
+  return next();
+}
+
+const loginIpBuckets = new Map();
+
+function checkLoginIpRateLimit(ip) {
+  const now = Date.now();
+  if (loginIpBuckets.size > 1000) {
+    for (const [key, entry] of loginIpBuckets) {
+      if (entry.resetAtMs <= now) loginIpBuckets.delete(key);
+    }
+  }
+  const bucket = loginIpBuckets.get(ip);
+  if (!bucket || bucket.resetAtMs <= now) {
+    loginIpBuckets.set(ip, { count: 1, resetAtMs: now + LOGIN_IP_WINDOW_MS });
+    return true;
+  }
+  if (bucket.count >= LOGIN_IP_MAX_ATTEMPTS) return false;
+  bucket.count += 1;
+  return true;
+}
+
+function scryptAsync(password, salt) {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(password, salt, SCRYPT_KEYLEN, SCRYPT_PARAMS, (err, derivedKey) => {
+      if (err) reject(err);
+      else resolve(derivedKey);
+    });
+  });
+}
+
+async function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('base64url');
+  const key = await scryptAsync(password, salt);
+  return { salt, hash: key.toString('base64url') };
+}
+
+async function verifyPassword(password, salt, storedHashB64) {
+  if (!salt || !storedHashB64) return false;
+  const derived = await scryptAsync(password, salt);
+  const stored = Buffer.from(storedHashB64, 'base64url');
+  if (derived.length !== stored.length) return false;
+  return crypto.timingSafeEqual(derived, stored);
+}
+
+const DUMMY_SALT = 'printsetu_timing_guard_salt';
+const DUMMY_HASH = crypto.scryptSync('printsetu_dummy_pw', DUMMY_SALT, SCRYPT_KEYLEN, SCRYPT_PARAMS).toString('base64url');
+
+function hashSessionToken(rawToken) {
+  return crypto.createHash('sha256').update(rawToken).digest('hex');
+}
+
+async function revokeShopSessions(shopId) {
+  const snap = await db.collection('shop_sessions').where('shopId', '==', shopId).get();
+  if (snap.empty) return 0;
+  let deleted = 0;
+  for (let i = 0; i < snap.docs.length; i += 400) {
+    const batch = db.batch();
+    const slice = snap.docs.slice(i, i + 400);
+    for (const doc of slice) {
+      batch.delete(doc.ref);
+      deleted += 1;
+    }
+    await batch.commit();
+  }
+  return deleted;
+}
 
 const DEFAULT_PLANS = [
   {
@@ -141,14 +248,26 @@ function todayIso() {
   return new Date().toISOString().slice(0, 10);
 }
 
-async function resolvePlanFeatures(ownerId, planCode) {
+async function resolvePlanDetails(ownerId, planCode) {
   const docId = `${ownerId}_${planCode}`;
   const snap = await db.collection('plans').doc(docId).get();
-  if (snap.exists && Array.isArray(snap.data()?.features)) {
-    return snap.data().features.map((f) => sanitizeStr(f, 40)).filter(Boolean);
+  if (snap.exists) {
+    const data = snap.data() || {};
+    return {
+      name: sanitizeStr(data.name || planCode, 80),
+      features: Array.isArray(data.features) ? data.features.map((f) => sanitizeStr(f, 40)).filter(Boolean) : ['customer_qr'],
+    };
   }
   const fallback = DEFAULT_PLANS.find((p) => p.code === planCode);
-  return fallback ? fallback.features : ['customer_qr'];
+  return {
+    name: fallback ? fallback.name : planCode,
+    features: fallback ? fallback.features : ['customer_qr'],
+  };
+}
+
+async function resolvePlanFeatures(ownerId, planCode) {
+  const details = await resolvePlanDetails(ownerId, planCode);
+  return details.features;
 }
 
 async function syncPublicShopStatus(shop, ownerId) {
@@ -188,13 +307,20 @@ async function requireAuth(req, res, next) {
   if (!idToken) {
     return res.status(401).json({ error: 'Empty ID token.' });
   }
+  let decoded;
   try {
-    const decoded = await adminAuth.verifyIdToken(idToken);
-    req.user = decoded;
-    return next();
+    decoded = await adminAuth.verifyIdToken(idToken);
   } catch {
     return res.status(401).json({ error: 'Invalid or expired sign-in token.' });
   }
+  const email = String(decoded.email || '').trim().toLowerCase();
+  if (email !== SUPER_ADMIN_EMAIL || decoded.email_verified !== true) {
+    return res.status(403).json({
+      error: `Access restricted: only ${SUPER_ADMIN_EMAIL} can access the Super Admin Console.`,
+    });
+  }
+  req.user = decoded;
+  return next();
 }
 
 function normalizeShopInput(body, ownerId, existing = null) {
@@ -246,11 +372,43 @@ function normalizeShopInput(body, ownerId, existing = null) {
   if (body.lastLicenseToken || existing?.lastLicenseToken) {
     shop.lastLicenseToken = sanitizeStr(body.lastLicenseToken ?? existing?.lastLicenseToken, 2048);
   }
+  if (existing?.loginId) {
+    shop.loginId = sanitizeStr(existing.loginId, 120).toLowerCase();
+  }
+  if (typeof existing?.loginEnabled === 'boolean') {
+    shop.loginEnabled = existing.loginEnabled;
+  }
   return { shop };
 }
 
+function buildPublicShopSessionPayload(shop, loginId, planDetails, sessionExpiresAtMs) {
+  const status = computeEffectiveStatus(shop);
+  return {
+    shop: {
+      id: shop.id,
+      slug: shop.slug,
+      name: shop.name,
+      city: shop.city || '',
+      planCode: shop.planCode,
+      planName: planDetails.name,
+      status,
+      expiresAtIso: shop.expiresAtIso,
+      daysRemaining: getDaysRemaining(shop.expiresAtIso),
+      graceDays: shop.graceDays,
+      maxCounters: shop.maxCounters,
+      maxPrinters: shop.maxPrinters,
+      features: planDetails.features,
+      loginId,
+    },
+    sessionExpiresAtIso: new Date(sessionExpiresAtMs).toISOString(),
+  };
+}
+
 const app = express();
+app.set('trust proxy', 1);
 app.use(express.json({ limit: '1mb' }));
+app.use('/api/v1/public', shopCorsMiddleware);
+app.use('/api/v1/shop', shopCorsMiddleware);
 
 // Health check
 app.get('/api/health', (_req, res) => {
@@ -310,6 +468,181 @@ app.get('/api/v1/public/license-status', async (req, res) => {
   } catch (err) {
     console.error('public/license-status error:', err);
     return res.status(500).json({ error: 'Failed to read license status.' });
+  }
+});
+
+// Shop Cloud Login (ID + password created by Super Admin, verified via scrypt + lockout)
+app.post('/api/v1/shop/login', async (req, res) => {
+  try {
+    const clientIp = req.ip || 'unknown';
+    if (!checkLoginIpRateLimit(clientIp)) {
+      return res.status(429).json({ error: 'Too many login attempts from this network. Try again later.' });
+    }
+
+    const loginId = sanitizeStr(req.body?.loginId, 120).toLowerCase();
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!loginId || !LOGIN_ID_RE.test(loginId) || !password || password.length > 128) {
+      await verifyPassword(password || 'x', DUMMY_SALT, DUMMY_HASH);
+      return res.status(401).json({ error: 'Invalid login ID or password.' });
+    }
+
+    const credQuery = await db.collection('shop_credentials').where('loginId', '==', loginId).limit(1).get();
+    if (credQuery.empty) {
+      await verifyPassword(password, DUMMY_SALT, DUMMY_HASH);
+      return res.status(401).json({ error: 'Invalid login ID or password.' });
+    }
+
+    const credDoc = credQuery.docs[0];
+    const cred = credDoc.data() || {};
+    const nowMs = Date.now();
+
+    if (Number(cred.lockedUntilMs || 0) > nowMs) {
+      const waitMin = Math.max(1, Math.ceil((Number(cred.lockedUntilMs) - nowMs) / 60_000));
+      return res.status(429).json({
+        error: `Account temporarily locked due to repeated failed attempts. Try again in ${waitMin} minute(s).`,
+      });
+    }
+
+    const ok = await verifyPassword(password, cred.passwordSalt, cred.passwordHash);
+    if (!ok) {
+      const nextAttempts = Number(cred.failedAttempts || 0) + 1;
+      const shouldLock = nextAttempts >= MAX_FAILED_ATTEMPTS;
+      await credDoc.ref.set(
+        {
+          failedAttempts: shouldLock ? 0 : nextAttempts,
+          lockedUntilMs: shouldLock ? nowMs + LOCKOUT_MS : 0,
+          updatedAt: new Date(nowMs).toISOString(),
+        },
+        { merge: true },
+      );
+      if (shouldLock) {
+        return res.status(429).json({
+          error: 'Account temporarily locked for 15 minutes after 5 failed attempts.',
+        });
+      }
+      return res.status(401).json({ error: 'Invalid login ID or password.' });
+    }
+
+    if (cred.enabled === false) {
+      return res.status(403).json({ error: 'This shop login has been disabled by the administrator.' });
+    }
+
+    const shopSnap = await db.collection('shops').doc(cred.shopId).get();
+    if (!shopSnap.exists) {
+      return res.status(403).json({ error: 'Associated shop account was not found.' });
+    }
+    const shop = shopSnap.data();
+    const status = computeEffectiveStatus(shop, nowMs);
+    if (status === 'suspended') {
+      return res.status(403).json({ error: 'This shop account is suspended. Contact PrintSetu Super Admin.' });
+    }
+    if (status === 'expired') {
+      return res.status(403).json({
+        error: `This shop subscription expired on ${shop.expiresAtIso}. Contact PrintSetu Super Admin to renew.`,
+      });
+    }
+
+    await credDoc.ref.set(
+      {
+        failedAttempts: 0,
+        lockedUntilMs: 0,
+        lastLoginAtIso: new Date(nowMs).toISOString(),
+        updatedAt: new Date(nowMs).toISOString(),
+      },
+      { merge: true },
+    );
+
+    const rawToken = crypto.randomBytes(32).toString('base64url');
+    const tokenHash = hashSessionToken(rawToken);
+    const expiresAtMs = nowMs + SESSION_TTL_MS;
+    await db.collection('shop_sessions').doc(tokenHash).set({
+      tokenHash,
+      shopId: shop.id,
+      loginId,
+      createdAtMs: nowMs,
+      expiresAtMs,
+      userAgent: sanitizeStr(req.headers['user-agent'], 200),
+    });
+
+    const planDetails = await resolvePlanDetails(shop.ownerId, shop.planCode);
+    const payload = buildPublicShopSessionPayload(shop, loginId, planDetails, expiresAtMs);
+    return res.json({ token: rawToken, ...payload });
+  } catch (err) {
+    console.error('shop/login error:', err);
+    return res.status(500).json({ error: 'Could not complete shop sign-in.' });
+  }
+});
+
+// Verify active opaque shop session
+app.get('/api/v1/shop/me', async (req, res) => {
+  try {
+    const header = req.headers.authorization || '';
+    if (!header.startsWith('Bearer ')) {
+      return res.status(401).json({ error: 'Missing session token.' });
+    }
+    const rawToken = header.slice('Bearer '.length).trim();
+    if (!rawToken || rawToken.length > 200) {
+      return res.status(401).json({ error: 'Invalid session token.' });
+    }
+
+    const tokenHash = hashSessionToken(rawToken);
+    const sessionRef = db.collection('shop_sessions').doc(tokenHash);
+    const sessionSnap = await sessionRef.get();
+    if (!sessionSnap.exists) {
+      return res.status(401).json({ error: 'Session expired or revoked. Please sign in again.' });
+    }
+
+    const session = sessionSnap.data();
+    const nowMs = Date.now();
+    if (!session?.expiresAtMs || Number(session.expiresAtMs) <= nowMs) {
+      await sessionRef.delete().catch(() => {});
+      return res.status(401).json({ error: 'Session expired. Please sign in again.' });
+    }
+
+    const [credSnap, shopSnap] = await Promise.all([
+      db.collection('shop_credentials').doc(session.shopId).get(),
+      db.collection('shops').doc(session.shopId).get(),
+    ]);
+
+    if (!credSnap.exists || credSnap.data()?.enabled === false || !shopSnap.exists) {
+      await sessionRef.delete().catch(() => {});
+      return res.status(403).json({ error: 'This shop login is no longer active.' });
+    }
+
+    const shop = shopSnap.data();
+    const status = computeEffectiveStatus(shop, nowMs);
+    if (status === 'suspended' || status === 'expired') {
+      await sessionRef.delete().catch(() => {});
+      return res.status(403).json({
+        error: status === 'suspended'
+          ? 'This shop account is suspended.'
+          : `This shop subscription expired on ${shop.expiresAtIso}.`,
+      });
+    }
+
+    const planDetails = await resolvePlanDetails(shop.ownerId, shop.planCode);
+    return res.json(buildPublicShopSessionPayload(shop, session.loginId, planDetails, session.expiresAtMs));
+  } catch (err) {
+    console.error('shop/me error:', err);
+    return res.status(500).json({ error: 'Could not verify shop session.' });
+  }
+});
+
+// Revoke current opaque shop session
+app.post('/api/v1/shop/logout', async (req, res) => {
+  try {
+    const header = req.headers.authorization || '';
+    if (header.startsWith('Bearer ')) {
+      const rawToken = header.slice('Bearer '.length).trim();
+      if (rawToken && rawToken.length <= 200) {
+        const tokenHash = hashSessionToken(rawToken);
+        await db.collection('shop_sessions').doc(tokenHash).delete().catch(() => {});
+      }
+    }
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('shop/logout error:', err);
+    return res.status(500).json({ error: 'Could not sign out.' });
   }
 });
 
@@ -480,11 +813,125 @@ app.post('/api/v1/admin/shops/:shopId/suspend', requireAuth, async (req, res) =>
     const updated = { ...snap.data(), suspended, updatedAt: new Date().toISOString() };
     await ref.set(updated);
     await syncPublicShopStatus(updated, uid);
-    await writeAudit(uid, suspended ? 'shop.suspended' : 'shop.activated', updated.name, suspended ? 'Access suspended' : 'Access restored');
+    const revoked = suspended ? await revokeShopSessions(shopId) : 0;
+    await writeAudit(
+      uid,
+      suspended ? 'shop.suspended' : 'shop.activated',
+      updated.name,
+      suspended ? `Access suspended (${revoked} session(s) revoked)` : 'Access restored',
+    );
     return res.json({ shop: updated });
   } catch (err) {
     console.error('suspend shop error:', err);
     return res.status(500).json({ error: 'Could not update shop suspension status.' });
+  }
+});
+
+// Create or reset a shop's cloud login ID & password (scrypt hash stored strictly server-side)
+app.post('/api/v1/admin/shops/:shopId/credentials', requireAuth, async (req, res) => {
+  try {
+    const uid = req.user.uid;
+    const shopId = sanitizeStr(req.params.shopId, 80);
+    if (!ID_RE.test(shopId)) return res.status(400).json({ error: 'Invalid shop ID.' });
+
+    const shopRef = db.collection('shops').doc(shopId);
+    const shopSnap = await shopRef.get();
+    if (!shopSnap.exists) return res.status(404).json({ error: 'Shop not found.' });
+    if (shopSnap.data()?.ownerId !== uid) return res.status(403).json({ error: 'Forbidden.' });
+
+    const loginId = sanitizeStr(req.body?.loginId, 120).toLowerCase();
+    if (!loginId || !LOGIN_ID_RE.test(loginId)) {
+      return res.status(400).json({ error: 'Login ID must be 3–120 chars (letters, numbers, ., _, @, +, -).' });
+    }
+
+    const enabled = req.body?.enabled !== false;
+    const rawPassword = typeof req.body?.password === 'string' ? req.body.password : '';
+    const hasNewPassword = rawPassword.length > 0;
+    if (hasNewPassword && (rawPassword.length < 8 || rawPassword.length > 128)) {
+      return res.status(400).json({ error: 'Password must be between 8 and 128 characters.' });
+    }
+
+    const conflictQuery = await db.collection('shop_credentials').where('loginId', '==', loginId).limit(2).get();
+    const conflict = conflictQuery.docs.find((d) => d.id !== shopId);
+    if (conflict) {
+      return res.status(409).json({ error: `Login ID "${loginId}" is already assigned to another shop.` });
+    }
+
+    const credRef = db.collection('shop_credentials').doc(shopId);
+    const prevCredSnap = await credRef.get();
+    const prevCred = prevCredSnap.exists ? prevCredSnap.data() : null;
+
+    if (!prevCred && !hasNewPassword) {
+      return res.status(400).json({ error: 'Password (min 8 characters) is required when creating a shop login.' });
+    }
+
+    const nowIso = new Date().toISOString();
+    let passwordSalt = prevCred?.passwordSalt;
+    let passwordHash = prevCred?.passwordHash;
+    let passwordChangedAtIso = prevCred?.passwordChangedAtIso || nowIso;
+
+    if (hasNewPassword) {
+      const hashed = await hashPassword(rawPassword);
+      passwordSalt = hashed.salt;
+      passwordHash = hashed.hash;
+      passwordChangedAtIso = nowIso;
+    }
+
+    await credRef.set({
+      shopId,
+      ownerId: uid,
+      loginId,
+      passwordSalt,
+      passwordHash,
+      enabled,
+      failedAttempts: hasNewPassword ? 0 : Number(prevCred?.failedAttempts || 0),
+      lockedUntilMs: hasNewPassword ? 0 : Number(prevCred?.lockedUntilMs || 0),
+      passwordChangedAtIso,
+      lastLoginAtIso: prevCred?.lastLoginAtIso || '',
+      updatedAt: nowIso,
+    });
+
+    await shopRef.set({ loginId, loginEnabled: enabled, updatedAt: nowIso }, { merge: true });
+
+    const shouldRevoke = hasNewPassword || !enabled || (prevCred?.loginId && prevCred.loginId !== loginId);
+    const sessionsRevoked = shouldRevoke ? await revokeShopSessions(shopId) : 0;
+
+    await writeAudit(
+      uid,
+      prevCred ? 'shop.login_updated' : 'shop.login_created',
+      shopSnap.data().name,
+      `Login ID: ${loginId} • ${enabled ? 'enabled' : 'disabled'}${hasNewPassword ? ' • password updated' : ''}${sessionsRevoked ? ` • ${sessionsRevoked} session(s) revoked` : ''}`,
+    );
+
+    return res.json({
+      loginId,
+      loginEnabled: enabled,
+      passwordChanged: hasNewPassword,
+      sessionsRevoked,
+    });
+  } catch (err) {
+    console.error('shop credentials error:', err);
+    return res.status(500).json({ error: 'Could not save shop login credentials.' });
+  }
+});
+
+// Revoke all active cloud sessions for a shop
+app.post('/api/v1/admin/shops/:shopId/credentials/revoke-sessions', requireAuth, async (req, res) => {
+  try {
+    const uid = req.user.uid;
+    const shopId = sanitizeStr(req.params.shopId, 80);
+    if (!ID_RE.test(shopId)) return res.status(400).json({ error: 'Invalid shop ID.' });
+
+    const shopSnap = await db.collection('shops').doc(shopId).get();
+    if (!shopSnap.exists) return res.status(404).json({ error: 'Shop not found.' });
+    if (shopSnap.data()?.ownerId !== uid) return res.status(403).json({ error: 'Forbidden.' });
+
+    const revoked = await revokeShopSessions(shopId);
+    await writeAudit(uid, 'shop.sessions_revoked', shopSnap.data().name, `Revoked ${revoked} active session(s).`);
+    return res.json({ revoked });
+  } catch (err) {
+    console.error('revoke shop sessions error:', err);
+    return res.status(500).json({ error: 'Could not revoke shop sessions.' });
   }
 });
 
@@ -535,6 +982,8 @@ app.delete('/api/v1/admin/shops/:shopId', requireAuth, async (req, res) => {
     const shopName = snap.data().name;
     await ref.delete();
     await db.collection('shop_status_public').doc(shopId).delete();
+    await db.collection('shop_credentials').doc(shopId).delete();
+    await revokeShopSessions(shopId);
     await writeAudit(uid, 'shop.deleted', shopName, `Removed shop ${shopId}`);
     return res.json({ deleted: true });
   } catch (err) {
@@ -607,6 +1056,9 @@ app.post('/api/v1/admin/import-backup', requireAuth, async (req, res) => {
       const ref = db.collection('shops').doc(shop.id);
       const existing = await ref.get();
       if (existing.exists && existing.data()?.ownerId !== uid) continue;
+      const prevData = existing.exists ? existing.data() : null;
+      if (prevData?.loginId) shop.loginId = sanitizeStr(prevData.loginId, 120).toLowerCase();
+      if (typeof prevData?.loginEnabled === 'boolean') shop.loginEnabled = prevData.loginEnabled;
       await ref.set(shop);
       await syncPublicShopStatus(shop, uid);
       importedShops += 1;
