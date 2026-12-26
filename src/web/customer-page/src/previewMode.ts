@@ -151,6 +151,18 @@ export function buildPreviewShop(slug: string): PublicShop {
         currencyCode: 'INR',
         ruleVersion: 1,
       },
+      {
+        id: 'pr-4x6-cl-s',
+        serviceCode: 'print',
+        counterId: null,
+        paperSize: '4x6',
+        isColour: true,
+        isDuplex: false,
+        unitPricePaise: 2500,
+        minChargePaise: 0,
+        currencyCode: 'INR',
+        ruleVersion: 1,
+      },
     ],
     taxRules: [],
   };

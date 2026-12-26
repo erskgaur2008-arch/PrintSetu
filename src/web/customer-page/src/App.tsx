@@ -4,10 +4,14 @@ import {
   acceptJobQuote,
   createQuotedJob,
   fetchJobStatus,
+  fetchPhotoPresets,
   fetchPublicShop,
   uploadDocumentWithProgress,
 } from './api';
+import { IdCardTool } from './IdCardTool';
+import { PassportPhotoTool } from './PassportPhotoTool';
 import { IS_STATIC_PREVIEW } from './previewMode';
+import { BUILT_IN_PHOTO_PRESETS, type PassportPhotoPreset } from './sheetLayout';
 import {
   countSelectedPages,
   estimatePricePaise,
@@ -34,6 +38,7 @@ interface SavedActiveJob {
 }
 
 type WorkflowStep = 'upload' | 'quote' | 'receipt';
+type ToolMode = 'document' | 'passport' | 'id_card';
 
 const SESSION_KEY = 'printsetu_active_job_v1';
 const ACCEPTED_TYPES = ['.pdf', '.jpg', '.jpeg', '.png'];
@@ -90,6 +95,8 @@ export function App() {
   const [shopError, setShopError] = useState<string | null>(null);
 
   const [step, setStep] = useState<WorkflowStep>('upload');
+  const [toolMode, setToolMode] = useState<ToolMode>('document');
+  const [photoPresets, setPhotoPresets] = useState<PassportPhotoPreset[]>(BUILT_IN_PHOTO_PRESETS);
   const [uploadedDoc, setUploadedDoc] = useState<UploadedDocument | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState(false);
@@ -113,11 +120,17 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [showRates, setShowRates] = useState(false);
 
-  // Load shop profile and resume any non-expired active receipt in sessionStorage.
+  // Load shop profile, photo presets, and resume any non-expired active receipt in sessionStorage.
   useEffect(() => {
     let cancelled = false;
     setLoadingShop(true);
     setShopError(null);
+
+    void fetchPhotoPresets().then((presets) => {
+      if (!cancelled && presets.length > 0) {
+        setPhotoPresets(presets);
+      }
+    });
 
     fetchPublicShop(shopSlug)
       .then((data) => {
@@ -299,6 +312,38 @@ export function App() {
     }
   };
 
+  const handleSheetReady = async (file: File, suggestedConfig: Partial<PrintConfig>) => {
+    if (!shop) return;
+    setError(null);
+    setBusy(true);
+    setUploadProgress(0);
+
+    try {
+      const uploaded = await uploadDocumentWithProgress(shop.slug, file, (pct) => setUploadProgress(pct));
+      const previewUrl = URL.createObjectURL(file);
+      const nextDoc: UploadedDocument = { ...uploaded, previewUrl };
+      const nextConfig: PrintConfig = { ...config, ...suggestedConfig, pageRange: 'all' };
+      const nextKey = crypto.randomUUID();
+
+      setUploadedDoc(nextDoc);
+      setConfig(nextConfig);
+      setIdempotencyKey(nextKey);
+
+      const created = await createQuotedJob(shop.slug, counterId, nextKey, nextDoc, nextConfig);
+      setReceipt(created);
+      if (created.statusToken) {
+        setActiveToken(created.statusToken);
+      }
+      setToolMode('document');
+      setStep('quote');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Could not upload sheet or calculate quote.');
+    } finally {
+      setBusy(false);
+      setUploadProgress(null);
+    }
+  };
+
   const handleConfirmAndSend = async () => {
     if (!shop || !receipt || !activeToken) return;
     setError(null);
@@ -405,8 +450,56 @@ export function App() {
 
       {!loadingShop && shop && step === 'upload' && (
         <section className="sheet">
+          <div className="mode-tabs" role="tablist" aria-label="Choose print service">
+            <button
+              id="tab-document"
+              type="button"
+              role="tab"
+              aria-selected={toolMode === 'document'}
+              className={`mode-tab ${toolMode === 'document' ? 'active' : ''}`}
+              onClick={() => {
+                setError(null);
+                setToolMode('document');
+              }}
+            >
+              Document Print
+            </button>
+            <button
+              id="tab-passport"
+              type="button"
+              role="tab"
+              aria-selected={toolMode === 'passport'}
+              className={`mode-tab ${toolMode === 'passport' ? 'active' : ''}`}
+              onClick={() => {
+                setError(null);
+                setToolMode('passport');
+              }}
+            >
+              Passport Photo
+            </button>
+            <button
+              id="tab-id-card"
+              type="button"
+              role="tab"
+              aria-selected={toolMode === 'id_card'}
+              className={`mode-tab ${toolMode === 'id_card' ? 'active' : ''}`}
+              onClick={() => {
+                setError(null);
+                setToolMode('id_card');
+              }}
+            >
+              ID Card A4
+            </button>
+          </div>
+
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h2 className="section-heading">Upload Document</h2>
+            <h2 className="section-heading">
+              {toolMode === 'document'
+                ? 'Upload Document'
+                : toolMode === 'passport'
+                  ? 'Passport Size Photo'
+                  : 'ID Card Front + Back'}
+            </h2>
             <button
               id="btn-toggle-rates"
               type="button"
@@ -437,6 +530,25 @@ export function App() {
             </div>
           )}
 
+          {toolMode === 'passport' && (
+            <PassportPhotoTool
+              presets={photoPresets}
+              availablePaperSizes={availablePaperSizes}
+              busy={busy}
+              onSheetReady={handleSheetReady}
+            />
+          )}
+
+          {toolMode === 'id_card' && (
+            <IdCardTool
+              availablePaperSizes={availablePaperSizes}
+              busy={busy}
+              onSheetReady={handleSheetReady}
+            />
+          )}
+
+          {toolMode === 'document' && (
+            <>
           {!uploadedDoc ? (
             <label
               htmlFor="file-upload-input"
@@ -669,6 +781,8 @@ export function App() {
               >
                 {busy ? 'Calculating Quote…' : 'Review Server Quote'}
               </button>
+            </>
+          )}
             </>
           )}
         </section>

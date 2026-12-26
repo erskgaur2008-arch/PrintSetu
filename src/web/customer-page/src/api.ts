@@ -6,6 +6,10 @@ import {
   previewFetchJobStatus,
   previewUploadDocument,
 } from './previewMode';
+import {
+  BUILT_IN_PHOTO_PRESETS,
+  type PassportPhotoPreset,
+} from './sheetLayout';
 import type {
   ApiErrorPayload,
   JobReceipt,
@@ -192,4 +196,23 @@ export async function fetchJobStatus(jobId: string, statusToken: string): Promis
     throw await parseError(response);
   }
   return (await response.json()) as JobStatus;
+}
+
+export async function fetchPhotoPresets(): Promise<PassportPhotoPreset[]> {
+  if (IS_STATIC_PREVIEW) {
+    return BUILT_IN_PHOTO_PRESETS;
+  }
+
+  try {
+    const response = await fetch(`${API_BASE}/api/v1/public/photo-presets`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (!response.ok) {
+      return BUILT_IN_PHOTO_PRESETS;
+    }
+    const data = (await response.json()) as PassportPhotoPreset[];
+    return Array.isArray(data) && data.length > 0 ? data : BUILT_IN_PHOTO_PRESETS;
+  } catch {
+    return BUILT_IN_PHOTO_PRESETS;
+  }
 }
