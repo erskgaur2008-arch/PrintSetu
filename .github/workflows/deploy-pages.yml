@@ -6,6 +6,7 @@ on:
     paths:
       - "src/web/customer-page/**"
       - "src/web/shop-site/**"
+      - "src/web/super-admin/**"
       - ".github/workflows/deploy-pages.yml"
   workflow_dispatch:
 
@@ -20,7 +21,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Static Customer QR Preview & Shop Site
+    name: Build Static Customer QR, Shop Site & Super Admin
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -52,12 +53,20 @@ jobs:
           pnpm test
           pnpm build
 
+      - name: Build Super Admin Console
+        working-directory: src/web/super-admin
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm test
+          pnpm build
+
       - name: Assemble Pages artifact
         run: |
           rm -rf _site
-          mkdir -p _site/site
+          mkdir -p _site/site _site/admin
           cp -r src/web/customer-page/dist/. _site/
           cp -r src/web/shop-site/dist/. _site/site/
+          cp -r src/web/super-admin/dist/. _site/admin/
           touch _site/.nojekyll
 
       - name: Setup Pages
