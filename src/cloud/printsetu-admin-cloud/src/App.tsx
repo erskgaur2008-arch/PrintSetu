@@ -545,7 +545,7 @@ export function App() {
       <header className="topbar">
         <div>
           <div className="brand-mark">
-            <span className="brand-dot" aria-hidden="true" />
+            <img src="./favicon.svg" alt="" width={24} height={24} style={{ borderRadius: 6, flexShrink: 0 }} />
             PrintSetu
           </div>
           <h1 className="page-title">Super Admin Console</h1>

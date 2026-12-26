@@ -153,7 +153,7 @@ export function App() {
     <main className="site-shell">
       <div className="topbar no-print">
         <div className="brand-mark">
-          <span className="brand-dot" aria-hidden="true" />
+          <img src="./favicon.svg" alt="" width={24} height={24} style={{ borderRadius: 6, flexShrink: 0 }} />
           <span>PrintSetu Shop Profile</span>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

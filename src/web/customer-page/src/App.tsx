@@ -425,7 +425,7 @@ export function App() {
       <header className="shop-header">
         <div>
           <div className="brand-mark">
-            <span className="brand-dot" aria-hidden="true" />
+            <img src="./favicon.svg" alt="" width={24} height={24} style={{ borderRadius: 6, flexShrink: 0 }} />
             <span>PrintSetu Local</span>
           </div>
           <h1 className="shop-title">{shop ? shop.name : 'PrintSetu'}</h1>

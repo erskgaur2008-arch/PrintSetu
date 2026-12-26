@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 96" width="420" height="96" role="img" aria-label="PrintSetu">
+  <g transform="translate(8,8) scale(0.625)">
+    <rect width="128" height="128" rx="28" fill="#0F5C52"/>
+    <path d="M43 28h29l13 13v22c-6.6-2.8-13.7-4.3-21-4.3s-14.4 1.5-21 4.3V28z" fill="#FFFFFF"/>
+    <path d="M26 76c11.2-7.8 24.4-12 38-12s26.8 4.2 38 12v22H84c0-11-9-20-20-20s-20 9-20 20H26V76z" fill="#FFFFFF"/>
+    <circle cx="64" cy="91" r="6.5" fill="#C87A28"/>
+  </g>
+  <text x="108" y="59" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif" font-size="44" font-weight="800" letter-spacing="-1.2" fill="#17191D">Print<tspan fill="#0F5C52">Setu</tspan></text>
+</svg>
