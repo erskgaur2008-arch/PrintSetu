@@ -240,8 +240,8 @@ private fun SuperAdminScreen(storage: SuperAdminStorage) {
                     )
                     Text(
                         if (pairedDevice != null) {
-                            val ts = pairedDevice?.lastSyncedAtIso?.take(16)?.replace("T", " ").orEmpty()
-                            if (ts.isNotBlank()) "Cloud synced • $ts UTC" else "Cloud synced"
+                            val ts = SuperAdminCalculator.formatIstTimestamp(pairedDevice?.lastSyncedAtIso.orEmpty())
+                            if (ts.isNotBlank()) "Cloud synced • $ts IST" else "Cloud synced"
                         } else {
                             "Local only • Pair in Cloud tab to sync"
                         },
@@ -891,14 +891,15 @@ private fun CloudBackupTab(
         }
 
         if (pairedDevice != null) {
-            val ts = pairedDevice.lastSyncedAtIso.take(19).replace("T", " ").ifBlank { "Just now" }
+            val ts = SuperAdminCalculator.formatIstTimestamp(pairedDevice.lastSyncedAtIso, includeSeconds = true)
+                .ifBlank { "Just now" }
             Text(
                 "Connected as ${pairedDevice.deviceName} (${pairedDevice.ownerEmail.ifBlank { "Super Admin" }})",
                 style = MaterialTheme.typography.bodySmall,
                 color = PrintSetuColors.Ink,
             )
             Text(
-                "Last synced: $ts UTC • Device ID: ${pairedDevice.deviceId}",
+                "Last synced: $ts IST • Device ID: ${pairedDevice.deviceId}",
                 style = MaterialTheme.typography.labelSmall,
                 color = PrintSetuColors.InkSecondary,
             )

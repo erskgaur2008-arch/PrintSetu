@@ -12,8 +12,8 @@ android {
         applicationId = "com.printsetu.counter"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.2.1"
+        versionCode = 4
+        versionName = "0.2.2"
     }
 
     val isPlayStore = (project.findProperty("playstore") as? String)?.equals("true", ignoreCase = true) == true

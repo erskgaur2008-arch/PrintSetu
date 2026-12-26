@@ -234,6 +234,22 @@ object SuperAdminCalculator {
         val clean = normalizePairingCode(raw).take(8)
         return if (clean.length > 4) "${clean.substring(0, 4)}-${clean.substring(4)}" else clean
     }
+
+    private val IST_ZONE = java.time.ZoneId.of("Asia/Kolkata")
+    private val IST_MINUTE_FMT = java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a", java.util.Locale.ENGLISH)
+    private val IST_SECOND_FMT = java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm:ss a", java.util.Locale.ENGLISH)
+
+    fun formatIstTimestamp(isoString: String, includeSeconds: Boolean = false): String {
+        val trimmed = isoString.trim()
+        if (trimmed.isEmpty()) return ""
+        return runCatching {
+            val instant = Instant.parse(trimmed)
+            val formatter = if (includeSeconds) IST_SECOND_FMT else IST_MINUTE_FMT
+            instant.atZone(IST_ZONE).format(formatter)
+        }.getOrElse {
+            trimmed.take(if (includeSeconds) 19 else 16).replace("T", " ")
+        }
+    }
 }
 
 data class SuperAdminKeyBundle(
