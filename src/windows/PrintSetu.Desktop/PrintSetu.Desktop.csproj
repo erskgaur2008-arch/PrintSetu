@@ -5,7 +5,13 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>PrintSetu.Desktop</RootNamespace>
     <AssemblyName>PrintSetu.Desktop</AssemblyName>
+    <ApplicationIcon>printsetu.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="printsetu.ico" />
+    <Resource Include="printsetu-mark.png" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\PrintSetu.Contracts\PrintSetu.Contracts.csproj" />
