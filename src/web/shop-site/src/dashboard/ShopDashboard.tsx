@@ -695,7 +695,7 @@ export function ShopDashboard({
               {activeTool === 'passport' && (
                 <PassportPhotoTool
                   presets={BUILT_IN_PHOTO_PRESETS}
-                  availablePaperSizes={['4x6', 'A4']}
+                  availablePaperSizes={['4x6', '5x7', '6x8', '8x10', 'A4', 'A3']}
                   busy={false}
                   onSheetReady={handleDownloadGeneratedSheet}
                 />

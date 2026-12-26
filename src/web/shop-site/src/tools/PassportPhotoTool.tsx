@@ -3,6 +3,7 @@ import { computePersonMask, renderBgRemovedFromMask } from './bgRemoval';
 import type { PrintConfig } from './types';
 import {
   ACCEPTANCE_DISCLAIMER,
+  SHEET_ORDER,
   SHEET_SPECS,
   canvasToPngFile,
   computePassportSheet,
@@ -11,7 +12,10 @@ import {
   type DrawableImage,
   type PassportPhotoPreset,
   type PhotoFraming,
+  type SheetSizeId,
 } from './sheetLayout';
+
+const CUSTOM_PRESET_CODE = 'custom_mm';
 
 interface PassportPhotoToolProps {
   presets: PassportPhotoPreset[];
@@ -52,7 +56,9 @@ export function PassportPhotoTool({
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const [presetCode, setPresetCode] = useState<string>(presets[0]?.code ?? 'in_domestic_35x45');
-  const [sheetSize, setSheetSize] = useState<'4x6' | 'A4'>('4x6');
+  const [customWidthMm, setCustomWidthMm] = useState<number>(35);
+  const [customHeightMm, setCustomHeightMm] = useState<number>(45);
+  const [sheetSize, setSheetSize] = useState<SheetSizeId>('4x6');
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [loadedImg, setLoadedImg] = useState<HTMLImageElement | null>(null);
   const [framing, setFraming] = useState<PhotoFraming>(DEFAULT_FRAMING);
@@ -67,10 +73,22 @@ export function PassportPhotoTool({
   const [generating, setGenerating] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
-  const preset = useMemo(
-    () => presets.find((p) => p.code === presetCode) ?? presets[0],
-    [presets, presetCode],
-  );
+  const clampedCustomW = Math.max(15, Math.min(280, Number.isFinite(customWidthMm) ? customWidthMm : 35));
+  const clampedCustomH = Math.max(15, Math.min(400, Number.isFinite(customHeightMm) ? customHeightMm : 45));
+
+  const preset = useMemo<PassportPhotoPreset>(() => {
+    if (presetCode === CUSTOM_PRESET_CODE) {
+      return {
+        code: CUSTOM_PRESET_CODE,
+        label: `Custom (${clampedCustomW} × ${clampedCustomH} mm)`,
+        widthMm: clampedCustomW,
+        heightMm: clampedCustomH,
+        defaultBackgroundHex: bgColor,
+        disclaimer: ACCEPTANCE_DISCLAIMER,
+      };
+    }
+    return presets.find((p) => p.code === presetCode) ?? presets[0];
+  }, [presets, presetCode, clampedCustomW, clampedCustomH, bgColor]);
 
   const sheetSpec = SHEET_SPECS[sheetSize];
   const fullLayout = useMemo(
@@ -84,6 +102,19 @@ export function PassportPhotoTool({
     () => computePassportSheet(preset, sheetSpec, 300, effectiveCopies),
     [preset, sheetSpec, effectiveCopies],
   );
+
+  const ensureFittingSheet = (nextPreset: PassportPhotoPreset, preferredSheet: SheetSizeId) => {
+    const fitsCurrent = computePassportSheet(nextPreset, SHEET_SPECS[preferredSheet], 300).maxPhotoCount > 0;
+    if (fitsCurrent) return;
+    const match = SHEET_ORDER.find(
+      (id) => computePassportSheet(nextPreset, SHEET_SPECS[id], 300).maxPhotoCount > 0,
+    );
+    if (match) {
+      setSheetSize(match);
+      const nextMax = computePassportSheet(nextPreset, SHEET_SPECS[match], 300).maxPhotoCount;
+      setCopies((prev) => Math.min(prev, Math.max(1, nextMax)));
+    }
+  };
 
   // Run on-device AI segmentation once per photo when user turns on Background Remover.
   useEffect(() => {
@@ -131,7 +162,7 @@ export function PassportPhotoTool({
 
   useEffect(() => {
     if (!previewCanvasRef.current || !activeSource) return;
-    const previewScale = sheetSize === 'A4' ? 0.28 : 0.42;
+    const previewScale = Math.min(0.45, Math.max(0.18, 960 / layout.sheetHeightPx));
     drawPassportSheet(
       previewCanvasRef.current,
       layout,
@@ -236,13 +267,22 @@ export function PassportPhotoTool({
   };
 
   const quickCounts = Array.from(
-    new Set([4, 6, 8, 12, fullLayout.maxPhotoCount].filter((n) => n <= fullLayout.maxPhotoCount)),
-  ).sort((a, b) => a - b);
+    new Set(
+      [1, 2, 4, 6, 8, 12, fullLayout.maxPhotoCount].filter(
+        (n) => n >= 1 && n <= fullLayout.maxPhotoCount,
+      ),
+    ),
+  )
+    .sort((a, b) => a - b)
+    .slice(0, 6);
+  if (fullLayout.maxPhotoCount > 0 && !quickCounts.includes(fullLayout.maxPhotoCount)) {
+    quickCounts[quickCounts.length - 1] = fullLayout.maxPhotoCount;
+  }
 
   return (
     <div className="tool-panel">
       <p className="muted">
-        Upload one clear photo and arrange print-ready 300-DPI copies automatically. No login required.
+        Upload one clear photo and arrange print-ready 300-DPI copies automatically — passport, stamp, PAN, joint, wallet, 4R–8R, or custom size.
       </p>
 
       {localError && (
@@ -260,7 +300,7 @@ export function PassportPhotoTool({
             accept=".jpg,.jpeg,.png,image/jpeg,image/png"
             onChange={(e) => void handleFileChange(e.target.files?.[0] ?? null)}
           />
-          <span className="upload-title">Tap to choose portrait photo</span>
+          <span className="upload-title">Tap to choose photo</span>
           <span className="upload-hint">JPG, JPEG, or PNG • AI cutout runs privately on your phone</span>
         </label>
       ) : (
@@ -269,7 +309,7 @@ export function PassportPhotoTool({
             <canvas
               ref={previewCanvasRef}
               className="sheet-preview-canvas"
-              aria-label={`Passport photo ${sheetSize} sheet preview showing ${effectiveCopies} photos`}
+              aria-label={`Photo print ${sheetSize} sheet preview showing ${effectiveCopies} photos`}
             />
             <div className="preview-caption tabular">
               {sheetSpec.label} • {effectiveCopies} of {fullLayout.maxPhotoCount} photos • {layout.sheetWidthPx} ×{' '}
@@ -372,9 +412,22 @@ export function PassportPhotoTool({
                 onChange={(e) => {
                   const nextCode = e.target.value;
                   setPresetCode(nextCode);
+                  if (nextCode === CUSTOM_PRESET_CODE) {
+                    const customPreset: PassportPhotoPreset = {
+                      code: CUSTOM_PRESET_CODE,
+                      label: `Custom (${clampedCustomW} × ${clampedCustomH} mm)`,
+                      widthMm: clampedCustomW,
+                      heightMm: clampedCustomH,
+                      defaultBackgroundHex: bgColor,
+                      disclaimer: ACCEPTANCE_DISCLAIMER,
+                    };
+                    ensureFittingSheet(customPreset, sheetSize);
+                    return;
+                  }
                   const nextPreset = presets.find((p) => p.code === nextCode);
                   if (nextPreset) {
                     setBgColor(nextPreset.defaultBackgroundHex);
+                    ensureFittingSheet(nextPreset, sheetSize);
                   }
                 }}
               >
@@ -383,6 +436,7 @@ export function PassportPhotoTool({
                     {p.label}
                   </option>
                 ))}
+                <option value={CUSTOM_PRESET_CODE}>Custom Size (W × H mm)…</option>
               </select>
             </div>
 
@@ -395,17 +449,104 @@ export function PassportPhotoTool({
                 className="select"
                 value={sheetSize}
                 onChange={(e) => {
-                  const next = e.target.value as '4x6' | 'A4';
+                  const next = e.target.value as SheetSizeId;
                   setSheetSize(next);
                   const nextMax = computePassportSheet(preset, SHEET_SPECS[next], 300).maxPhotoCount;
-                  setCopies((prev) => Math.min(prev, nextMax));
+                  setCopies((prev) => Math.min(prev, Math.max(1, nextMax)));
                 }}
               >
-                <option value="4x6">4 × 6 in Photo Sheet</option>
-                <option value="A4">A4 Sheet (210 × 297 mm)</option>
+                {SHEET_ORDER.map((id) => {
+                  const spec = SHEET_SPECS[id];
+                  const fitCount = computePassportSheet(preset, spec, 300).maxPhotoCount;
+                  return (
+                    <option key={id} value={id} disabled={fitCount === 0}>
+                      {spec.label} {fitCount > 0 ? `(up to ${fitCount})` : '(too small)'}
+                    </option>
+                  );
+                })}
               </select>
             </div>
           </div>
+
+          {presetCode === CUSTOM_PRESET_CODE && (
+            <div className="control-card">
+              <div className="control-card-head">
+                <span className="field-label" style={{ margin: 0 }}>
+                  Custom Photo Dimensions (mm)
+                </span>
+                <button
+                  id="btn-photo-swap-dims"
+                  type="button"
+                  className="mini-chip"
+                  onClick={() => {
+                    const prevW = customWidthMm;
+                    const prevH = customHeightMm;
+                    setCustomWidthMm(prevH);
+                    setCustomHeightMm(prevW);
+                    ensureFittingSheet(
+                      {
+                        ...preset,
+                        widthMm: Math.max(15, Math.min(280, prevH)),
+                        heightMm: Math.max(15, Math.min(400, prevW)),
+                      },
+                      sheetSize,
+                    );
+                  }}
+                >
+                  Swap W ↔ H
+                </button>
+              </div>
+              <div className="field-grid">
+                <label className="field" htmlFor="input-photo-custom-w">
+                  <span className="field-label">Width (mm)</span>
+                  <input
+                    id="input-photo-custom-w"
+                    type="number"
+                    className="input"
+                    min={15}
+                    max={280}
+                    step={0.5}
+                    value={customWidthMm}
+                    onChange={(e) => {
+                      const nextW = Number(e.target.value);
+                      setCustomWidthMm(nextW);
+                      if (Number.isFinite(nextW) && nextW >= 15) {
+                        ensureFittingSheet(
+                          { ...preset, widthMm: Math.min(280, nextW) },
+                          sheetSize,
+                        );
+                      }
+                    }}
+                  />
+                </label>
+                <label className="field" htmlFor="input-photo-custom-h">
+                  <span className="field-label">Height (mm)</span>
+                  <input
+                    id="input-photo-custom-h"
+                    type="number"
+                    className="input"
+                    min={15}
+                    max={400}
+                    step={0.5}
+                    value={customHeightMm}
+                    onChange={(e) => {
+                      const nextH = Number(e.target.value);
+                      setCustomHeightMm(nextH);
+                      if (Number.isFinite(nextH) && nextH >= 15) {
+                        ensureFittingSheet(
+                          { ...preset, heightMm: Math.min(400, nextH) },
+                          sheetSize,
+                        );
+                      }
+                    }}
+                  />
+                </label>
+              </div>
+              <span className="estimate-note">
+                Supports 15–280 mm wide × 15–400 mm tall (e.g. 32 × 42, 40 × 50, 100 × 150 mm).
+              </span>
+            </div>
+          )}
 
           <div className="field">
             <span className="field-label">Photos on Sheet ({effectiveCopies})</span>

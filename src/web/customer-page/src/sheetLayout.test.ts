@@ -41,6 +41,41 @@ describe('sheetLayout 300-DPI calculators', () => {
     expect(a4Clamped.photoCount).toBe(a4Full.maxPhotoCount);
   });
 
+  it('supports stamp, PAN, joint, wallet, and borderless 4R-8R photo print sizes across 6 sheets', () => {
+    expect(BUILT_IN_PHOTO_PRESETS.length).toBeGreaterThanOrEqual(15);
+
+    const stamp = BUILT_IN_PHOTO_PRESETS.find((p) => p.code === 'in_stamp_20x25')!;
+    expect(stamp).toBeDefined();
+    const stamp4x6 = computePassportSheet(stamp, SHEET_SPECS['4x6'], 300);
+    expect(stamp4x6.maxPhotoCount).toBe(20);
+
+    const pan = BUILT_IN_PHOTO_PRESETS.find((p) => p.code === 'in_pan_25x35')!;
+    expect(pan).toBeDefined();
+    expect(computePassportSheet(pan, SHEET_SPECS['4x6'], 300).maxPhotoCount).toBe(9);
+
+    const joint = BUILT_IN_PHOTO_PRESETS.find((p) => p.code === 'in_joint_45x35')!;
+    expect(joint).toBeDefined();
+    expect(computePassportSheet(joint, SHEET_SPECS['4x6'], 300).maxPhotoCount).toBe(6);
+
+    // Full-sheet borderless 1-up prints (4R on 4×6, 5R on 5×7, 6R on 6×8, 8R on 8×10).
+    for (const [code, sheetId] of [
+      ['photo_4r_102x152', '4x6'],
+      ['photo_5r_127x178', '5x7'],
+      ['photo_6r_152x203', '6x8'],
+      ['photo_8r_203x254', '8x10'],
+    ] as const) {
+      const p = BUILT_IN_PHOTO_PRESETS.find((item) => item.code === code)!;
+      const layout = computePassportSheet(p, SHEET_SPECS[sheetId], 300);
+      expect(layout.maxPhotoCount).toBe(1);
+      expect(layout.placements[0].xPx).toBe(0);
+      expect(layout.placements[0].yPx).toBe(0);
+    }
+
+    // 4R multi-up on A3 fits 2×2 = 4 photos.
+    const p4r = BUILT_IN_PHOTO_PRESETS.find((item) => item.code === 'photo_4r_102x152')!;
+    expect(computePassportSheet(p4r, SHEET_SPECS.A3, 300).maxPhotoCount).toBe(4);
+  });
+
   it('places ID card front and back starting from top centre on A4 with 16mm gap (and supports vertical centre)', () => {
     const topLayout = computeIdFrontBackA4(85.6, 54.0, 16.0, 300, 'top', 12.0);
     expect(topLayout.sheetWidthPx).toBe(2480);

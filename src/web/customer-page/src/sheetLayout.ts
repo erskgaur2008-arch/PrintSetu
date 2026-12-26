@@ -45,8 +45,12 @@ export interface IdCardSheetLayout {
   backBox: PhotoPlacementPx;
 }
 
+export type SheetSizeId = '4x6' | '5x7' | '6x8' | '8x10' | 'A4' | 'A3';
+
+export const SHEET_ORDER: SheetSizeId[] = ['4x6', '5x7', '6x8', '8x10', 'A4', 'A3'];
+
 export interface SheetSpec {
-  id: 'A4' | '4x6';
+  id: SheetSizeId;
   label: string;
   widthMm: number;
   heightMm: number;
@@ -89,9 +93,105 @@ export const BUILT_IN_PHOTO_PRESETS: PassportPhotoPreset[] = [
     defaultBackgroundHex: '#1D4ED8',
     disclaimer: ACCEPTANCE_DISCLAIMER,
   },
+  {
+    code: 'in_stamp_20x25',
+    label: 'Stamp Size (20 × 25 mm)',
+    widthMm: 20.0,
+    heightMm: 25.0,
+    defaultBackgroundHex: '#FFFFFF',
+    disclaimer: ACCEPTANCE_DISCLAIMER,
+  },
+  {
+    code: 'in_stamp_25x30',
+    label: 'Large Stamp Size (25 × 30 mm)',
+    widthMm: 25.0,
+    heightMm: 30.0,
+    defaultBackgroundHex: '#FFFFFF',
+    disclaimer: ACCEPTANCE_DISCLAIMER,
+  },
+  {
+    code: 'in_pan_25x35',
+    label: 'PAN Card / Form (25 × 35 mm)',
+    widthMm: 25.0,
+    heightMm: 35.0,
+    defaultBackgroundHex: '#FFFFFF',
+    disclaimer: ACCEPTANCE_DISCLAIMER,
+  },
+  {
+    code: 'in_exam_30x40',
+    label: 'Exam / Admit Card (30 × 40 mm)',
+    widthMm: 30.0,
+    heightMm: 40.0,
+    defaultBackgroundHex: '#FFFFFF',
+    disclaimer: ACCEPTANCE_DISCLAIMER,
+  },
+  {
+    code: 'in_dl_35x40',
+    label: 'Driving Licence / Voter ID (35 × 40 mm)',
+    widthMm: 35.0,
+    heightMm: 40.0,
+    defaultBackgroundHex: '#FFFFFF',
+    disclaimer: ACCEPTANCE_DISCLAIMER,
+  },
+  {
+    code: 'in_joint_45x35',
+    label: 'Joint / Couple Photo (45 × 35 mm)',
+    widthMm: 45.0,
+    heightMm: 35.0,
+    defaultBackgroundHex: '#FFFFFF',
+    disclaimer: ACCEPTANCE_DISCLAIMER,
+  },
+  {
+    code: 'in_joint_50x35',
+    label: 'Joint Large Photo (50 × 35 mm)',
+    widthMm: 50.0,
+    heightMm: 35.0,
+    defaultBackgroundHex: '#FFFFFF',
+    disclaimer: ACCEPTANCE_DISCLAIMER,
+  },
+  {
+    code: 'photo_wallet_64x89',
+    label: 'Wallet Size (2.5 × 3.5 in / 63.5 × 88.9 mm)',
+    widthMm: 63.5,
+    heightMm: 88.9,
+    defaultBackgroundHex: '#FFFFFF',
+    disclaimer: ACCEPTANCE_DISCLAIMER,
+  },
+  {
+    code: 'photo_4r_102x152',
+    label: '4R Postcard (4 × 6 in / 101.6 × 152.4 mm)',
+    widthMm: 101.6,
+    heightMm: 152.4,
+    defaultBackgroundHex: '#FFFFFF',
+    disclaimer: ACCEPTANCE_DISCLAIMER,
+  },
+  {
+    code: 'photo_5r_127x178',
+    label: '5R Portrait (5 × 7 in / 127 × 177.8 mm)',
+    widthMm: 127.0,
+    heightMm: 177.8,
+    defaultBackgroundHex: '#FFFFFF',
+    disclaimer: ACCEPTANCE_DISCLAIMER,
+  },
+  {
+    code: 'photo_6r_152x203',
+    label: '6R Frame (6 × 8 in / 152.4 × 203.2 mm)',
+    widthMm: 152.4,
+    heightMm: 203.2,
+    defaultBackgroundHex: '#FFFFFF',
+    disclaimer: ACCEPTANCE_DISCLAIMER,
+  },
+  {
+    code: 'photo_8r_203x254',
+    label: '8R Wall Frame (8 × 10 in / 203.2 × 254 mm)',
+    widthMm: 203.2,
+    heightMm: 254.0,
+    defaultBackgroundHex: '#FFFFFF',
+    disclaimer: ACCEPTANCE_DISCLAIMER,
+  },
 ];
 
-export const SHEET_SPECS: Record<'A4' | '4x6', SheetSpec> = {
+export const SHEET_SPECS: Record<SheetSizeId, SheetSpec> = {
   '4x6': {
     id: '4x6',
     label: '4 × 6 in Photo Sheet',
@@ -100,11 +200,43 @@ export const SHEET_SPECS: Record<'A4' | '4x6', SheetSpec> = {
     marginMm: 4.0,
     gapMm: 3.0,
   },
+  '5x7': {
+    id: '5x7',
+    label: '5 × 7 in Photo Sheet',
+    widthMm: 127.0,
+    heightMm: 177.8,
+    marginMm: 4.0,
+    gapMm: 3.0,
+  },
+  '6x8': {
+    id: '6x8',
+    label: '6 × 8 in Photo Sheet',
+    widthMm: 152.4,
+    heightMm: 203.2,
+    marginMm: 5.0,
+    gapMm: 3.5,
+  },
+  '8x10': {
+    id: '8x10',
+    label: '8 × 10 in Photo Sheet',
+    widthMm: 203.2,
+    heightMm: 254.0,
+    marginMm: 6.0,
+    gapMm: 4.0,
+  },
   A4: {
     id: 'A4',
     label: 'A4 Sheet (210 × 297 mm)',
     widthMm: 210.0,
     heightMm: 297.0,
+    marginMm: 8.0,
+    gapMm: 4.0,
+  },
+  A3: {
+    id: 'A3',
+    label: 'A3 Sheet (297 × 420 mm)',
+    widthMm: 297.0,
+    heightMm: 420.0,
     marginMm: 8.0,
     gapMm: 4.0,
   },
@@ -132,8 +264,16 @@ export function computePassportSheet(
   const usableW = Math.max(0, sheetWidthPx - 2 * marginPx);
   const usableH = Math.max(0, sheetHeightPx - 2 * marginPx);
 
-  const cols = usableW >= photoWPx ? Math.floor((usableW + gapPx) / (photoWPx + gapPx)) : 0;
-  const rows = usableH >= photoHPx ? Math.floor((usableH + gapPx) / (photoHPx + gapPx)) : 0;
+  let cols = usableW >= photoWPx ? Math.floor((usableW + gapPx) / (photoWPx + gapPx)) : 0;
+  let rows = usableH >= photoHPx ? Math.floor((usableH + gapPx) / (photoHPx + gapPx)) : 0;
+
+  // Support exact / borderless full-sheet prints (e.g. 4R on 4×6, 5R on 5×7, 8R on 8×10).
+  const borderlessSingle = (cols === 0 || rows === 0) && photoWPx <= sheetWidthPx && photoHPx <= sheetHeightPx;
+  if (borderlessSingle) {
+    cols = 1;
+    rows = 1;
+  }
+
   const maxPhotoCount = cols * rows;
   const photoCount =
     requestedCopies !== undefined
@@ -143,8 +283,12 @@ export function computePassportSheet(
   // Center the grid neatly on the sheet for clean printing & cutting.
   const gridW = cols > 0 ? cols * photoWPx + (cols - 1) * gapPx : 0;
   const gridH = rows > 0 ? rows * photoHPx + (rows - 1) * gapPx : 0;
-  const startX = Math.max(marginPx, Math.floor((sheetWidthPx - gridW) / 2));
-  const startY = Math.max(marginPx, Math.floor((sheetHeightPx - gridH) / 2));
+  const startX = borderlessSingle
+    ? Math.max(0, Math.floor((sheetWidthPx - photoWPx) / 2))
+    : Math.max(marginPx, Math.floor((sheetWidthPx - gridW) / 2));
+  const startY = borderlessSingle
+    ? Math.max(0, Math.floor((sheetHeightPx - photoHPx) / 2))
+    : Math.max(marginPx, Math.floor((sheetHeightPx - gridH) / 2));
 
   const placements: PhotoPlacementPx[] = [];
   for (let i = 0; i < photoCount; i += 1) {
