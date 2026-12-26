@@ -1,0 +1,14 @@
+{
+  "name": "printsetu-relay",
+  "private": true,
+  "version": "0.2.1",
+  "type": "module",
+  "description": "Optional zero-knowledge E2EE 4G/5G remote print envelope relay for PrintSetu Enterprise shops.",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node relay.js",
+    "test": "node --test relay.test.js"
+  }
+}

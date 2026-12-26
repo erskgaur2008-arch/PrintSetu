@@ -16,6 +16,11 @@ android {
         versionName = "0.2.0"
     }
 
+    val isPlayStore = (project.findProperty("playstore") as? String)?.equals("true", ignoreCase = true) == true
+    if (isPlayStore) {
+        sourceSets.getByName("release").manifest.srcFile("src/play/AndroidManifest.xml")
+    }
+
     val keystorePath = System.getenv("PRINTSETU_KEYSTORE_PATH")
     val keystorePassword = System.getenv("PRINTSETU_KEYSTORE_PASSWORD")
     val keyAliasName = System.getenv("PRINTSETU_KEY_ALIAS")

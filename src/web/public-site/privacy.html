@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy Policy — PrintSetu</title>
+    <meta
+      name="description"
+      content="Privacy policy for PrintSetu local-first printing software, Customer QR page, Shop Studio, and Android staff apps."
+    />
+    <link rel="icon" type="image/svg+xml" href="./assets/printsetu-mark.svg" />
+    <link rel="stylesheet" href="./styles.css" />
+    <style>
+      .policy-shell { max-width: 820px; margin: 0 auto; padding: 48px 20px 72px; }
+      .policy-card { background: #fff; border: 1px solid #d9e5e2; border-radius: 16px; padding: 32px; box-shadow: 0 8px 24px rgba(11, 31, 28, 0.05); }
+      .policy-card h1 { font-size: 2rem; margin: 0 0 8px; }
+      .policy-meta { color: #526864; font-size: 0.92rem; margin-bottom: 24px; }
+      .policy-card h2 { font-size: 1.2rem; margin: 26px 0 8px; color: #0f5f56; }
+      .policy-card p, .policy-card li { line-height: 1.68; color: #243633; }
+      .policy-card ul { padding-left: 20px; margin: 8px 0 12px; }
+      .policy-back { display: inline-block; margin-bottom: 18px; color: #0f5f56; font-weight: 600; text-decoration: none; }
+    </style>
+  </head>
+  <body>
+    <main class="policy-shell">
+      <a href="./" class="policy-back">← Back to PrintSetu</a>
+      <article class="policy-card">
+        <h1>Privacy Policy</h1>
+        <p class="policy-meta">Effective date: December 26, 2026 • Applies to PrintSetu Windows PC Software, Customer QR Page, Shop Studio, Shop Counter App, and Shop Admin App.</p>
+
+        <h2>1. Local-First Design</h2>
+        <p>
+          PrintSetu is designed so walk-in customers do <strong>not</strong> need to create an account or install any app.
+          Documents, passport photos, ID card scans, and signatures processed through the Customer QR page and local Windows print server stay on the user's device or the shop's local Windows PC inside an isolated local vault outside public web directories.
+        </p>
+
+        <h2>2. Files &amp; Automatic Retention</h2>
+        <ul>
+          <li>Customer image tools (Passport Photo AI background removal, ID Card cropping, PDF compression, Batch Name/Date photos, Signature cropping) run locally in the browser.</li>
+          <li>Print job files sent to a shop's local PrintSetu Windows server are stored only for fulfilling that print order and are automatically purged based on the shop's retention setting (default: 24 hours after completion).</li>
+          <li>PrintSetu's optional cloud backend does <strong>not</strong> store customer documents, photos, or printed files.</li>
+        </ul>
+
+        <h2>3. Information Collected by Shop Staff Apps</h2>
+        <ul>
+          <li><strong>Local Wi-Fi pairing &amp; authentication:</strong> Shop Counter and Shop Admin Android apps communicate over encrypted HTTPS with the shop's local PrintSetu PC server using scoped device tokens.</li>
+          <li><strong>Optional Shop Cloud Sync:</strong> If a shop enables cloud login/sync, only non-PII operational metrics (printer status labels, job counts, daily totals in INR, and subscription status) are stored in PrintSetu Cloud to power the Shop Dashboard.</li>
+          <li><strong>App Updates:</strong> Direct-download APK builds check official PrintSetu GitHub Releases over HTTPS and verify SHA-256 checksums before prompting installation. Google Play builds receive updates exclusively through Google Play.</li>
+        </ul>
+
+        <h2>4. Android Permissions</h2>
+        <ul>
+          <li><strong>Internet:</strong> Required to connect to the shop's local PrintSetu server over Wi-Fi, optional cloud status checks, and update checks.</li>
+          <li><strong>Install Unknown Apps (direct-download APKs only):</strong> Used solely to install user-approved, SHA-256-verified PrintSetu updates. This permission is removed in Google Play Store builds.</li>
+          <li>PrintSetu staff apps do not request access to your contacts, SMS, call logs, or background location.</li>
+        </ul>
+
+        <h2>5. Data Sharing &amp; Security</h2>
+        <p>
+          We do not sell, rent, or trade user data or show third-party advertisements. Shop passwords are stored using salted <code>scrypt</code> hashes, session tokens are SHA-256 hashed, and local SQLite backups support AES-256-GCM encryption.
+        </p>
+
+        <h2>6. Data Deletion &amp; Contact</h2>
+        <p>
+          Shop owners can delete local print jobs and backups directly on their Windows PC at any time. To request deletion of a shop cloud account or raise a privacy question, contact the PrintSetu administrator at
+          <a href="https://github.com/erskgaur2008-arch/PrintSetu/issues" target="_blank" rel="noopener noreferrer">PrintSetu Support (GitHub)</a>
+          or email <strong>erskgaur2008@gmail.com</strong>.
+        </p>
+      </article>
+    </main>
+  </body>
+</html>
