@@ -8,9 +8,12 @@ import {
   fetchPublicShop,
   uploadDocumentWithProgress,
 } from './api';
+import { BatchPhotoTool } from './BatchPhotoTool';
 import { DocumentScanPanel, type DocumentScanOptions } from './DocumentScanPanel';
+import { FileCompressorTool } from './FileCompressorTool';
 import { IdCardTool } from './IdCardTool';
 import { PassportPhotoTool } from './PassportPhotoTool';
+import { SignatureTool } from './SignatureTool';
 import { IS_STATIC_PREVIEW } from './previewMode';
 import { BUILT_IN_PHOTO_PRESETS, canvasToPngFile, type PassportPhotoPreset } from './sheetLayout';
 import {
@@ -39,7 +42,7 @@ interface SavedActiveJob {
 }
 
 type WorkflowStep = 'upload' | 'quote' | 'receipt';
-type ToolMode = 'document' | 'passport' | 'id_card';
+type ToolMode = 'document' | 'passport' | 'id_card' | 'batch_photo' | 'compressor' | 'signature';
 
 const SESSION_KEY = 'printsetu_active_job_v1';
 const ACCEPTED_TYPES = ['.pdf', '.jpg', '.jpeg', '.png'];
@@ -526,6 +529,45 @@ export function App() {
             >
               ID Card A4
             </button>
+            <button
+              id="tab-batch-photo"
+              type="button"
+              role="tab"
+              aria-selected={toolMode === 'batch_photo'}
+              className={`mode-tab ${toolMode === 'batch_photo' ? 'active' : ''}`}
+              onClick={() => {
+                setError(null);
+                setToolMode('batch_photo');
+              }}
+            >
+              Name &amp; Date
+            </button>
+            <button
+              id="tab-compressor"
+              type="button"
+              role="tab"
+              aria-selected={toolMode === 'compressor'}
+              className={`mode-tab ${toolMode === 'compressor' ? 'active' : ''}`}
+              onClick={() => {
+                setError(null);
+                setToolMode('compressor');
+              }}
+            >
+              KB Compressor
+            </button>
+            <button
+              id="tab-signature"
+              type="button"
+              role="tab"
+              aria-selected={toolMode === 'signature'}
+              className={`mode-tab ${toolMode === 'signature' ? 'active' : ''}`}
+              onClick={() => {
+                setError(null);
+                setToolMode('signature');
+              }}
+            >
+              Signature
+            </button>
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -533,8 +575,14 @@ export function App() {
               {toolMode === 'document'
                 ? 'Upload Document'
                 : toolMode === 'passport'
-                  ? 'Passport Size Photo'
-                  : 'ID Card Front + Back'}
+                  ? 'Photo Print & Sizes'
+                  : toolMode === 'id_card'
+                    ? 'ID Card Front + Back'
+                    : toolMode === 'batch_photo'
+                      ? 'Batch Name & Date Photo'
+                      : toolMode === 'compressor'
+                        ? 'File Compressor (KB)'
+                        : 'Signature Crop & Compress'}
             </h2>
             <button
               id="btn-toggle-rates"
@@ -582,6 +630,12 @@ export function App() {
               onSheetReady={handleSheetReady}
             />
           )}
+
+          {toolMode === 'batch_photo' && <BatchPhotoTool />}
+
+          {toolMode === 'compressor' && <FileCompressorTool />}
+
+          {toolMode === 'signature' && <SignatureTool />}
 
           {toolMode === 'document' && (
             <>

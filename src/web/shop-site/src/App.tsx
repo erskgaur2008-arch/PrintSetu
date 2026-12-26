@@ -20,7 +20,7 @@ import {
   type StaffToolId,
 } from './dashboard/types';
 
-const VALID_TOOLS: StaffToolId[] = ['pdf', 'scan', 'enhance', 'resume', 'passport', 'idcard'];
+const VALID_TOOLS: StaffToolId[] = ['pdf', 'scan', 'enhance', 'resume', 'passport', 'idcard', 'batch', 'compress', 'signature'];
 
 function readInitialTool(): StaffToolId | null {
   if (typeof window === 'undefined') return null;

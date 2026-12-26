@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { formatMoney } from '../config';
+import { BatchPhotoTool } from '../tools/BatchPhotoTool';
 import { EnhanceTool } from '../tools/EnhanceTool';
+import { FileCompressorTool } from '../tools/FileCompressorTool';
 import { IdCardTool } from '../tools/IdCardTool';
 import { PassportPhotoTool } from '../tools/PassportPhotoTool';
 import { PdfEditorTool } from '../tools/PdfEditorTool';
 import { ResumeMakerTool } from '../tools/ResumeMakerTool';
 import { ScanModeTool } from '../tools/ScanModeTool';
+import { SignatureTool } from '../tools/SignatureTool';
 import { BUILT_IN_PHOTO_PRESETS } from '../tools/sheetLayout';
 import type { ShopSiteConfig } from '../types';
 import {
@@ -32,6 +35,9 @@ const TOOL_TABS: Array<{ id: StaffToolId; label: string }> = [
   { id: 'resume', label: 'Resume Maker' },
   { id: 'passport', label: 'Passport Photo' },
   { id: 'idcard', label: 'ID Card A4' },
+  { id: 'batch', label: 'Batch Name/Date' },
+  { id: 'compress', label: 'KB Compressor' },
+  { id: 'signature', label: 'Signature' },
 ];
 
 interface ShopDashboardProps {
@@ -707,6 +713,9 @@ export function ShopDashboard({
                   onSheetReady={handleDownloadGeneratedSheet}
                 />
               )}
+              {activeTool === 'batch' && <BatchPhotoTool />}
+              {activeTool === 'compress' && <FileCompressorTool />}
+              {activeTool === 'signature' && <SignatureTool />}
             </div>
           </div>
         </section>
