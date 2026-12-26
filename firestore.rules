@@ -1,0 +1,76 @@
+rules_version = '2';
+
+// Assumed Data Model (Database: printsetu-admin-db, Cloud Run backend uses firebase-admin):
+// - /shops/{shopId}: Managed PrintSetu shop records owned by a Super Admin.
+//   Fields: id (string<=80), ownerId (string<=128, immutable), slug (string<=80),
+//           name (string<=120), ownerName (string<=120), phone (string<=40),
+//           email (string<=160), city (string<=120), planCode (string<=40),
+//           startedAtIso (string<=20), expiresAtIso (string<=20), graceDays (int 0..90),
+//           maxCounters (int 1..100), maxPrinters (int 1..200), suspended (bool),
+//           notes (string<=1000), optional lastLicenseId/lastIssuedAtIso/lastLicenseToken,
+//           updatedAt (string<=40).
+// - /plans/{planId}: INR subscription plan definitions owned by a Super Admin.
+//   Fields: id (string<=64), ownerId (string<=128, immutable), code (string<=40),
+//           name (string<=80), priceMonthlyInr (int), durationDays (int), graceDays (int),
+//           maxCounters (int), maxPrinters (int), features (list<=20), description (string<=400),
+//           updatedAt (string<=40).
+// - /audit_logs/{entryId}: Append-only audit entries owned by a Super Admin.
+//   Fields: id (string<=80), ownerId (string<=128, immutable), timestampIso (string<=40),
+//           action (string<=60), target (string<=120), details (string<=500).
+// - /admin_meta/{uid}: Admin profile & public ECDSA SPKI key metadata (never private keys).
+//   Fields: ownerId (string<=128), name (string<=120), email (string<=160),
+//           keyId (string<=40), publicKeySpkiBase64 (string<=512), updatedAt (string<=40).
+// - /shop_status_public/{shopId}: Server-only minimal non-PII status projection queried by
+//   PrintSetu Windows shop servers exclusively through GET /api/v1/public/license-status.
+//
+// Access Matrix (All writes are performed strictly server-side via verified Admin SDK routes):
+// - /shops/{shopId}: get, list -> signed-in owner (resource.data.ownerId == request.auth.uid);
+//                    create, update, delete -> server only (false).
+// - /plans/{planId}: get, list -> signed-in owner (resource.data.ownerId == request.auth.uid);
+//                    create, update, delete -> server only (false).
+// - /audit_logs/{entryId}: get, list -> signed-in owner (resource.data.ownerId == request.auth.uid);
+//                          create, update, delete -> server only (false).
+// - /admin_meta/{uid}: get -> signed-in matching uid (request.auth.uid == uid);
+//                      list, create, update, delete -> server only (false).
+// - /shop_status_public/{shopId}: get, list, create, update, delete -> server only (false).
+// - All other paths: denied by default.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /shops/{shopId} {
+      allow get, list: if isDocOwner();
+      allow create, update, delete: if false;
+    }
+
+    match /plans/{planId} {
+      allow get, list: if isDocOwner();
+      allow create, update, delete: if false;
+    }
+
+    match /audit_logs/{entryId} {
+      allow get, list: if isDocOwner();
+      allow create, update, delete: if false;
+    }
+
+    match /admin_meta/{uid} {
+      allow get: if isAuthenticated() && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+
+    match /shop_status_public/{shopId} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

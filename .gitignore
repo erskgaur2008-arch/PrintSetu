@@ -82,6 +82,7 @@ captures/
 *.jks
 *.keystore
 google-services.json
+firebase-applet-config.json
 firebase-debug.log
 
 # Local databases, vaults & runtime data
