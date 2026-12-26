@@ -1,19 +1,25 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using PrintSetu.Contracts;
+using PrintSetu.Core;
 
 namespace PrintSetu.Desktop;
 
 public partial class MainWindow : Window
 {
     private readonly LocalServiceIpcClient _ipcClient = new();
+    private readonly AppUpdateService _updateService = new();
     private readonly DispatcherTimer _pollTimer;
     private bool _settingsLoaded;
+    private bool _startupUpdateChecked;
     private int _currentBindPort = 5140;
+    private string _currentVersion = "0.1.0";
+    private AppUpdateInfo? _latestUpdate;
 
     public MainWindow()
     {
@@ -29,6 +35,11 @@ public partial class MainWindow : Window
         {
             await RefreshAsync(loadSettingsIntoForm: true);
             _pollTimer.Start();
+            if (!_startupUpdateChecked)
+            {
+                _startupUpdateChecked = true;
+                await CheckForUpdatesAsync(silentOnError: true);
+            }
         };
         Closed += (_, _) => _pollTimer.Stop();
     }
@@ -66,6 +77,11 @@ public partial class MainWindow : Window
             DatabaseStatusText.Text = health.DatabaseStatus;
             VaultStatusText.Text = health.VaultStatus;
             VersionPidText.Text = $"{diag.ServiceVersion} (PID {diag.ProcessId})";
+            if (!string.IsNullOrWhiteSpace(diag.ServiceVersion))
+            {
+                _currentVersion = diag.ServiceVersion;
+                UpdateCurrentVersionText.Text = $"v{_currentVersion}";
+            }
             UptimeText.Text = FormatUptime(diag.UptimeSeconds);
             EndpointText.Text = diag.BindEndpoint;
             PipeText.Text = diag.PipeName;
@@ -569,6 +585,157 @@ public partial class MainWindow : Window
     {
         SettingsMessageText.Foreground = new SolidColorBrush(Color.FromRgb(180, 35, 24));
         SettingsMessageText.Text = message;
+    }
+
+    private async void CheckUpdatesButton_Click(object sender, RoutedEventArgs e)
+    {
+        await CheckForUpdatesAsync(silentOnError: false);
+    }
+
+    private async Task CheckForUpdatesAsync(bool silentOnError)
+    {
+        CheckUpdatesButton.IsEnabled = false;
+        UpdateStatusText.Foreground = Brushes.DimGray;
+        UpdateStatusText.Text = "Checking official PrintSetu releases...";
+        UpdateCurrentVersionText.Text = $"v{_currentVersion}";
+
+        try
+        {
+            AppUpdateInfo info = await _updateService.CheckForUpdateAsync(_currentVersion);
+            _latestUpdate = info;
+
+            UpdateLatestVersionText.Text = info.TagName + (info.IsPreRelease ? " (preview)" : string.Empty);
+            UpdateAssetSizeText.Text = info.AssetSizeBytes > 0
+                ? $"{info.AssetSizeBytes / (1024d * 1024d):F1} MB"
+                : "Unknown";
+            UpdateSha256Text.Text = string.IsNullOrWhiteSpace(info.ExpectedSha256)
+                ? "Unavailable"
+                : info.ExpectedSha256;
+            UpdateNotesText.Text = string.IsNullOrWhiteSpace(info.ReleaseNotes)
+                ? "No release notes provided."
+                : info.ReleaseNotes;
+            OpenReleasePageButton.IsEnabled = AppUpdateService.ValidateHttpsDownloadUrl(info.ReleasePageUrl);
+
+            if (info.IsUpdateAvailable)
+            {
+                HeaderUpdateBadge.Visibility = Visibility.Visible;
+                HeaderUpdateBadgeText.Text = $"Update {info.TagName}";
+                UpdateBadge.Background = new SolidColorBrush(Color.FromRgb(209, 231, 221));
+                UpdateBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(15, 81, 50));
+                UpdateBadgeText.Text = "Update available";
+                UpdateStatusText.Foreground = new SolidColorBrush(Color.FromRgb(15, 81, 50));
+                UpdateStatusText.Text = info.StatusMessage;
+                InstallUpdateButton.IsEnabled = !string.IsNullOrWhiteSpace(info.DownloadUrl) &&
+                    !string.IsNullOrWhiteSpace(info.ExpectedSha256);
+            }
+            else
+            {
+                HeaderUpdateBadge.Visibility = Visibility.Collapsed;
+                UpdateBadge.Background = new SolidColorBrush(Color.FromRgb(233, 236, 239));
+                UpdateBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(73, 80, 87));
+                UpdateBadgeText.Text = "Up to date";
+                UpdateStatusText.Foreground = new SolidColorBrush(Color.FromRgb(73, 80, 87));
+                UpdateStatusText.Text = info.StatusMessage;
+                InstallUpdateButton.IsEnabled = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            if (silentOnError)
+            {
+                UpdateStatusText.Text = "Offline — click Check for Updates when internet is available.";
+            }
+            else
+            {
+                UpdateBadge.Background = new SolidColorBrush(Color.FromRgb(255, 243, 205));
+                UpdateBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(146, 64, 14));
+                UpdateBadgeText.Text = "Offline";
+                UpdateStatusText.Foreground = new SolidColorBrush(Color.FromRgb(146, 64, 14));
+                UpdateStatusText.Text = $"Could not check for updates ({ex.Message}).";
+            }
+        }
+        finally
+        {
+            CheckUpdatesButton.IsEnabled = true;
+        }
+    }
+
+    private async void InstallUpdateButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_latestUpdate is null || !_latestUpdate.IsUpdateAvailable)
+        {
+            return;
+        }
+
+        MessageBoxResult confirm = MessageBox.Show(
+            this,
+            $"Download and verify PrintSetu {_latestUpdate.TagName}?\n\n" +
+            "Your SQLite database, printers, and document vault are preserved automatically during upgrade.",
+            "Install PrintSetu Update",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Information);
+        if (confirm != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        CheckUpdatesButton.IsEnabled = false;
+        InstallUpdateButton.IsEnabled = false;
+        UpdateProgressBar.Value = 0;
+        UpdateProgressBar.Visibility = Visibility.Visible;
+        UpdateStatusText.Foreground = Brushes.DimGray;
+        UpdateStatusText.Text = "Downloading and verifying SHA-256 checksum...";
+
+        try
+        {
+            Progress<double> progress = new(p => UpdateProgressBar.Value = Math.Round(p * 100));
+            string verifiedMsiPath = await _updateService.DownloadAndVerifyAsync(
+                _latestUpdate,
+                AppUpdateService.GetSafeUpdateDirectory(),
+                progress);
+
+            UpdateStatusText.Foreground = new SolidColorBrush(Color.FromRgb(15, 81, 50));
+            UpdateStatusText.Text = $"SHA-256 verified! Launching Windows Installer ({Path.GetFileName(verifiedMsiPath)})...";
+
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "msiexec.exe",
+                Arguments = $"/i \"{verifiedMsiPath}\"",
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception ex)
+        {
+            UpdateStatusText.Foreground = new SolidColorBrush(Color.FromRgb(180, 35, 24));
+            UpdateStatusText.Text = $"Update failed: {ex.Message}";
+            InstallUpdateButton.IsEnabled = true;
+        }
+        finally
+        {
+            CheckUpdatesButton.IsEnabled = true;
+        }
+    }
+
+    private void OpenReleasePageButton_Click(object sender, RoutedEventArgs e)
+    {
+        string url = _latestUpdate?.ReleasePageUrl ?? "https://github.com/erskgaur2008-arch/PrintSetu/releases";
+        if (!AppUpdateService.ValidateHttpsDownloadUrl(url))
+        {
+            return;
+        }
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = url,
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception ex)
+        {
+            UpdateStatusText.Foreground = new SolidColorBrush(Color.FromRgb(180, 35, 24));
+            UpdateStatusText.Text = $"Could not open browser ({ex.Message}).";
+        }
     }
 
     private static string FormatUptime(long uptimeSeconds)

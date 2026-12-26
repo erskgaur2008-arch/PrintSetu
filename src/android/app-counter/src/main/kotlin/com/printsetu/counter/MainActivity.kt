@@ -216,6 +216,8 @@ private fun CounterScreen() {
                     }
                 }
             }
+
+            AppUpdateSection()
         }
     }
 }

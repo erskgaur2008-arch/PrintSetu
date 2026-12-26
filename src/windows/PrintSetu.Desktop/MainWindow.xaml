@@ -28,6 +28,9 @@
       </StackPanel>
 
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+        <Border x:Name="HeaderUpdateBadge" CornerRadius="12" Padding="12,5" Background="#D1E7DD" Margin="0,0,10,0" Visibility="Collapsed">
+          <TextBlock x:Name="HeaderUpdateBadgeText" Text="Update available" FontWeight="SemiBold" FontSize="12" Foreground="#0F5132" />
+        </Border>
         <Border x:Name="StatusBadge" CornerRadius="12" Padding="12,5" Background="#E9ECEF" Margin="0,0,10,0">
           <TextBlock x:Name="StatusBadgeText" Text="Connecting..." FontWeight="SemiBold" FontSize="12" Foreground="#495057" />
         </Border>
@@ -467,6 +470,68 @@
               </StackPanel>
             </Border>
           </Grid>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- Tab 5: In-App Updates -->
+      <TabItem x:Name="UpdatesTabItem" Header="  Updates  " FontWeight="SemiBold">
+        <ScrollViewer Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
+          <Border Background="White" BorderBrush="#DDE2E7" BorderThickness="1" CornerRadius="6" Padding="18">
+            <StackPanel>
+              <DockPanel Margin="0,0,0,10">
+                <TextBlock DockPanel.Dock="Left" Text="Application Updates" FontSize="16" FontWeight="SemiBold" Foreground="#17212B" VerticalAlignment="Center" />
+                <Border x:Name="UpdateBadge" DockPanel.Dock="Right" CornerRadius="12" Padding="12,4" Background="#E9ECEF">
+                  <TextBlock x:Name="UpdateBadgeText" Text="Not checked" FontSize="12" FontWeight="SemiBold" Foreground="#495057" />
+                </Border>
+              </DockPanel>
+
+              <TextBlock Text="Checks official PrintSetu GitHub Releases over HTTPS and verifies every installer against SHA256SUMS.txt before opening Windows Installer. Upgrading preserves your SQLite database, printers, and document vault."
+                         FontSize="12" FontWeight="Normal" Foreground="#5A6774" TextWrapping="Wrap" Margin="0,0,0,14" />
+
+              <Grid Margin="0,0,0,14">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="150" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="140" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="Installed Version" Foreground="#5A6774" FontWeight="Normal" Margin="0,3" />
+                <TextBlock x:Name="UpdateCurrentVersionText" Grid.Row="0" Grid.Column="1" Text="v0.1.0" FontWeight="Medium" Margin="0,3" />
+                <TextBlock Grid.Row="0" Grid.Column="2" Text="Latest Release" Foreground="#5A6774" FontWeight="Normal" Margin="0,3" />
+                <TextBlock x:Name="UpdateLatestVersionText" Grid.Row="0" Grid.Column="3" Text="—" FontWeight="Medium" Margin="0,3" />
+
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="Installer Size" Foreground="#5A6774" FontWeight="Normal" Margin="0,3" />
+                <TextBlock x:Name="UpdateAssetSizeText" Grid.Row="1" Grid.Column="1" Text="—" FontWeight="Normal" Margin="0,3" />
+                <TextBlock Grid.Row="1" Grid.Column="2" Text="SHA-256 Checksum" Foreground="#5A6774" FontWeight="Normal" Margin="0,3" />
+                <TextBlock x:Name="UpdateSha256Text" Grid.Row="1" Grid.Column="3" Text="—" FontFamily="Consolas" FontSize="11" FontWeight="Normal" TextTrimming="CharacterEllipsis" Margin="0,3" />
+              </Grid>
+
+              <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                <Button x:Name="CheckUpdatesButton" Content="Check for Updates" Padding="14,8" Margin="0,0,10,0"
+                        Background="#0F5C52" Foreground="White" FontWeight="SemiBold"
+                        BorderThickness="0" Click="CheckUpdatesButton_Click" />
+                <Button x:Name="InstallUpdateButton" Content="Download &amp; Install Update" Padding="14,8" Margin="0,0,10,0"
+                        Background="#0D6EFD" Foreground="White" FontWeight="SemiBold"
+                        BorderThickness="0" IsEnabled="False" Click="InstallUpdateButton_Click" />
+                <Button x:Name="OpenReleasePageButton" Content="Open Release Page" Padding="14,8"
+                        IsEnabled="False" Click="OpenReleasePageButton_Click" />
+              </StackPanel>
+
+              <ProgressBar x:Name="UpdateProgressBar" Height="10" Minimum="0" Maximum="100" Value="0" Visibility="Collapsed" Margin="0,0,0,8" />
+              <TextBlock x:Name="UpdateStatusText" FontSize="12" FontWeight="Normal" Foreground="#495057" TextWrapping="Wrap" Margin="0,0,0,12" />
+
+              <TextBlock Text="Release Notes" FontSize="13" FontWeight="SemiBold" Foreground="#17212B" Margin="0,0,0,6" />
+              <Border Background="#F8F9FA" BorderBrush="#E5E8EB" BorderThickness="1" CornerRadius="4" Padding="12">
+                <TextBlock x:Name="UpdateNotesText" Text="Click Check for Updates to view release notes."
+                           FontSize="12" FontWeight="Normal" Foreground="#495057" TextWrapping="Wrap" />
+              </Border>
+            </StackPanel>
+          </Border>
         </ScrollViewer>
       </TabItem>
     </TabControl>

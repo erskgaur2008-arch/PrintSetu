@@ -406,6 +406,10 @@ private fun SuperAdminScreen(storage: SuperAdminStorage) {
                         },
                     )
                 }
+
+                if (selectedTab == 2) {
+                    AppUpdateSection()
+                }
             }
         }
     }
