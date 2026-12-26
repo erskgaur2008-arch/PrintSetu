@@ -105,6 +105,26 @@ object AppUpdateClient {
         return map
     }
 
+    /**
+     * Converts basic GitHub Release Markdown into clean plain text suitable for compact mobile cards.
+     */
+    fun formatReleaseNotes(raw: String?, maxChars: Int = 400): String {
+        if (raw.isNullOrBlank()) return ""
+        val lines = raw.replace("\r\n", "\n").lineSequence().map { rawLine ->
+            var line = rawLine.trim()
+            if (line.isEmpty()) return@map ""
+            line = line.replace(Regex("^#{1,6}\\s+"), "")
+            line = line.replace(Regex("^>\\s*"), "")
+            line = line.replace(Regex("^[-*]\\s+"), "• ")
+            line = line.replace(Regex("\\[([^\\]]+)]\\([^)]+\\)"), "$1")
+            line = line.replace("**", "").replace("__", "").replace("`", "")
+            line.trimEnd()
+        }
+        val cleaned = lines.joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trim()
+        if (maxChars <= 0 || cleaned.length <= maxChars) return cleaned
+        return cleaned.take((maxChars - 1).coerceAtLeast(1)).trimEnd() + "…"
+    }
+
     fun parseLatestRelease(
         releasesJson: String,
         currentVersion: String,
