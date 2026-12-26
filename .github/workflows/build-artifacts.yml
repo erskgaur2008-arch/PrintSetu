@@ -213,11 +213,12 @@ jobs:
       - name: Assemble debug APKs and compute checksums
         run: |
           cd src/android
-          gradle --no-daemon :app-counter:assembleDebug :app-admin:assembleDebug
+          gradle --no-daemon :app-counter:assembleDebug :app-admin:assembleDebug :app-superadmin:assembleDebug
           cd ../..
           mkdir -p artifacts/android
           cp src/android/app-counter/build/outputs/apk/debug/app-counter-debug.apk artifacts/android/
           cp src/android/app-admin/build/outputs/apk/debug/app-admin-debug.apk artifacts/android/
+          cp src/android/app-superadmin/build/outputs/apk/debug/app-superadmin-debug.apk artifacts/android/
           (cd artifacts/android && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
       - name: Upload Android debug APK artifacts
