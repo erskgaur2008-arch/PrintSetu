@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_IMAGE_ADJUSTMENTS,
+  applyImageAdjustmentsImageData,
   detectDocumentQuadFromImageData,
   enhanceDocumentImageData,
   removePassportBackgroundImageData,
@@ -131,5 +133,31 @@ describe('imageProcessing pure client-side algorithms', () => {
     expect(res.imageData.data[centerIdx + 1]).toBe(160);
     expect(res.imageData.data[centerIdx + 2]).toBe(130);
     expect(res.removedRatio).toBeGreaterThan(0.7);
+  });
+
+  it('applies manual brightness, contrast, and unsharp-mask sharpening deterministically', () => {
+    const img = createBuffer(16, 16, [100, 100, 100]);
+    fillRect(img, 6, 6, 10, 10, [140, 140, 140]);
+
+    // Zero settings return exact original image.
+    const unchanged = applyImageAdjustmentsImageData(img, DEFAULT_IMAGE_ADJUSTMENTS);
+    expect(unchanged).toBe(img);
+
+    // Positive brightness lifts dark/mid values.
+    const brighter = applyImageAdjustmentsImageData(img, { brightness: 30, contrast: 0, sharpness: 0 });
+    expect(brighter.data[0]).toBeGreaterThan(150);
+
+    // Positive contrast spreads dark & light tones further apart.
+    const contrasted = applyImageAdjustmentsImageData(img, { brightness: 0, contrast: 40, sharpness: 0 });
+    const bgVal = contrasted.data[0];
+    const fgVal = contrasted.data[(8 * 16 + 8) * 4];
+    expect(fgVal - bgVal).toBeGreaterThan(40);
+
+    // Positive sharpness amplifies edge step between adjacent background and foreground pixels.
+    const sharp = applyImageAdjustmentsImageData(img, { brightness: 0, contrast: 0, sharpness: 80 });
+    const edgeOut = sharp.data[(8 * 16 + 5) * 4]; // background pixel next to bright edge
+    const edgeIn = sharp.data[(8 * 16 + 6) * 4]; // foreground pixel right at bright edge
+    expect(edgeOut).toBeLessThan(100);
+    expect(edgeIn).toBeGreaterThan(140);
   });
 });

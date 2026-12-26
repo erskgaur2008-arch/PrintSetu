@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { autoEnhanceCanvas, detectIdCardQuad, type CardOrientation } from './idCardDetector';
 import {
+  DEFAULT_IMAGE_ADJUSTMENTS,
+  applyImageAdjustmentsCanvas,
   imageToCanvas,
   warpCanvasWithQuad,
-  type DocumentEnhanceMode,
   type DocumentQuad,
+  type ImageAdjustments,
 } from './imageProcessing';
 import { QuadCropEditor, createAspectFrameQuad } from './QuadCropEditor';
 import type { PrintConfig } from './types';
@@ -15,6 +17,31 @@ import {
   loadImageElement,
   type PhotoFraming,
 } from './sheetLayout';
+
+function toGrayscaleCanvas(sourceCanvas: HTMLCanvasElement): HTMLCanvasElement {
+  const out = document.createElement('canvas');
+  out.width = sourceCanvas.width;
+  out.height = sourceCanvas.height;
+  const ctx = out.getContext('2d');
+  if (!ctx) return sourceCanvas;
+  ctx.drawImage(sourceCanvas, 0, 0);
+  const img = ctx.getImageData(0, 0, out.width, out.height);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const g = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+    d[i] = g;
+    d[i + 1] = g;
+    d[i + 2] = g;
+  }
+  ctx.putImageData(img, 0, 0);
+  return out;
+}
+
+const CRISP_XEROX_PRESET: ImageAdjustments = {
+  brightness: 15,
+  contrast: 20,
+  sharpness: 40,
+};
 
 interface IdCardToolProps {
   availablePaperSizes: string[];
@@ -66,6 +93,8 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
   const [editingSide, setEditingSide] = useState<'front' | 'back' | null>(null);
   const [grayscale, setGrayscale] = useState(true);
   const [enhanceScan, setEnhanceScan] = useState(true);
+  const [whiteBgScan, setWhiteBgScan] = useState(false);
+  const [adjustments, setAdjustments] = useState<ImageAdjustments>(DEFAULT_IMAGE_ADJUSTMENTS);
   const [cardSizeKey, setCardSizeKey] = useState<'standard' | 'large'>('standard');
   const [cardOrientation, setCardOrientation] = useState<'landscape' | 'portrait'>('landscape');
   const [verticalAlign, setVerticalAlign] = useState<'top' | 'center'>('top');
@@ -84,12 +113,6 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
     [cardWidthMm, cardHeightMm, verticalAlign],
   );
 
-  const enhanceMode: DocumentEnhanceMode = enhanceScan
-    ? grayscale
-      ? 'bw_scan'
-      : 'colour_boost'
-    : 'none';
-
   const frontBase = useMemo(() => {
     if (!front.img) return null;
     const raw = imageToCanvas(front.img, front.rotationDeg, 1200);
@@ -102,17 +125,35 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
     return { canvas: raw, dataUrl: raw.toDataURL('image/jpeg', 0.9) };
   }, [back.img, back.rotationDeg]);
 
-  const warpedFront = useMemo(() => {
-    if (!frontBase) return null;
-    const leveled = enhanceScan && !grayscale ? autoEnhanceCanvas(frontBase.canvas) : frontBase.canvas;
-    return warpCanvasWithQuad(leveled, front.quad, enhanceMode, 1200);
-  }, [frontBase, front.quad, enhanceScan, grayscale, enhanceMode]);
+  // Crop FIRST so background mats/tables never skew the card's auto-brightness histogram.
+  const processCroppedSide = (baseCanvas: HTMLCanvasElement, quad: DocumentQuad | null): HTMLCanvasElement => {
+    const useThreshold = whiteBgScan && grayscale;
+    const cropped = warpCanvasWithQuad(baseCanvas, quad, useThreshold ? 'bw_scan' : 'none', 1200);
+    if (useThreshold) return cropped;
+    const leveled = enhanceScan ? autoEnhanceCanvas(cropped) : cropped;
+    return grayscale ? toGrayscaleCanvas(leveled) : leveled;
+  };
 
-  const warpedBack = useMemo(() => {
-    if (!backBase) return null;
-    const leveled = enhanceScan && !grayscale ? autoEnhanceCanvas(backBase.canvas) : backBase.canvas;
-    return warpCanvasWithQuad(leveled, back.quad, enhanceMode, 1200);
-  }, [backBase, back.quad, enhanceScan, grayscale, enhanceMode]);
+  const croppedFront = useMemo(
+    () => (frontBase ? processCroppedSide(frontBase.canvas, front.quad) : null),
+    [frontBase, front.quad, enhanceScan, whiteBgScan, grayscale],
+  );
+
+  const croppedBack = useMemo(
+    () => (backBase ? processCroppedSide(backBase.canvas, back.quad) : null),
+    [backBase, back.quad, enhanceScan, whiteBgScan, grayscale],
+  );
+
+  // Fast O(n) pass memoized separately so dragging Brightness / Contrast / Sharpness feels instant.
+  const warpedFront = useMemo(
+    () => (croppedFront ? applyImageAdjustmentsCanvas(croppedFront, adjustments) : null),
+    [croppedFront, adjustments],
+  );
+
+  const warpedBack = useMemo(
+    () => (croppedBack ? applyImageAdjustmentsCanvas(croppedBack, adjustments) : null),
+    [croppedBack, adjustments],
+  );
 
   useEffect(() => {
     return () => {
@@ -135,12 +176,12 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
       warpedBack,
       DEFAULT_FRAMING,
       DEFAULT_FRAMING,
-      grayscale && !enhanceScan,
+      false,
       showBorder,
       0.28,
       'cover',
     );
-  }, [layout, warpedFront, warpedBack, grayscale, enhanceScan, showBorder]);
+  }, [layout, warpedFront, warpedBack, showBorder]);
 
   const formatDetectResult = (res: ReturnType<typeof detectIdCardQuad>): {
     quad: DocumentQuad | null;
@@ -373,7 +414,7 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
       warpedBack,
       DEFAULT_FRAMING,
       DEFAULT_FRAMING,
-      grayscale && !enhanceScan,
+      false,
       showBorder,
       1,
       'cover',
@@ -638,6 +679,91 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
         </div>
       </div>
 
+      <div className="control-card">
+        <div className="control-card-head">
+          <span className="field-label" style={{ margin: 0 }}>
+            Brightness, Contrast &amp; Sharpness
+          </span>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button
+              id="btn-id-preset-xerox"
+              type="button"
+              className="mini-chip"
+              onClick={() => setAdjustments(CRISP_XEROX_PRESET)}
+            >
+              Crisp Xerox
+            </button>
+            <button
+              id="btn-id-adjust-reset"
+              type="button"
+              className="mini-chip"
+              disabled={
+                adjustments.brightness === 0 &&
+                adjustments.contrast === 0 &&
+                adjustments.sharpness === 0
+              }
+              onClick={() => setAdjustments(DEFAULT_IMAGE_ADJUSTMENTS)}
+            >
+              Reset
+            </button>
+          </div>
+        </div>
+
+        <div className="slider-grid">
+          <label className="slider-label" htmlFor="range-id-brightness">
+            <span>
+              Brightness ({adjustments.brightness > 0 ? `+${adjustments.brightness}` : adjustments.brightness})
+            </span>
+            <input
+              id="range-id-brightness"
+              type="range"
+              className="range-input"
+              min={-60}
+              max={80}
+              step={1}
+              value={adjustments.brightness}
+              onChange={(e) =>
+                setAdjustments((prev) => ({ ...prev, brightness: Number(e.target.value) }))
+              }
+            />
+          </label>
+
+          <label className="slider-label" htmlFor="range-id-contrast">
+            <span>
+              Contrast ({adjustments.contrast > 0 ? `+${adjustments.contrast}` : adjustments.contrast})
+            </span>
+            <input
+              id="range-id-contrast"
+              type="range"
+              className="range-input"
+              min={-50}
+              max={100}
+              step={1}
+              value={adjustments.contrast}
+              onChange={(e) =>
+                setAdjustments((prev) => ({ ...prev, contrast: Number(e.target.value) }))
+              }
+            />
+          </label>
+
+          <label className="slider-label" htmlFor="range-id-sharpness">
+            <span>Sharpness ({adjustments.sharpness}%)</span>
+            <input
+              id="range-id-sharpness"
+              type="range"
+              className="range-input"
+              min={0}
+              max={100}
+              step={1}
+              value={adjustments.sharpness}
+              onChange={(e) =>
+                setAdjustments((prev) => ({ ...prev, sharpness: Number(e.target.value) }))
+              }
+            />
+          </label>
+        </div>
+      </div>
+
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <label className="check-row">
           <input
@@ -646,8 +772,19 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
             checked={enhanceScan}
             onChange={(e) => setEnhanceScan(e.target.checked)}
           />
-          <span>Enhance clarity &amp; remove shadows (crisp Xerox look)</span>
+          <span>Auto-brighten &amp; clarify card (keeps faces clear)</span>
         </label>
+        {grayscale && (
+          <label className="check-row">
+            <input
+              id="chk-id-white-bg"
+              type="checkbox"
+              checked={whiteBgScan}
+              onChange={(e) => setWhiteBgScan(e.target.checked)}
+            />
+            <span>High-contrast white background (best for text-only cards)</span>
+          </label>
+        )}
         <label className="check-row">
           <input type="checkbox" checked={showBorder} onChange={(e) => setShowBorder(e.target.checked)} />
           <span>Draw subtle border around front &amp; back card boxes</span>
