@@ -122,7 +122,7 @@ export function StaffToolsWorkspace({ initialTool = 'pdf', onClose }: StaffTools
     e.preventDefault();
     const trimmedId = loginId.trim().toLowerCase();
     if (!trimmedId || !password) {
-      setAuthError('Enter your Shop Login ID and password provided by the PrintSetu Super Admin.');
+      setAuthError('Enter your Shop Login ID and password provided by PrintSetu.');
       return;
     }
 
@@ -320,7 +320,7 @@ export function StaffToolsWorkspace({ initialTool = 'pdf', onClose }: StaffTools
                 <div>
                   <h3 style={{ margin: '0 0 4px', fontSize: 15 }}>Sign In with Shop Account</h3>
                   <p className="muted">
-                    Use the Login ID and password created for your shop by the PrintSetu Super Admin.
+                    Use the Login ID and password created for your shop by PrintSetu.
                   </p>
                 </div>
 
