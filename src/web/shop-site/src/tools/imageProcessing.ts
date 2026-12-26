@@ -921,3 +921,117 @@ export function warpCanvasWithQuad(
 
   return workingCanvas;
 }
+
+export interface ImageAdjustments {
+  brightness: number; // -60 to +80 (0 = unchanged)
+  contrast: number; // -50 to +100 (0 = unchanged)
+  sharpness: number; // 0 to 100 (0 = unchanged)
+}
+
+export const DEFAULT_IMAGE_ADJUSTMENTS: ImageAdjustments = {
+  brightness: 0,
+  contrast: 0,
+  sharpness: 0,
+};
+
+/**
+ * Applies deterministic brightness, contrast, and 3×3 unsharp-mask sharpening
+ * to ImageData so preview and 300-DPI PNG exports match identically across all browsers.
+ */
+export function applyImageAdjustmentsImageData(
+  source: ImageData,
+  adjustments: ImageAdjustments,
+): ImageData {
+  const brightness = Math.max(-60, Math.min(80, adjustments.brightness));
+  const contrast = Math.max(-50, Math.min(100, adjustments.contrast));
+  const sharpness = Math.max(0, Math.min(100, adjustments.sharpness));
+
+  if (brightness === 0 && contrast === 0 && sharpness === 0) {
+    return source;
+  }
+
+  const { width, height, data } = source;
+  const n = width * height;
+  if (n === 0) return source;
+
+  // Build fast 256-entry lookup table for brightness + contrast.
+  const bOffset = brightness * 2.1;
+  const cVal = Math.max(-100, Math.min(200, contrast * 1.6));
+  const cFactor = (259 * (cVal + 255)) / (255 * (259 - cVal));
+  const lut = new Uint8ClampedArray(256);
+  for (let v = 0; v < 256; v += 1) {
+    lut[v] = Math.round(Math.max(0, Math.min(255, cFactor * (v + bOffset - 128) + 128)));
+  }
+
+  const toned = new Uint8ClampedArray(data.length);
+  for (let i = 0; i < n; i += 1) {
+    const j = i * 4;
+    toned[j] = lut[data[j]];
+    toned[j + 1] = lut[data[j + 1]];
+    toned[j + 2] = lut[data[j + 2]];
+    toned[j + 3] = 255;
+  }
+
+  if (sharpness === 0 || width < 3 || height < 3) {
+    return makeImageData(toned, width, height);
+  }
+
+  // Unsharp mask sharpening: out = toned + amount * (toned - blur3x3(toned)).
+  const amount = (sharpness / 100) * 2.2;
+  const out = new Uint8ClampedArray(toned.length);
+  const rowBytes = width * 4;
+
+  for (let y = 0; y < height; y += 1) {
+    const y0 = y > 0 ? y - 1 : 0;
+    const y2 = y < height - 1 ? y + 1 : height - 1;
+    const off0 = y0 * rowBytes;
+    const off1 = y * rowBytes;
+    const off2 = y2 * rowBytes;
+
+    for (let x = 0; x < width; x += 1) {
+      const x0 = (x > 0 ? x - 1 : 0) * 4;
+      const x1 = x * 4;
+      const x2 = (x < width - 1 ? x + 1 : width - 1) * 4;
+      const dst = off1 + x1;
+
+      for (let c = 0; c < 3; c += 1) {
+        const blur =
+          (toned[off0 + x0 + c] + toned[off0 + x1 + c] + toned[off0 + x2 + c] +
+           toned[off1 + x0 + c] + toned[off1 + x1 + c] + toned[off1 + x2 + c] +
+           toned[off2 + x0 + c] + toned[off2 + x1 + c] + toned[off2 + x2 + c]) / 9;
+        const val = toned[dst + c];
+        out[dst + c] = Math.round(Math.max(0, Math.min(255, val + amount * (val - blur))));
+      }
+      out[dst + 3] = 255;
+    }
+  }
+
+  return makeImageData(out, width, height);
+}
+
+/**
+ * Canvas helper for manual brightness, contrast, and sharpening adjustments.
+ */
+export function applyImageAdjustmentsCanvas(
+  sourceCanvas: HTMLCanvasElement,
+  adjustments: ImageAdjustments,
+): HTMLCanvasElement {
+  if (
+    adjustments.brightness === 0 &&
+    adjustments.contrast === 0 &&
+    adjustments.sharpness === 0
+  ) {
+    return sourceCanvas;
+  }
+
+  const out = document.createElement('canvas');
+  out.width = sourceCanvas.width;
+  out.height = sourceCanvas.height;
+  const ctx = out.getContext('2d');
+  if (!ctx) return sourceCanvas;
+  ctx.drawImage(sourceCanvas, 0, 0);
+  const data = ctx.getImageData(0, 0, out.width, out.height);
+  ctx.putImageData(applyImageAdjustmentsImageData(data, adjustments), 0, 0);
+  return out;
+}
+
