@@ -30,6 +30,7 @@
           <a href="#features">Features</a>
           <a href="#how-it-works">How It Works</a>
           <a href="#plans">Plans</a>
+          <a href="#downloads">Downloads</a>
           <a href="#portals">Portals</a>
         </nav>
 
@@ -40,6 +41,7 @@
             id="btn-mobile-menu"
             aria-label="Toggle navigation menu"
             aria-expanded="false"
+            aria-controls="mobile-drawer"
           >
             Menu
           </button>
@@ -51,7 +53,9 @@
         <a href="#features">Features</a>
         <a href="#how-it-works">How It Works</a>
         <a href="#plans">Plans</a>
+        <a href="#downloads">Downloads</a>
         <a href="#portals">Portals</a>
+        <a href="../site/">Shop Studio</a>
         <a href="../">Try QR Demo</a>
       </div>
     </header>
@@ -66,8 +70,8 @@
               PrintSetu lets walk-in customers scan a counter QR code and print documents, passport photos, and ID cards instantly — with no app download, no signup, and full offline reliability on Windows.
             </p>
             <div class="hero-cta-row">
-              <a href="../" class="btn btn-primary" id="btn-hero-customer">Open Customer QR Demo</a>
-              <a href="../site/" class="btn btn-secondary" id="btn-hero-studio">Explore Shop Studio</a>
+              <a href="#downloads" class="btn btn-primary" id="btn-hero-download">Download PC &amp; Shop App</a>
+              <a href="../" class="btn btn-secondary" id="btn-hero-customer">Open Customer QR Demo</a>
             </div>
             <p class="hero-meta">
               Works with Canon, Epson, Kyocera, Brother, HP &amp; Konica Minolta printers • Built for Indian print &amp; Xerox shops
@@ -261,8 +265,113 @@
         </div>
       </section>
 
+      <!-- Downloads -->
+      <section class="section section-alt" id="downloads">
+        <div class="container">
+          <div class="section-head">
+            <h2>Download PrintSetu PC Software &amp; Shop Apps.</h2>
+            <p class="section-sub">
+              Install the Windows print server at your counter and connect your staff phones in minutes. Walk-in customers never need to download any app — they just scan your counter QR code.
+            </p>
+          </div>
+
+          <div class="downloads-grid">
+            <article class="download-card download-card-featured">
+              <span class="portal-kicker">Windows PC Software</span>
+              <h3>PrintSetu Desktop &amp; Local Print Server</h3>
+              <p>
+                Self-contained installer with SQLite queue, automatic retention cleanup, offline &amp; cloud shop activation, printer driver routing, and built-in QR standee server.
+              </p>
+              <div class="download-meta">Windows 10 / 11 (64-bit) • MSI • ~99 MB • v0.1.0 Preview</div>
+              <div class="download-actions">
+                <a
+                  href="https://github.com/erskgaur2008-arch/PrintSetu/releases/download/v0.1.0-preview/PrintSetu-Setup-unsigned.msi"
+                  class="btn btn-primary btn-sm"
+                  id="btn-dl-windows"
+                >
+                  Download Windows Installer (.msi)
+                </a>
+              </div>
+            </article>
+
+            <article class="download-card">
+              <span class="portal-kicker">Shop Android App</span>
+              <h3>PrintSetu Shop Counter App</h3>
+              <p>
+                Receive incoming QR print orders on your shop phone, preview pages, confirm quotes, and release jobs to your Windows print server over local Wi-Fi.
+              </p>
+              <div class="download-meta">Android 8.0+ • APK • ~8.6 MB • v0.1.0 Preview</div>
+              <div class="download-actions">
+                <a
+                  href="https://github.com/erskgaur2008-arch/PrintSetu/releases/download/v0.1.0-preview/app-counter-debug.apk"
+                  class="btn btn-primary btn-sm"
+                  id="btn-dl-counter-apk"
+                >
+                  Download Shop Counter APK
+                </a>
+              </div>
+            </article>
+
+            <article class="download-card">
+              <span class="portal-kicker">Shop Owner App</span>
+              <h3>PrintSetu Shop Admin App</h3>
+              <p>
+                Update printing rates, manage connected printers, pair counter devices, inspect diagnostics, and control shop hours right from your Android phone.
+              </p>
+              <div class="download-meta">Android 8.0+ • APK • ~8.6 MB • v0.1.0 Preview</div>
+              <div class="download-actions">
+                <a
+                  href="https://github.com/erskgaur2008-arch/PrintSetu/releases/download/v0.1.0-preview/app-admin-debug.apk"
+                  class="btn btn-secondary btn-sm"
+                  id="btn-dl-shopadmin-apk"
+                >
+                  Download Shop Admin APK
+                </a>
+              </div>
+            </article>
+
+            <article class="download-card">
+              <span class="portal-kicker">Founder App</span>
+              <h3>PrintSetu Super Admin App</h3>
+              <p>
+                Check live shop subscription statuses, renew plans, verify <code>PSETU1.</code> offline keys, and share license tokens directly via WhatsApp.
+              </p>
+              <div class="download-meta">Android 8.0+ • APK • ~8.7 MB • v0.1.0 Preview</div>
+              <div class="download-actions">
+                <a
+                  href="https://github.com/erskgaur2008-arch/PrintSetu/releases/download/v0.1.0-preview/app-superadmin-debug.apk"
+                  class="btn btn-secondary btn-sm"
+                  id="btn-dl-superadmin-apk"
+                >
+                  Download Super Admin APK
+                </a>
+              </div>
+            </article>
+          </div>
+
+          <p class="download-note">
+            Preview builds are unsigned test installers. On Windows, click <strong>More info → Run anyway</strong> if SmartScreen prompts. On Android, allow <strong>Install unknown apps</strong> when prompted. Verify file integrity with
+            <a
+              href="https://github.com/erskgaur2008-arch/PrintSetu/releases/download/v0.1.0-preview/SHA256SUMS.txt"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              SHA256SUMS.txt
+            </a>
+            or view the
+            <a
+              href="https://github.com/erskgaur2008-arch/PrintSetu/releases/tag/v0.1.0-preview"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              v0.1.0 Preview Release
+            </a>.
+          </p>
+        </div>
+      </section>
+
       <!-- Live Portals -->
-      <section class="section section-alt" id="portals">
+      <section class="section" id="portals">
         <div class="container">
           <div class="section-head">
             <h2>Launch any live PrintSetu portal.</h2>
@@ -301,7 +410,7 @@
       </section>
 
       <!-- Brand Mark Showcase -->
-      <section class="section" id="brand">
+      <section class="section section-alt" id="brand">
         <div class="container brand-showcase">
           <div class="brand-showcase-copy">
             <h2>Our brand mark — “Setu” in a glance.</h2>
@@ -330,6 +439,7 @@
           <span><strong>PrintSetu</strong> — Local-first digital printing platform</span>
         </div>
         <div class="footer-links">
+          <a href="#downloads">Downloads</a>
           <a href="../">Customer QR</a>
           <a href="../site/">Shop Studio</a>
           <a href="https://printsetu-admin-cloud-556215778605.asia-east1.run.app" target="_blank" rel="noopener noreferrer">Cloud Admin</a>

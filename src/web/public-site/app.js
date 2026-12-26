@@ -18,17 +18,36 @@
 
   const menuBtn = document.getElementById('btn-mobile-menu');
   const drawer = document.getElementById('mobile-drawer');
+  const header = document.querySelector('.site-header');
   if (menuBtn && drawer) {
-    menuBtn.addEventListener('click', () => {
-      const open = drawer.hidden;
-      drawer.hidden = !open;
-      menuBtn.setAttribute('aria-expanded', String(open));
+    const setMenuOpen = (isOpen) => {
+      drawer.hidden = !isOpen;
+      menuBtn.setAttribute('aria-expanded', String(isOpen));
+      menuBtn.textContent = isOpen ? 'Close' : 'Menu';
+    };
+
+    setMenuOpen(false);
+
+    menuBtn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      setMenuOpen(drawer.hidden);
     });
+
     drawer.querySelectorAll('a').forEach((link) => {
-      link.addEventListener('click', () => {
-        drawer.hidden = true;
-        menuBtn.setAttribute('aria-expanded', 'false');
-      });
+      link.addEventListener('click', () => setMenuOpen(false));
+    });
+
+    document.addEventListener('click', (event) => {
+      if (!drawer.hidden && header && !header.contains(event.target)) {
+        setMenuOpen(false);
+      }
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !drawer.hidden) {
+        setMenuOpen(false);
+        menuBtn.focus();
+      }
     });
   }
 })();

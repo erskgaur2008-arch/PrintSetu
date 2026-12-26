@@ -2,6 +2,11 @@ name: PrintSetu Unsigned Test Artifacts
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional GitHub Release tag to create/update (e.g. v0.1.0-preview)"
+        required: false
+        type: string
   push:
     tags:
       - "v*"
@@ -227,3 +232,63 @@ jobs:
           name: printsetu-android-debug-apks
           path: artifacts/android/
           retention-days: 30
+
+  publish-release:
+    name: Publish GitHub Release Downloads
+    needs: [windows-msi-artifact, android-apks-artifact]
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Windows MSI artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: printsetu-windows-installer-unsigned
+          path: release-assets/win
+
+      - name: Download Android APK artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: printsetu-android-debug-apks
+          path: release-assets/android
+
+      - name: Combine checksums and publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.release_tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p release-assets/out
+          cp release-assets/win/PrintSetu-Setup-unsigned.msi release-assets/out/
+          cp release-assets/android/*.apk release-assets/out/
+          {
+            tr -d '\r' < release-assets/win/SHA256SUMS.txt
+            tr -d '\r' < release-assets/android/SHA256SUMS.txt
+          } > release-assets/out/SHA256SUMS.txt
+          cat release-assets/out/SHA256SUMS.txt
+
+          NOTES=$(cat <<EOF
+          Unsigned preview builds compiled from commit \`${GITHUB_SHA}\` (Actions run \`${GITHUB_RUN_ID}\`) with official PrintSetu brand icons.
+
+          - **Windows PC Software:** \`PrintSetu-Setup-unsigned.msi\` (Windows 10/11 64-bit, self-contained local print server + Desktop app)
+          - **Shop Counter App (Android):** \`app-counter-debug.apk\` (Android 8.0+)
+          - **Shop Admin App (Android):** \`app-admin-debug.apk\` (Android 8.0+)
+          - **Super Admin App (Android):** \`app-superadmin-debug.apk\` (Android 8.0+)
+          - **Checksums:** \`SHA256SUMS.txt\`
+
+          > Note: These are unsigned preview installers for testing. On Windows, click **More info → Run anyway** if SmartScreen prompts. On Android, allow **Install unknown apps** when prompted.
+          EOF
+          )
+
+          if gh release view "$TAG_NAME" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" release-assets/out/* --repo "$REPO" --clobber
+          else
+            gh release create "$TAG_NAME" release-assets/out/* \
+              --repo "$REPO" \
+              --target "$GITHUB_SHA" \
+              --prerelease \
+              --title "PrintSetu ${TAG_NAME} (Windows PC & Android Apps)" \
+              --notes "$NOTES"
+          fi
+
