@@ -54,10 +54,41 @@ import {
   type SubscriptionPlan,
 } from './types';
 
-type TabId = 'shops' | 'plans' | 'licenses' | 'backup';
+type TabId = 'overview' | 'shops' | 'plans' | 'licenses' | 'backup';
 
 const SUPER_ADMIN_EMAIL = 'erskgaur2008@gmail.com';
 const SHOP_PORTAL_URL = 'https://erskgaur2008-arch.github.io/PrintSetu/site/';
+
+const STATUS_LABELS: Record<ShopEffectiveStatus, string> = {
+  active: 'Active',
+  expiring_soon: 'Expiring Soon',
+  grace_period: 'Grace Period',
+  expired: 'Expired',
+  suspended: 'Suspended',
+};
+
+const PAGE_META: Record<TabId, { title: string; subtitle: string }> = {
+  overview: {
+    title: 'Executive Overview',
+    subtitle: 'Real-time snapshot of PrintSetu subscriptions, renewals, and shop health.',
+  },
+  shops: {
+    title: 'Managed Shops',
+    subtitle: 'Create shops, manage cloud logins & passwords, renew plans, and issue offline keys.',
+  },
+  plans: {
+    title: 'Subscription Plans',
+    subtitle: 'Configure INR pricing, billing durations, grace periods, limits, and feature gates.',
+  },
+  licenses: {
+    title: 'Offline License Keys',
+    subtitle: 'Manage your local ECDSA P-256 signing key and verify PSETU1 tokens offline.',
+  },
+  backup: {
+    title: 'Backup & Audit Log',
+    subtitle: 'Export JSON/CSV backups, import legacy backups, and inspect immutable admin events.',
+  },
+};
 
 function isAuthorizedSuperAdmin(nextUser: User | null): boolean {
   return Boolean(
@@ -78,14 +109,6 @@ function generateStrongPassword(length = 14): string {
   return out;
 }
 
-const STATUS_LABELS: Record<ShopEffectiveStatus, string> = {
-  active: 'Active',
-  expiring_soon: 'Expiring Soon',
-  grace_period: 'Grace Period',
-  expired: 'Expired',
-  suspended: 'Suspended',
-};
-
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
@@ -100,6 +123,59 @@ function slugify(value: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 64);
+}
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'PS';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
+function NavIcon({ id }: { id: TabId }) {
+  const common = { width: 17, height: 17, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+  switch (id) {
+    case 'overview':
+      return (
+        <svg {...common}>
+          <rect x="3" y="3" width="7" height="9" rx="1.5" />
+          <rect x="14" y="3" width="7" height="5" rx="1.5" />
+          <rect x="14" y="12" width="7" height="9" rx="1.5" />
+          <rect x="3" y="16" width="7" height="5" rx="1.5" />
+        </svg>
+      );
+    case 'shops':
+      return (
+        <svg {...common}>
+          <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+          <polyline points="9 22 9 12 15 12 15 22" />
+        </svg>
+      );
+    case 'plans':
+      return (
+        <svg {...common}>
+          <rect x="2" y="5" width="20" height="14" rx="2" />
+          <line x1="2" y1="10" x2="22" y2="10" />
+        </svg>
+      );
+    case 'licenses':
+      return (
+        <svg {...common}>
+          <circle cx="7.5" cy="15.5" r="4.5" />
+          <path d="M21 2l-9.6 9.6" />
+          <path d="M15.5 7.5l3 3L22 7l-3-3" />
+        </svg>
+      );
+    case 'backup':
+      return (
+        <svg {...common}>
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <polyline points="14 2 14 8 20 8" />
+          <line x1="8" y1="13" x2="16" y2="13" />
+          <line x1="8" y1="17" x2="13" y2="17" />
+        </svg>
+      );
+  }
 }
 
 export function App() {
@@ -118,14 +194,14 @@ export function App() {
   const [auditLog, setAuditLog] = useState<AuditEntry[]>([]);
   const [keyBundle, setKeyBundle] = useState<AdminKeyBundle | null>(() => loadKeyBundle());
 
-  const [tab, setTab] = useState<TabId>('shops');
+  const [tab, setTab] = useState<TabId>('overview');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | ShopEffectiveStatus>('all');
   const [planFilter, setPlanFilter] = useState<string>('all');
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Shop editor
+  // Shop editor modal
   const [editingShop, setEditingShop] = useState<ManagedShop | null>(null);
   const [showShopForm, setShowShopForm] = useState(false);
   const [shopName, setShopName] = useState('');
@@ -150,7 +226,7 @@ export function App() {
   const [credError, setCredError] = useState<string | null>(null);
   const [credHandoff, setCredHandoff] = useState<{ loginId: string; password: string } | null>(null);
 
-  // Plan editor
+  // Plan editor modal
   const [editingPlan, setEditingPlan] = useState<SubscriptionPlan | null>(null);
 
   // License verification tool
@@ -178,7 +254,6 @@ export function App() {
     }, 4500);
   };
 
-  // Redirect 127.0.0.1 -> localhost so Google Sign-In works smoothly.
   useEffect(() => {
     if (window.location.hostname === '127.0.0.1') {
       const next = new URL(window.location.href);
@@ -232,7 +307,6 @@ export function App() {
           setUser(nextUser);
           setAuthReady(true);
 
-          // Seed default INR plans automatically for a first-time admin.
           void seedDefaultPlans(rt.auth).catch((err) => {
             console.warn('Plan seed check skipped:', err);
           });
@@ -367,6 +441,23 @@ export function App() {
   const planMap = useMemo(() => new Map(plans.map((p) => [p.code, p])), [plans]);
   const stats = useMemo(() => computeDashboardStats(shops, plans), [shops, plans]);
 
+  const attentionShops = useMemo(
+    () => shops.filter((s) => getShopStatus(s) !== 'active'),
+    [shops],
+  );
+
+  const planMix = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const shop of shops) {
+      counts.set(shop.planCode, (counts.get(shop.planCode) ?? 0) + 1);
+    }
+    return plans.map((plan) => {
+      const count = counts.get(plan.code) ?? 0;
+      const pct = shops.length > 0 ? Math.round((count / shops.length) * 100) : 0;
+      return { plan, count, pct };
+    });
+  }, [plans, shops]);
+
   const filteredShops = useMemo(() => {
     const q = search.trim().toLowerCase();
     return shops.filter((shop) => {
@@ -379,7 +470,8 @@ export function App() {
         shop.slug.toLowerCase().includes(q) ||
         shop.ownerName.toLowerCase().includes(q) ||
         shop.city.toLowerCase().includes(q) ||
-        shop.phone.toLowerCase().includes(q)
+        shop.phone.toLowerCase().includes(q) ||
+        (shop.loginId ?? '').toLowerCase().includes(q)
       );
     });
   }, [shops, search, statusFilter, planFilter]);
@@ -451,7 +543,7 @@ export function App() {
         notify('ok', `Updated ${payload.name}.`);
       } else {
         await createShop(rt.auth, payload);
-        notify('ok', `Added ${payload.name} to your account.`);
+        notify('ok', `Added ${payload.name}.`);
       }
       setShowShopForm(false);
     } catch (err) {
@@ -490,7 +582,7 @@ export function App() {
   };
 
   const handleDeleteShop = async (shop: ManagedShop) => {
-    if (!window.confirm(`Delete "${shop.name}" from your dashboard?`)) return;
+    if (!window.confirm(`Delete "${shop.name}" and revoke its logins & sessions?`)) return;
     const rt = await ensureSignedIn();
     if (!rt) return;
     setBusy(true);
@@ -562,7 +654,7 @@ export function App() {
       }
       notify(
         'ok',
-        `Saved login "${res.loginId}" for ${credShop.name}${res.sessionsRevoked ? ` (${res.sessionsRevoked} old session(s) revoked)` : ''}.`,
+        `Saved login "${res.loginId}" for ${credShop.name}${res.sessionsRevoked ? ` (${res.sessionsRevoked} session(s) revoked)` : ''}.`,
       );
     } catch (err) {
       setCredError(err instanceof Error ? err.message : 'Could not save shop login.');
@@ -591,7 +683,7 @@ export function App() {
     if (!credHandoff || !credShop) return;
     const text = [
       `PrintSetu Shop Login — ${credShop.name}`,
-      `Portal URL: ${SHOP_PORTAL_URL}`,
+      `Portal URL: ${SHOP_PORTAL_URL}?view=login`,
       `Login ID: ${credHandoff.loginId}`,
       `Password: ${credHandoff.password}`,
     ].join('\n');
@@ -708,216 +800,810 @@ export function App() {
     setVerifyOutput(JSON.stringify(res, null, 2));
   };
 
-  return (
-    <div className="admin-shell">
-      <header className="topbar">
-        <div>
-          <div className="brand-mark">
-            <img src="./favicon.svg" alt="" width={24} height={24} style={{ borderRadius: 6, flexShrink: 0 }} />
-            PrintSetu
-          </div>
-          <h1 className="page-title">Super Admin Console</h1>
-        </div>
+  // ---------- Signed-Out Executive Auth Gate ----------
+  if (!user) {
+    return (
+      <div className="auth-page">
+        <div className="auth-split">
+          <div className="auth-main">
+            <div className="auth-brand">
+              <img src="./favicon.svg" alt="PrintSetu" width={34} height={34} style={{ borderRadius: 9 }} />
+              <span>
+                Print<span>Setu</span>
+              </span>
+            </div>
 
-        <div className="topbar-actions">
-          {keyBundle && (
-            <span className="key-chip" title="Local offline signing key ID">
-              Key {keyBundle.keyId}
-            </span>
-          )}
-          {user ? (
-            <>
-              <span className="admin-chip">{user.email ?? user.displayName ?? 'Admin'}</span>
-              <button type="button" className="btn btn-secondary" onClick={() => void handleSignOutClick()}>
-                Sign out
-              </button>
-            </>
-          ) : (
-            <button type="button" className="btn btn-primary" disabled={!authReady || busy} onClick={() => void handleSignInClick()}>
-              Sign in with Google
-            </button>
-          )}
-        </div>
-      </header>
-
-      {initError && (
-        <div className="alert alert-err" role="alert">
-          {initError}
-        </div>
-      )}
-
-      {accessDeniedError && (
-        <div className="alert alert-err" role="alert">
-          {accessDeniedError}
-        </div>
-      )}
-
-      {(isEmbedded || popupBlocked) && !user && (
-        <div className="alert alert-warn" role="alert">
-          Google Sign-In popups may be blocked inside embedded previews.{' '}
-          <a href={standaloneUrl} target="_blank" rel="noopener noreferrer" style={{ fontWeight: 700, color: 'inherit' }}>
-            Open in Browser to Sign In
-          </a>
-        </div>
-      )}
-
-      {toast && (
-        <div className={`alert ${toast.kind === 'ok' ? 'alert-ok' : 'alert-err'}`} role="status">
-          {toast.text}
-        </div>
-      )}
-
-      {!user && authReady && (
-        <div className="sheet" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-          <div>
-            <h2 className="section-title">Super Admin Sign-In</h2>
-            <p className="muted">
-              Restricted to authorized Super Admin (<strong>{SUPER_ADMIN_EMAIL}</strong>). Manage shops, subscription plans, shop logins &amp; passwords, and audit history.
-            </p>
-          </div>
-          <button type="button" className="btn btn-primary" onClick={() => void handleSignInClick()}>
-            Sign in with Google
-          </button>
-        </div>
-      )}
-
-      <section className="kpi-grid" aria-label="Subscription KPIs">
-        <div className="kpi-card">
-          <div className="kpi-label">Total Shops</div>
-          <div className="kpi-value tabular">{stats.total}</div>
-        </div>
-        <div className="kpi-card kpi-ok">
-          <div className="kpi-label">Active</div>
-          <div className="kpi-value tabular">{stats.active}</div>
-        </div>
-        <div className="kpi-card kpi-warn">
-          <div className="kpi-label">Expiring ≤ 7d</div>
-          <div className="kpi-value tabular">{stats.expiringSoon}</div>
-        </div>
-        <div className="kpi-card kpi-danger">
-          <div className="kpi-label">Grace / Expired / Suspended</div>
-          <div className="kpi-value tabular">{stats.grace + stats.expired + stats.suspended}</div>
-        </div>
-        <div className="kpi-card kpi-accent">
-          <div className="kpi-label">Est. MRR</div>
-          <div className="kpi-value tabular">{formatInr(stats.estimatedMrrInr)}</div>
-        </div>
-      </section>
-
-      <nav className="tab-bar" role="tablist" aria-label="Admin sections">
-        {(
-          [
-            ['shops', `Shops (${shops.length})`],
-            ['plans', `Plans (${plans.length})`],
-            ['licenses', 'Offline Licenses'],
-            ['backup', `Backup & Audit (${auditLog.length})`],
-          ] as Array<[TabId, string]>
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            className={`tab-btn ${tab === id ? 'active' : ''}`}
-            onClick={() => setTab(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
-
-      {tab === 'shops' && (
-        <section className="sheet">
-          <div className="section-head">
             <div>
-              <h2 className="section-title">Managed Shops</h2>
-              <p className="muted">Track plans, renewals, suspensions, and instant online status checks.</p>
+              <h1 className="auth-heading">Super Admin Console</h1>
+              <p className="auth-copy" style={{ marginTop: 8 }}>
+                Private cloud console for managing PrintSetu shops, subscription plans, shop logins &amp; passwords, and offline license keys.
+              </p>
             </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button type="button" className="btn btn-primary" disabled={busy} onClick={openNewShopForm}>
-                + Add Shop
-              </button>
-            </div>
-          </div>
 
-          <div className="toolbar">
-            <input
-              type="search"
-              className="input"
-              placeholder="Search shop name, owner, phone, city…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <select
-              className="input"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as 'all' | ShopEffectiveStatus)}
-            >
-              <option value="all">All statuses</option>
-              <option value="active">Active</option>
-              <option value="expiring_soon">Expiring soon</option>
-              <option value="grace_period">Grace period</option>
-              <option value="expired">Expired</option>
-              <option value="suspended">Suspended</option>
-            </select>
-            <select className="input" value={planFilter} onChange={(e) => setPlanFilter(e.target.value)}>
-              <option value="all">All plans</option>
-              {plans.map((p) => (
-                <option key={p.code} value={p.code}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+            <div className="auth-lock-pill">
+              <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2}>
+                <rect x="3" y="11" width="18" height="11" rx="2" />
+                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              </svg>
+              Authorized only: <strong>{SUPER_ADMIN_EMAIL}</strong>
+            </div>
+
+            {initError && (
+              <div className="alert alert-err" role="alert">
+                {initError}
+              </div>
+            )}
+
+            {accessDeniedError && (
+              <div className="alert alert-err" role="alert">
+                {accessDeniedError}
+              </div>
+            )}
+
+            {(isEmbedded || popupBlocked) && (
+              <div className="alert alert-warn" role="alert">
+                Google Sign-In popups may be blocked inside embedded previews.{' '}
+                <a href={standaloneUrl} target="_blank" rel="noopener noreferrer" style={{ fontWeight: 700, color: 'inherit' }}>
+                  Open in Browser to Sign In
+                </a>
+              </div>
+            )}
+
+            {toast && (
+              <div className={`alert ${toast.kind === 'ok' ? 'alert-ok' : 'alert-err'}`} role="status">
+                {toast.text}
+              </div>
+            )}
+
             <button
               type="button"
-              className="btn btn-secondary"
-              disabled={shops.length === 0}
-              onClick={() =>
-                downloadTextFile(
-                  generateShopsCsv(shops, plans),
-                  `printsetu-shops-${todayIso()}.csv`,
-                  'text/csv;charset=utf-8',
-                )
-              }
+              className="btn btn-primary google-btn"
+              disabled={!authReady || busy}
+              onClick={() => void handleSignInClick()}
             >
-              Export CSV
+              {authReady ? 'Continue with Google' : 'Loading console…'}
             </button>
           </div>
 
-          {showShopForm && (
-            <form className="editor-card" onSubmit={(e) => void handleSaveShop(e)}>
-              <h3 className="section-title" style={{ marginBottom: 10 }}>
-                {editingShop ? `Edit ${editingShop.name}` : 'Add New Shop'}
-              </h3>
+          <aside className="auth-side">
+            <div>
+              <span className="auth-side-kicker">Founder Control Plane</span>
+              <h2>Every shop, plan, and login — under one roof.</h2>
+            </div>
+
+            <ul className="auth-feature-list">
+              <li>
+                <span className="auth-feature-dot" aria-hidden="true" />
+                <span>Real-time Firestore sync across laptop and phone with strict 3-layer email allowlist enforcement.</span>
+              </li>
+              <li>
+                <span className="auth-feature-dot" aria-hidden="true" />
+                <span>Create, reset, enable/disable, and revoke shop portal logins with salted <code>scrypt</code> password hashing.</span>
+              </li>
+              <li>
+                <span className="auth-feature-dot" aria-hidden="true" />
+                <span>One-click +30d / +90d / +1yr renewals, suspensions, MRR breakdown, and expiring-soon alerts.</span>
+              </li>
+              <li>
+                <span className="auth-feature-dot" aria-hidden="true" />
+                <span>Browser-local ECDSA P-256 signing for tamper-proof offline <code>PSETU1.</code> Windows license keys.</span>
+              </li>
+            </ul>
+
+            <div className="auth-side-foot">
+              PrintSetu Cloud • Secured in asia-east1 • Zero customer files stored
+            </div>
+          </aside>
+        </div>
+      </div>
+    );
+  }
+
+  // ---------- Signed-In SaaS Console ----------
+  const navItems: Array<{ id: TabId; label: string; count?: number }> = [
+    { id: 'overview', label: 'Overview' },
+    { id: 'shops', label: 'Shops', count: shops.length },
+    { id: 'plans', label: 'Plans', count: plans.length },
+    { id: 'licenses', label: 'Offline Licenses' },
+    { id: 'backup', label: 'Backup & Audit', count: auditLog.length },
+  ];
+
+  const meta = PAGE_META[tab];
+
+  return (
+    <div className="console-layout">
+      <aside className="sidebar" aria-label="Primary sidebar navigation">
+        <div className="sidebar-brand">
+          <img src="./favicon.svg" alt="PrintSetu" width={34} height={34} style={{ borderRadius: 9, flexShrink: 0 }} />
+          <div>
+            <div className="sidebar-brand-title">PrintSetu</div>
+            <div className="sidebar-brand-role">Super Admin</div>
+          </div>
+        </div>
+
+        <nav className="side-nav" role="tablist" aria-label="Admin sections">
+          {navItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === item.id}
+              className={`side-nav-btn ${tab === item.id ? 'active' : ''}`}
+              onClick={() => setTab(item.id)}
+            >
+              <NavIcon id={item.id} />
+              <span>{item.label}</span>
+              {typeof item.count === 'number' && <span className="side-count">{item.count}</span>}
+            </button>
+          ))}
+        </nav>
+
+        <div className="sidebar-footer">
+          <div className="admin-profile">
+            <div className="admin-avatar">{getInitials(user.displayName ?? user.email ?? 'Admin')}</div>
+            <div className="admin-profile-meta">
+              <div className="admin-profile-name">{user.displayName ?? 'Super Admin'}</div>
+              <div className="admin-profile-email">{user.email}</div>
+            </div>
+          </div>
+
+          {keyBundle && <div className="sidebar-key-pill">Signing Key: {keyBundle.keyId}</div>}
+
+          <button type="button" className="sidebar-signout" onClick={() => void handleSignOutClick()}>
+            Sign out
+          </button>
+        </div>
+      </aside>
+
+      <div className="console-main">
+        <header className="console-topbar">
+          <div>
+            <h1 className="console-title">{meta.title}</h1>
+            <p className="console-subtitle">{meta.subtitle}</p>
+          </div>
+          <div className="topbar-actions">
+            {shops.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() =>
+                  downloadTextFile(
+                    generateShopsCsv(shops, plans),
+                    `printsetu-shops-${todayIso()}.csv`,
+                    'text/csv;charset=utf-8',
+                  )
+                }
+              >
+                Export CSV
+              </button>
+            )}
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={openNewShopForm}>
+              + Add Shop
+            </button>
+          </div>
+        </header>
+
+        {toast && (
+          <div className={`alert toast-float ${toast.kind === 'ok' ? 'alert-ok' : 'alert-err'}`} role="status">
+            {toast.text}
+          </div>
+        )}
+
+        <main className="console-body">
+          {/* KPI Strip (visible on Overview and Shops) */}
+          {(tab === 'overview' || tab === 'shops') && (
+            <section className="kpi-grid" aria-label="Subscription KPIs">
+              <div className="kpi-card">
+                <span className="kpi-label">Total Shops</span>
+                <span className="kpi-value tabular">{stats.total}</span>
+                <span className="kpi-meta">{plans.length} configured plans</span>
+              </div>
+              <div className="kpi-card kpi-ok">
+                <span className="kpi-label">Active</span>
+                <span className="kpi-value tabular">{stats.active}</span>
+                <span className="kpi-meta">Healthy &gt; 7 days left</span>
+              </div>
+              <div className="kpi-card kpi-warn">
+                <span className="kpi-label">Expiring ≤ 7d</span>
+                <span className="kpi-value tabular">{stats.expiringSoon}</span>
+                <span className="kpi-meta">Follow up for renewal</span>
+              </div>
+              <div className="kpi-card kpi-danger">
+                <span className="kpi-label">Needs Attention</span>
+                <span className="kpi-value tabular">{stats.grace + stats.expired + stats.suspended}</span>
+                <span className="kpi-meta">
+                  {stats.grace} grace • {stats.expired} expired • {stats.suspended} susp.
+                </span>
+              </div>
+              <div className="kpi-card kpi-accent">
+                <span className="kpi-label">Estimated MRR</span>
+                <span className="kpi-value tabular">{formatInr(stats.estimatedMrrInr)}</span>
+                <span className="kpi-meta">Active &amp; expiring plans</span>
+              </div>
+            </section>
+          )}
+
+          {/* ---------- TAB: OVERVIEW ---------- */}
+          {tab === 'overview' && (
+            <div className="overview-grid">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                <section className="card">
+                  <div className="card-head">
+                    <div>
+                      <h2 className="card-title">Shops Needing Attention</h2>
+                      <p className="muted">Expiring soon, grace period, expired, or suspended shops.</p>
+                    </div>
+                    <button type="button" className="btn btn-secondary" onClick={() => setTab('shops')}>
+                      Manage All Shops →
+                    </button>
+                  </div>
+
+                  {attentionShops.length === 0 ? (
+                    <div className="empty-state">
+                      <strong>{shops.length === 0 ? 'Add your first print shop' : 'All shops are healthy'}</strong>
+                      <p className="muted">
+                        {shops.length === 0
+                          ? 'Create a shop record to assign a plan, expiry date, and portal login.'
+                          : 'Zero shops are expiring soon, expired, in grace period, or suspended.'}
+                      </p>
+                      {shops.length === 0 && (
+                        <button type="button" className="btn btn-primary" onClick={openNewShopForm}>
+                          + Add Your First Shop
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="table-wrap">
+                      <table className="data-table">
+                        <thead>
+                          <tr>
+                            <th>Shop</th>
+                            <th>Status</th>
+                            <th>Expiry</th>
+                            <th>Quick Action</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {attentionShops.slice(0, 6).map((shop) => {
+                            const st = getShopStatus(shop);
+                            const days = getDaysRemaining(shop.expiresAtIso);
+                            return (
+                              <tr key={shop.id}>
+                                <td>
+                                  <strong>{shop.name}</strong>
+                                  <div className="sub">{shop.city || shop.ownerName || shop.slug}</div>
+                                </td>
+                                <td>
+                                  <span className={`pill pill-${st}`}>{STATUS_LABELS[st]}</span>
+                                </td>
+                                <td className="tabular">
+                                  <div>{shop.expiresAtIso}</div>
+                                  <div className="sub">{days >= 0 ? `${days}d left` : `${Math.abs(days)}d overdue`}</div>
+                                </td>
+                                <td>
+                                  <div className="action-row">
+                                    <button type="button" className="mini-btn primary" disabled={busy} onClick={() => void handleExtend(shop, 30)}>
+                                      +30d
+                                    </button>
+                                    {shop.suspended && (
+                                      <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleToggleSuspend(shop)}>
+                                        Activate
+                                      </button>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+
+                <section className="card">
+                  <div className="card-head">
+                    <div>
+                      <h2 className="card-title">Recent Admin Activity</h2>
+                      <p className="muted">Latest shop, login, renewal, and license audit events.</p>
+                    </div>
+                    <button type="button" className="btn btn-secondary" onClick={() => setTab('backup')}>
+                      Full Audit Log
+                    </button>
+                  </div>
+
+                  {auditLog.length === 0 ? (
+                    <p className="muted">No activity recorded yet.</p>
+                  ) : (
+                    <ul className="activity-list">
+                      {auditLog.slice(0, 6).map((entry) => (
+                        <li key={entry.id} className="activity-item">
+                          <div>
+                            <strong>{entry.target}</strong>{' '}
+                            <span className="login-chip">{entry.action}</span>
+                            <div className="sub" style={{ marginTop: 2 }}>{entry.details}</div>
+                          </div>
+                          <span className="mono sub" style={{ whiteSpace: 'nowrap' }}>
+                            {entry.timestampIso.slice(5, 16).replace('T', ' ')}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                <section className="card">
+                  <div className="card-head">
+                    <h2 className="card-title">Plan Distribution</h2>
+                  </div>
+                  <div className="mix-list">
+                    {planMix.map(({ plan, count, pct }) => (
+                      <div key={plan.code} className="mix-row">
+                        <div className="mix-row-head">
+                          <span>{plan.name}</span>
+                          <span className="tabular sub">
+                            {count} shop{count === 1 ? '' : 's'} ({pct}%)
+                          </span>
+                        </div>
+                        <div className="mix-track">
+                          <div className="mix-fill" style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    ))}
+                    {planMix.length === 0 && <p className="muted">No plans configured yet.</p>}
+                  </div>
+                </section>
+
+                <section className="card">
+                  <div className="card-head">
+                    <h2 className="card-title">Quick Shortcuts</h2>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <button type="button" className="btn btn-primary" onClick={openNewShopForm}>
+                      + Add New Print Shop
+                    </button>
+                    <button type="button" className="btn btn-secondary" onClick={() => setTab('plans')}>
+                      Edit Pricing Plans
+                    </button>
+                    <a
+                      href={`${SHOP_PORTAL_URL}?view=login`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-secondary"
+                    >
+                      Open Shop Login Portal ↗
+                    </a>
+                  </div>
+                </section>
+              </div>
+            </div>
+          )}
+
+          {/* ---------- TAB: SHOPS ---------- */}
+          {tab === 'shops' && (
+            <section className="card">
+              <div className="toolbar">
+                <input
+                  type="search"
+                  className="input"
+                  placeholder="Search shop name, owner, phone, city, or login ID…"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+                <select
+                  className="input"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value as 'all' | ShopEffectiveStatus)}
+                >
+                  <option value="all">All statuses</option>
+                  <option value="active">Active</option>
+                  <option value="expiring_soon">Expiring soon</option>
+                  <option value="grace_period">Grace period</option>
+                  <option value="expired">Expired</option>
+                  <option value="suspended">Suspended</option>
+                </select>
+                <select className="input" value={planFilter} onChange={(e) => setPlanFilter(e.target.value)}>
+                  <option value="all">All plans</option>
+                  {plans.map((p) => (
+                    <option key={p.code} value={p.code}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+                <button type="button" className="btn btn-secondary" onClick={() => { setSearch(''); setStatusFilter('all'); setPlanFilter('all'); }}>
+                  Reset
+                </button>
+              </div>
+
+              {filteredShops.length === 0 ? (
+                <div className="empty-state">
+                  <strong>No matching shops</strong>
+                  <p className="muted">
+                    {shops.length === 0
+                      ? 'Add your first shop or import a backup JSON from Backup & Audit.'
+                      : 'Try clearing your search or status filter.'}
+                  </p>
+                  {shops.length === 0 && (
+                    <button type="button" className="btn btn-primary" onClick={openNewShopForm}>
+                      + Add Shop
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Shop</th>
+                        <th>Plan</th>
+                        <th>Status</th>
+                        <th>Expiry</th>
+                        <th>Limits</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredShops.map((shop) => {
+                        const st = getShopStatus(shop);
+                        const days = getDaysRemaining(shop.expiresAtIso);
+                        const plan = planMap.get(shop.planCode);
+                        const statusUrl = `/api/v1/public/license-status?shopId=${encodeURIComponent(shop.id)}`;
+                        return (
+                          <tr key={shop.id}>
+                            <td>
+                              <div className="shop-cell">
+                                <div className="shop-avatar">{getInitials(shop.name)}</div>
+                                <div>
+                                  <strong>{shop.name}</strong>
+                                  <div className="sub">
+                                    {shop.ownerName || '—'}
+                                    {shop.phone ? ` • ${shop.phone}` : ''}
+                                    {shop.city ? ` • ${shop.city}` : ''}
+                                  </div>
+                                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4, alignItems: 'center' }}>
+                                    {shop.loginId ? (
+                                      <span className={`login-chip ${shop.loginEnabled === false ? 'off' : 'on'}`}>
+                                        Login: {shop.loginId}{shop.loginEnabled === false ? ' (off)' : ''}
+                                      </span>
+                                    ) : (
+                                      <span className="login-chip">No login</span>
+                                    )}
+                                    <a href={statusUrl} target="_blank" rel="noopener noreferrer" className="mono sub" style={{ fontSize: 11 }}>
+                                      status API
+                                    </a>
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+                            <td>
+                              <strong>{plan?.name ?? shop.planCode}</strong>
+                              <div className="sub tabular">{formatInr(plan?.priceMonthlyInr ?? 0)}/mo</div>
+                            </td>
+                            <td>
+                              <span className={`pill pill-${st}`}>{STATUS_LABELS[st]}</span>
+                            </td>
+                            <td className="tabular">
+                              <div><strong>{shop.expiresAtIso}</strong></div>
+                              <div className="sub">{days >= 0 ? `${days}d left` : `${Math.abs(days)}d overdue`}</div>
+                            </td>
+                            <td className="tabular sub">
+                              {shop.maxCounters} ctr • {shop.maxPrinters} prt
+                            </td>
+                            <td>
+                              <div className="action-row">
+                                <button type="button" className="mini-btn primary" disabled={busy} onClick={() => openCredModal(shop)}>
+                                  Login
+                                </button>
+                                <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleExtend(shop, 30)}>
+                                  +30d
+                                </button>
+                                <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleExtend(shop, 90)}>
+                                  +90d
+                                </button>
+                                <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleExtend(shop, 365)}>
+                                  +1yr
+                                </button>
+                                <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleIssueLicense(shop)}>
+                                  Key
+                                </button>
+                                <button type="button" className="mini-btn" onClick={() => openEditShopForm(shop)}>
+                                  Edit
+                                </button>
+                                <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleToggleSuspend(shop)}>
+                                  {shop.suspended ? 'Activate' : 'Suspend'}
+                                </button>
+                                <button type="button" className="mini-btn danger" disabled={busy} onClick={() => void handleDeleteShop(shop)}>
+                                  Del
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* ---------- TAB: PLANS ---------- */}
+          {tab === 'plans' && (
+            <section className="card">
+              <div className="card-head">
+                <div>
+                  <h2 className="card-title">INR Subscription Plans</h2>
+                  <p className="muted">Changes reflect immediately for new renewals and shop status checks.</p>
+                </div>
+              </div>
+
+              <div className="plan-grid">
+                {plans.map((plan) => (
+                  <article key={plan.code} className={`plan-card ${plan.code === 'pro' ? 'plan-card-featured' : ''}`}>
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                        <strong style={{ fontSize: 16 }}>{plan.name}</strong>
+                        <span className="login-chip mono">{plan.code}</span>
+                      </div>
+                      <div className="plan-price tabular" style={{ marginTop: 6 }}>
+                        {formatInr(plan.priceMonthlyInr)}
+                        <span className="sub" style={{ fontWeight: 500 }}> / mo</span>
+                      </div>
+                    </div>
+                    <p className="muted">{plan.description}</p>
+                    <div className="sub tabular">
+                      <strong>{plan.durationDays}d</strong> duration • <strong>{plan.graceDays}d</strong> grace •{' '}
+                      <strong>{plan.maxCounters}</strong> ctr • <strong>{plan.maxPrinters}</strong> prt
+                    </div>
+                    <div className="feat-list">
+                      {plan.features.map((f) => (
+                        <span key={f} className="feat-chip">{f}</span>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ marginTop: 'auto' }}
+                      onClick={() => setEditingPlan({ ...plan, features: [...plan.features] })}
+                    >
+                      Edit Plan
+                    </button>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* ---------- TAB: OFFLINE LICENSES ---------- */}
+          {tab === 'licenses' && (
+            <div className="two-col">
+              <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div>
+                  <h2 className="card-title">ECDSA P-256 Signing Key</h2>
+                  <p className="muted" style={{ marginTop: 4 }}>
+                    Private signing keys stay strictly inside this browser and are never uploaded to Cloud Run or Firestore.
+                  </p>
+                </div>
+
+                <div className={`alert ${keyBundle ? 'alert-ok' : 'alert-warn'}`}>
+                  {keyBundle ? `Active key ready: ${keyBundle.keyId}` : 'No signing key found in this browser yet.'}
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => void ensureLocalSigningKey(runtime).then((kb) => notify('ok', `Signing key ready: ${kb.keyId}`))}
+                  >
+                    {keyBundle ? 'Signing Key Ready' : 'Generate Signing Key'}
+                  </button>
+                  {keyBundle && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => {
+                          downloadTextFile(
+                            JSON.stringify(keyBundle, null, 2),
+                            `printsetu-signing-key-${keyBundle.keyId}.secret.json`,
+                            'application/json',
+                          );
+                          notify('ok', 'Exported private key backup — keep it strictly secret!');
+                        }}
+                      >
+                        Export Private Key Backup
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(keyBundle.publicKeySpkiBase64);
+                          notify('ok', 'Copied public verification key (SPKI base64).');
+                        }}
+                      >
+                        Copy Public Verification Key
+                      </button>
+                    </>
+                  )}
+                  <label htmlFor="import-key-input" className="btn btn-secondary" style={{ cursor: 'pointer' }}>
+                    Import Key Backup JSON
+                    <input
+                      ref={keyInputRef}
+                      id="import-key-input"
+                      type="file"
+                      accept=".json"
+                      hidden
+                      onChange={(e) => void handleImportKey(e.target.files?.[0] ?? null)}
+                    />
+                  </label>
+                </div>
+              </section>
+
+              <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div>
+                  <h2 className="card-title">Verify PSETU1 Token</h2>
+                  <p className="muted" style={{ marginTop: 4 }}>
+                    Paste any issued token to verify its signature, expiry, and feature payload offline.
+                  </p>
+                </div>
+                <label className="field">
+                  <span>License Token</span>
+                  <textarea
+                    className="input mono"
+                    rows={4}
+                    placeholder="PSETU1.xxx.yyy"
+                    value={verifyInput}
+                    onChange={(e) => setVerifyInput(e.target.value)}
+                  />
+                </label>
+                <button type="button" className="btn btn-primary" onClick={() => void handleVerify()}>
+                  Verify Token
+                </button>
+                {verifyOutput && <pre className="code-box mono">{verifyOutput}</pre>}
+              </section>
+            </div>
+          )}
+
+          {/* ---------- TAB: BACKUP & AUDIT ---------- */}
+          {tab === 'backup' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+              <section className="card">
+                <div className="card-head">
+                  <div>
+                    <h2 className="card-title">Backups &amp; Migration</h2>
+                    <p className="muted">All data syncs automatically to Firestore. Export snapshots or import legacy JSON backups here.</p>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => {
+                      downloadTextFile(
+                        JSON.stringify({ version: 1, exportedAtIso: new Date().toISOString(), plans, shops, auditLog }, null, 2),
+                        `printsetu-cloud-backup-${todayIso()}.json`,
+                        'application/json',
+                      );
+                      notify('ok', 'Exported JSON backup.');
+                    }}
+                  >
+                    Export JSON Backup
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() =>
+                      downloadTextFile(
+                        generateShopsCsv(shops, plans),
+                        `printsetu-shops-${todayIso()}.csv`,
+                        'text/csv;charset=utf-8',
+                      )
+                    }
+                  >
+                    Export CSV
+                  </button>
+                  <label htmlFor="import-backup-input" className="btn btn-primary" style={{ cursor: 'pointer' }}>
+                    Import Local Backup JSON
+                    <input
+                      ref={backupInputRef}
+                      id="import-backup-input"
+                      type="file"
+                      accept=".json"
+                      hidden
+                      onChange={(e) => void handleImportBackup(e.target.files?.[0] ?? null)}
+                    />
+                  </label>
+                </div>
+              </section>
+
+              <section className="card">
+                <div className="card-head">
+                  <div>
+                    <h2 className="card-title">Audit Log ({auditLog.length})</h2>
+                    <p className="muted">Immutable server-side record of every administrative action.</p>
+                  </div>
+                </div>
+                {auditLog.length === 0 ? (
+                  <p className="muted">No audit entries yet.</p>
+                ) : (
+                  <div className="table-wrap">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Time (UTC)</th>
+                          <th>Action</th>
+                          <th>Target</th>
+                          <th>Details</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {auditLog.map((entry) => (
+                          <tr key={entry.id}>
+                            <td className="mono sub">{entry.timestampIso.slice(0, 19).replace('T', ' ')}</td>
+                            <td>
+                              <span className="login-chip mono">{entry.action}</span>
+                            </td>
+                            <td><strong>{entry.target}</strong></td>
+                            <td className="sub">{entry.details}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* ---------- MODAL: ADD / EDIT SHOP ---------- */}
+      {showShopForm && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="shop-modal-title">
+          <div className="card modal-card">
+            <div className="modal-head">
+              <div>
+                <h2 id="shop-modal-title" className="card-title">
+                  {editingShop ? `Edit ${editingShop.name}` : 'Add New Print Shop'}
+                </h2>
+                <p className="muted">Configure shop profile, subscription plan, expiry date, and limits.</p>
+              </div>
+              <button type="button" className="btn btn-secondary" onClick={() => setShowShopForm(false)}>
+                Close
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleSaveShop(e)} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div className="form-grid">
                 <label className="field">
                   <span>Shop Name *</span>
-                  <input className="input" required value={shopName} onChange={(e) => setShopName(e.target.value)} />
+                  <input required value={shopName} onChange={(e) => setShopName(e.target.value)} />
                 </label>
                 <label className="field">
                   <span>Slug (optional)</span>
-                  <input className="input" placeholder="auto-generated" value={shopSlug} onChange={(e) => setShopSlug(e.target.value)} />
+                  <input placeholder="auto-generated" value={shopSlug} onChange={(e) => setShopSlug(e.target.value)} />
                 </label>
                 <label className="field">
                   <span>Owner Name</span>
-                  <input className="input" value={shopOwner} onChange={(e) => setShopOwner(e.target.value)} />
+                  <input value={shopOwner} onChange={(e) => setShopOwner(e.target.value)} />
                 </label>
                 <label className="field">
                   <span>Phone</span>
-                  <input className="input" value={shopPhone} onChange={(e) => setShopPhone(e.target.value)} />
+                  <input value={shopPhone} onChange={(e) => setShopPhone(e.target.value)} />
                 </label>
                 <label className="field">
                   <span>Email</span>
-                  <input className="input" type="email" value={shopEmail} onChange={(e) => setShopEmail(e.target.value)} />
+                  <input type="email" value={shopEmail} onChange={(e) => setShopEmail(e.target.value)} />
                 </label>
                 <label className="field">
                   <span>City</span>
-                  <input className="input" value={shopCity} onChange={(e) => setShopCity(e.target.value)} />
+                  <input value={shopCity} onChange={(e) => setShopCity(e.target.value)} />
                 </label>
                 <label className="field">
                   <span>Plan</span>
                   <select
-                    className="input"
                     value={shopPlanCode}
                     onChange={(e) => {
                       const code = e.target.value;
@@ -940,439 +1626,133 @@ export function App() {
                 </label>
                 <label className="field">
                   <span>Expiry Date</span>
-                  <input className="input" type="date" required value={shopExpires} onChange={(e) => setShopExpires(e.target.value)} />
+                  <input type="date" required value={shopExpires} onChange={(e) => setShopExpires(e.target.value)} />
                 </label>
                 <label className="field">
                   <span>Grace Days</span>
-                  <input className="input" type="number" min={0} max={90} value={shopGrace} onChange={(e) => setShopGrace(Number(e.target.value))} />
+                  <input type="number" min={0} max={90} value={shopGrace} onChange={(e) => setShopGrace(Number(e.target.value))} />
                 </label>
                 <label className="field">
                   <span>Max Counters</span>
-                  <input className="input" type="number" min={1} max={100} value={shopCounters} onChange={(e) => setShopCounters(Number(e.target.value))} />
+                  <input type="number" min={1} max={100} value={shopCounters} onChange={(e) => setShopCounters(Number(e.target.value))} />
                 </label>
                 <label className="field">
                   <span>Max Printers</span>
-                  <input className="input" type="number" min={1} max={200} value={shopPrinters} onChange={(e) => setShopPrinters(Number(e.target.value))} />
+                  <input type="number" min={1} max={200} value={shopPrinters} onChange={(e) => setShopPrinters(Number(e.target.value))} />
                 </label>
               </div>
-              <label className="field" style={{ marginTop: 10 }}>
-                <span>Notes</span>
-                <input className="input" value={shopNotes} onChange={(e) => setShopNotes(e.target.value)} />
+              <label className="field">
+                <span>Internal Notes</span>
+                <input value={shopNotes} onChange={(e) => setShopNotes(e.target.value)} />
               </label>
-              <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-                <button type="submit" className="btn btn-primary" disabled={busy}>
-                  {editingShop ? 'Save Changes' : 'Create Shop'}
-                </button>
+
+              <div className="modal-actions">
                 <button type="button" className="btn btn-secondary" onClick={() => setShowShopForm(false)}>
                   Cancel
                 </button>
-              </div>
-            </form>
-          )}
-
-          {filteredShops.length === 0 ? (
-            <p className="muted" style={{ padding: '18px 0' }}>
-              {user
-                ? 'No shops yet. Click "+ Add Shop" or import a JSON backup from the Backup & Audit tab.'
-                : 'Sign in with Google above to view and manage your shops.'}
-            </p>
-          ) : (
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Shop</th>
-                    <th>Plan</th>
-                    <th>Status</th>
-                    <th>Expiry</th>
-                    <th>Limits</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredShops.map((shop) => {
-                    const st = getShopStatus(shop);
-                    const days = getDaysRemaining(shop.expiresAtIso);
-                    const plan = planMap.get(shop.planCode);
-                    const statusUrl = `/api/v1/public/license-status?shopId=${encodeURIComponent(shop.id)}`;
-                    return (
-                      <tr key={shop.id}>
-                        <td>
-                          <strong>{shop.name}</strong>
-                          <div className="sub">
-                            {shop.ownerName || '—'} {shop.phone ? `• ${shop.phone}` : ''} {shop.city ? `• ${shop.city}` : ''}
-                          </div>
-                          <div className="sub mono">
-                            {shop.id} •{' '}
-                            <a href={statusUrl} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>
-                              status API
-                            </a>
-                            {shop.loginId ? (
-                              <>
-                                {' '}
-                                • Login: <strong>{shop.loginId}</strong>
-                                {shop.loginEnabled === false ? ' (disabled)' : ''}
-                              </>
-                            ) : (
-                              ' • No login yet'
-                            )}
-                          </div>
-                        </td>
-                        <td>
-                          <strong>{plan?.name ?? shop.planCode}</strong>
-                          <div className="sub tabular">{formatInr(plan?.priceMonthlyInr ?? 0)}/mo</div>
-                        </td>
-                        <td>
-                          <span className={`pill pill-${st}`}>{STATUS_LABELS[st]}</span>
-                        </td>
-                        <td className="tabular">
-                          <div>{shop.expiresAtIso}</div>
-                          <div className="sub">{days >= 0 ? `${days}d left` : `${Math.abs(days)}d overdue`}</div>
-                        </td>
-                        <td className="tabular sub">
-                          {shop.maxCounters} ctr • {shop.maxPrinters} prt
-                        </td>
-                        <td>
-                          <div className="action-row">
-                            <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleExtend(shop, 30)}>
-                              +30d
-                            </button>
-                            <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleExtend(shop, 90)}>
-                              +90d
-                            </button>
-                            <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleExtend(shop, 365)}>
-                              +1yr
-                            </button>
-                            <button type="button" className="mini-btn primary" disabled={busy} onClick={() => openCredModal(shop)}>
-                              Login
-                            </button>
-                            <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleIssueLicense(shop)}>
-                              Key
-                            </button>
-                            <button type="button" className="mini-btn" onClick={() => openEditShopForm(shop)}>
-                              Edit
-                            </button>
-                            <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleToggleSuspend(shop)}>
-                              {shop.suspended ? 'Activate' : 'Suspend'}
-                            </button>
-                            <button type="button" className="mini-btn danger" disabled={busy} onClick={() => void handleDeleteShop(shop)}>
-                              Del
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      )}
-
-      {tab === 'plans' && (
-        <section className="sheet">
-          <div className="section-head">
-            <div>
-              <h2 className="section-title">Subscription Plans (INR)</h2>
-              <p className="muted">Configure pricing, duration, grace period, and enabled features per plan.</p>
-            </div>
-          </div>
-
-          <div className="plan-grid">
-            {plans.map((plan) => (
-              <div key={plan.code} className="plan-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-                  <strong>{plan.name}</strong>
-                  <span className="tabular" style={{ fontSize: 18, fontWeight: 700, color: 'var(--accent)' }}>
-                    {formatInr(plan.priceMonthlyInr)}/mo
-                  </span>
-                </div>
-                <p className="sub">{plan.description}</p>
-                <div className="sub tabular">
-                  {plan.durationDays}d duration • {plan.graceDays}d grace • {plan.maxCounters} ctr • {plan.maxPrinters} prt
-                </div>
-                <div className="sub" style={{ marginTop: 6 }}>
-                  {plan.features.join(', ')}
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  style={{ marginTop: 10 }}
-                  onClick={() => setEditingPlan({ ...plan, features: [...plan.features] })}
-                >
-                  Edit Plan
+                <button type="submit" className="btn btn-primary" disabled={busy}>
+                  {editingShop ? 'Save Changes' : 'Create Shop'}
                 </button>
               </div>
-            ))}
+            </form>
           </div>
+        </div>
+      )}
 
-          {editingPlan && (
-            <form className="editor-card" style={{ marginTop: 16 }} onSubmit={(e) => void handleSavePlan(e)}>
-              <h3 className="section-title">Edit Plan: {editingPlan.code}</h3>
+      {/* ---------- MODAL: EDIT PLAN ---------- */}
+      {editingPlan && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="plan-modal-title">
+          <div className="card modal-card">
+            <div className="modal-head">
+              <div>
+                <h2 id="plan-modal-title" className="card-title">Edit Plan: {editingPlan.name}</h2>
+                <p className="muted">Code: <code>{editingPlan.code}</code></p>
+              </div>
+              <button type="button" className="btn btn-secondary" onClick={() => setEditingPlan(null)}>
+                Close
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleSavePlan(e)} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div className="form-grid">
                 <label className="field">
                   <span>Plan Name</span>
-                  <input
-                    className="input"
-                    required
-                    value={editingPlan.name}
-                    onChange={(e) => setEditingPlan({ ...editingPlan, name: e.target.value })}
-                  />
+                  <input required value={editingPlan.name} onChange={(e) => setEditingPlan({ ...editingPlan, name: e.target.value })} />
                 </label>
                 <label className="field">
                   <span>Monthly Price (INR)</span>
-                  <input
-                    className="input"
-                    type="number"
-                    min={0}
-                    value={editingPlan.priceMonthlyInr}
-                    onChange={(e) => setEditingPlan({ ...editingPlan, priceMonthlyInr: Number(e.target.value) })}
-                  />
+                  <input type="number" min={0} value={editingPlan.priceMonthlyInr} onChange={(e) => setEditingPlan({ ...editingPlan, priceMonthlyInr: Number(e.target.value) })} />
                 </label>
                 <label className="field">
                   <span>Duration (days)</span>
-                  <input
-                    className="input"
-                    type="number"
-                    min={1}
-                    value={editingPlan.durationDays}
-                    onChange={(e) => setEditingPlan({ ...editingPlan, durationDays: Number(e.target.value) })}
-                  />
+                  <input type="number" min={1} value={editingPlan.durationDays} onChange={(e) => setEditingPlan({ ...editingPlan, durationDays: Number(e.target.value) })} />
                 </label>
                 <label className="field">
                   <span>Grace Days</span>
-                  <input
-                    className="input"
-                    type="number"
-                    min={0}
-                    value={editingPlan.graceDays}
-                    onChange={(e) => setEditingPlan({ ...editingPlan, graceDays: Number(e.target.value) })}
-                  />
+                  <input type="number" min={0} value={editingPlan.graceDays} onChange={(e) => setEditingPlan({ ...editingPlan, graceDays: Number(e.target.value) })} />
                 </label>
                 <label className="field">
                   <span>Max Counters</span>
-                  <input
-                    className="input"
-                    type="number"
-                    min={1}
-                    value={editingPlan.maxCounters}
-                    onChange={(e) => setEditingPlan({ ...editingPlan, maxCounters: Number(e.target.value) })}
-                  />
+                  <input type="number" min={1} value={editingPlan.maxCounters} onChange={(e) => setEditingPlan({ ...editingPlan, maxCounters: Number(e.target.value) })} />
                 </label>
                 <label className="field">
                   <span>Max Printers</span>
-                  <input
-                    className="input"
-                    type="number"
-                    min={1}
-                    value={editingPlan.maxPrinters}
-                    onChange={(e) => setEditingPlan({ ...editingPlan, maxPrinters: Number(e.target.value) })}
-                  />
+                  <input type="number" min={1} value={editingPlan.maxPrinters} onChange={(e) => setEditingPlan({ ...editingPlan, maxPrinters: Number(e.target.value) })} />
                 </label>
               </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 10 }}>
-                {ALL_FEATURES.map((feat) => {
-                  const checked = editingPlan.features.includes(feat.code);
-                  return (
-                    <label key={feat.code} className="sub" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={(e) => {
-                          const next = e.target.checked
-                            ? [...editingPlan.features, feat.code]
-                            : editingPlan.features.filter((f) => f !== feat.code);
-                          setEditingPlan({ ...editingPlan, features: next });
-                        }}
-                      />
-                      {feat.label}
-                    </label>
-                  );
-                })}
+
+              <div>
+                <div className="sub" style={{ fontWeight: 700, marginBottom: 6 }}>Enabled Features</div>
+                <div className="feat-check-grid">
+                  {ALL_FEATURES.map((feat) => {
+                    const checked = editingPlan.features.includes(feat.code);
+                    return (
+                      <label key={feat.code} className="check-row">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            const next = e.target.checked
+                              ? [...editingPlan.features, feat.code]
+                              : editingPlan.features.filter((f) => f !== feat.code);
+                            setEditingPlan({ ...editingPlan, features: next });
+                          }}
+                        />
+                        {feat.label}
+                      </label>
+                    );
+                  })}
+                </div>
               </div>
-              <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-                <button type="submit" className="btn btn-primary" disabled={busy}>
-                  Save Plan
-                </button>
+
+              <div className="modal-actions">
                 <button type="button" className="btn btn-secondary" onClick={() => setEditingPlan(null)}>
                   Cancel
                 </button>
+                <button type="submit" className="btn btn-primary" disabled={busy}>
+                  Save Plan
+                </button>
               </div>
             </form>
-          )}
-        </section>
-      )}
-
-      {tab === 'licenses' && (
-        <section className="sheet">
-          <h2 className="section-title">Offline License Keys &amp; Verification</h2>
-          <p className="muted" style={{ marginBottom: 14 }}>
-            Your private signing key stays strictly inside this browser and is never uploaded. Issue a signed <code>PSETU1.</code> key from any shop row for offline verification on Windows.
-          </p>
-
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => void ensureLocalSigningKey(runtime).then((kb) => notify('ok', `Signing key ready: ${kb.keyId}`))}
-            >
-              {keyBundle ? 'Signing Key Ready' : 'Generate Signing Key'}
-            </button>
-            {keyBundle && (
-              <>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => {
-                    downloadTextFile(
-                      JSON.stringify(keyBundle, null, 2),
-                      `printsetu-signing-key-${keyBundle.keyId}.secret.json`,
-                      'application/json',
-                    );
-                    notify('ok', 'Exported private key backup — keep it strictly secret!');
-                  }}
-                >
-                  Export Private Key Backup
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => {
-                    void navigator.clipboard?.writeText(keyBundle.publicKeySpkiBase64);
-                    notify('ok', 'Copied public verification key (SPKI base64).');
-                  }}
-                >
-                  Copy Public Key
-                </button>
-              </>
-            )}
-            <label htmlFor="import-key-input" className="btn btn-secondary" style={{ cursor: 'pointer' }}>
-              Import Key Backup
-              <input
-                ref={keyInputRef}
-                id="import-key-input"
-                type="file"
-                accept=".json"
-                hidden
-                onChange={(e) => void handleImportKey(e.target.files?.[0] ?? null)}
-              />
-            </label>
           </div>
-
-          <label className="field">
-            <span>Verify a PSETU1 License Token</span>
-            <textarea
-              className="input mono"
-              rows={3}
-              placeholder="Paste PSETU1.xxx.yyy token here…"
-              value={verifyInput}
-              onChange={(e) => setVerifyInput(e.target.value)}
-            />
-          </label>
-          <button type="button" className="btn btn-primary" style={{ marginTop: 8 }} onClick={() => void handleVerify()}>
-            Verify Token
-          </button>
-          {verifyOutput && (
-            <pre className="code-box mono" style={{ marginTop: 12 }}>
-              {verifyOutput}
-            </pre>
-          )}
-        </section>
+        </div>
       )}
 
-      {tab === 'backup' && (
-        <section className="sheet">
-          <h2 className="section-title">Backup, Import &amp; Audit Log</h2>
-          <p className="muted" style={{ marginBottom: 14 }}>
-            Your shops, plans, and audit history sync automatically to your account. You can also export backups or import an older local JSON export here.
-          </p>
-
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 18 }}>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => {
-                downloadTextFile(
-                  JSON.stringify({ version: 1, exportedAtIso: new Date().toISOString(), plans, shops, auditLog }, null, 2),
-                  `printsetu-cloud-backup-${todayIso()}.json`,
-                  'application/json',
-                );
-                notify('ok', 'Exported JSON backup.');
-              }}
-            >
-              Export JSON Backup
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() =>
-                downloadTextFile(
-                  generateShopsCsv(shops, plans),
-                  `printsetu-shops-${todayIso()}.csv`,
-                  'text/csv;charset=utf-8',
-                )
-              }
-            >
-              Export CSV
-            </button>
-            <label htmlFor="import-backup-input" className="btn btn-primary" style={{ cursor: 'pointer' }}>
-              Import Local Backup JSON
-              <input
-                ref={backupInputRef}
-                id="import-backup-input"
-                type="file"
-                accept=".json"
-                hidden
-                onChange={(e) => void handleImportBackup(e.target.files?.[0] ?? null)}
-              />
-            </label>
-          </div>
-
-          <h3 className="section-title" style={{ fontSize: 15 }}>Recent Audit Log</h3>
-          {auditLog.length === 0 ? (
-            <p className="muted">No audit entries yet.</p>
-          ) : (
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Time</th>
-                    <th>Action</th>
-                    <th>Target</th>
-                    <th>Details</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {auditLog.map((entry) => (
-                    <tr key={entry.id}>
-                      <td className="mono sub">{entry.timestampIso.slice(0, 19).replace('T', ' ')}</td>
-                      <td className="mono">{entry.action}</td>
-                      <td>{entry.target}</td>
-                      <td className="sub">{entry.details}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      )}
-
+      {/* ---------- MODAL: SHOP LOGIN & PASSWORD ---------- */}
       {credShop && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="cred-modal-title">
-          <div className="sheet modal-card">
-            <div className="section-head" style={{ marginBottom: 0 }}>
+          <div className="card modal-card">
+            <div className="modal-head">
               <div>
-                <h2 id="cred-modal-title" className="section-title">
+                <h2 id="cred-modal-title" className="card-title">
                   Shop Login &amp; Password — {credShop.name}
                 </h2>
                 <p className="muted">
-                  Create or reset login credentials for this shop on the{' '}
-                  <a href={SHOP_PORTAL_URL} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>
+                  Create or reset login credentials for the{' '}
+                  <a href={`${SHOP_PORTAL_URL}?view=login`} target="_blank" rel="noopener noreferrer">
                     Shop Portal
                   </a>
-                  . Passwords are stored as salted <code>scrypt</code> hashes and never visible again after closing this window.
+                  . Passwords are stored as salted <code>scrypt</code> hashes and never shown again after closing.
                 </p>
               </div>
               <button type="button" className="btn btn-secondary" onClick={closeCredModal}>
@@ -1388,9 +1768,9 @@ export function App() {
 
             {credHandoff && (
               <div className="alert alert-ok" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <strong>Credentials saved! Share securely with the shop owner (shown once):</strong>
-                <div className="mono" style={{ fontSize: 12, lineHeight: 1.6 }}>
-                  <div>Portal: {SHOP_PORTAL_URL}</div>
+                <strong>Credentials saved — copy &amp; share securely (shown once):</strong>
+                <div className="mono" style={{ fontSize: 12, lineHeight: 1.65 }}>
+                  <div>Portal: {SHOP_PORTAL_URL}?view=login</div>
                   <div>Login ID: {credHandoff.loginId}</div>
                   <div>Password: {credHandoff.password}</div>
                 </div>
@@ -1402,11 +1782,10 @@ export function App() {
               </div>
             )}
 
-            <form onSubmit={(e) => void handleSaveCredentials(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <form onSubmit={(e) => void handleSaveCredentials(e)} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <label className="field">
                 <span>Login ID / Email *</span>
                 <input
-                  className="input"
                   required
                   minLength={3}
                   maxLength={120}
@@ -1423,7 +1802,6 @@ export function App() {
                 </span>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <input
-                    className="input"
                     style={{ flex: 1, minWidth: 180 }}
                     type={credShowPassword ? 'text' : 'password'}
                     minLength={credShop.loginId && credPassword.length === 0 ? undefined : 8}
@@ -1433,11 +1811,7 @@ export function App() {
                     value={credPassword}
                     onChange={(e) => setCredPassword(e.target.value)}
                   />
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => setCredShowPassword((prev) => !prev)}
-                  >
+                  <button type="button" className="btn btn-secondary" onClick={() => setCredShowPassword((prev) => !prev)}>
                     {credShowPassword ? 'Hide' : 'Show'}
                   </button>
                   <button
@@ -1463,7 +1837,7 @@ export function App() {
                 Enable shop cloud login (unchecking blocks sign-in &amp; revokes active sessions)
               </label>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+              <div className="modal-actions">
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <button type="submit" className="btn btn-primary" disabled={busy}>
                     {busy ? 'Saving…' : 'Save Login'}
@@ -1473,12 +1847,7 @@ export function App() {
                   </button>
                 </div>
                 {credShop.loginId && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    disabled={busy}
-                    onClick={() => void handleRevokeSessions()}
-                  >
+                  <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void handleRevokeSessions()}>
                     Revoke Active Sessions
                   </button>
                 )}
