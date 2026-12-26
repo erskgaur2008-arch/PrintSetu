@@ -48,6 +48,26 @@ public sealed class LocalServiceIpcClient
         CancellationToken cancellationToken = default) =>
         SendAsync(IpcCommands.CreatePairingCode, JsonSerializer.Serialize(request, JsonOptions), cancellationToken);
 
+    public Task<IpcResponse> GetLicenseStatusAsync(CancellationToken cancellationToken = default) =>
+        SendAsync(IpcCommands.GetLicenseStatus, payloadJson: null, cancellationToken);
+
+    public Task<IpcResponse> ActivateOfflineLicenseAsync(
+        ActivateOfflineLicenseRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync(IpcCommands.ActivateOfflineLicense, JsonSerializer.Serialize(request, JsonOptions), cancellationToken);
+
+    public Task<IpcResponse> CheckCloudLicenseAsync(
+        CheckCloudLicenseRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync(
+            IpcCommands.CheckCloudLicense,
+            JsonSerializer.Serialize(request, JsonOptions),
+            cancellationToken,
+            timeoutOverride: TimeSpan.FromSeconds(15));
+
+    public Task<IpcResponse> ClearLicenseAsync(CancellationToken cancellationToken = default) =>
+        SendAsync(IpcCommands.ClearLicense, payloadJson: null, cancellationToken);
+
     public static T? DeserializePayload<T>(IpcResponse response)
     {
         if (!response.Ok || string.IsNullOrWhiteSpace(response.PayloadJson))
@@ -58,10 +78,14 @@ public sealed class LocalServiceIpcClient
         return JsonSerializer.Deserialize<T>(response.PayloadJson, JsonOptions);
     }
 
-    private async Task<IpcResponse> SendAsync(string command, string? payloadJson, CancellationToken cancellationToken)
+    private async Task<IpcResponse> SendAsync(
+        string command,
+        string? payloadJson,
+        CancellationToken cancellationToken,
+        TimeSpan? timeoutOverride = null)
     {
         using CancellationTokenSource timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutCts.CancelAfter(_timeout);
+        timeoutCts.CancelAfter(timeoutOverride ?? _timeout);
 
         PipeOptions options = OperatingSystem.IsWindows()
             ? PipeOptions.Asynchronous

@@ -38,4 +38,8 @@ public static class IpcCommands
     public const string UpdateSettings = "update_settings";
     public const string GetDiagnostics = "get_diagnostics";
     public const string CreatePairingCode = "create_pairing_code";
+    public const string GetLicenseStatus = "get_license_status";
+    public const string ActivateOfflineLicense = "activate_offline_license";
+    public const string CheckCloudLicense = "check_cloud_license";
+    public const string ClearLicense = "clear_license";
 }

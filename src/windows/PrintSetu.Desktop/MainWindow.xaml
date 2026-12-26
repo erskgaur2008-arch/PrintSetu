@@ -270,6 +270,120 @@
           </Border>
         </ScrollViewer>
       </TabItem>
+
+      <!-- Tab 3: Shop License & Activation -->
+      <TabItem Header="  Activation &amp; License  " FontWeight="SemiBold">
+        <ScrollViewer Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="14" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Active License Summary -->
+            <Border Grid.Row="0" Background="White" BorderBrush="#DDE2E7" BorderThickness="1" CornerRadius="6" Padding="16">
+              <StackPanel>
+                <DockPanel Margin="0,0,0,10">
+                  <TextBlock DockPanel.Dock="Left" Text="Current Shop Activation" FontSize="16" FontWeight="SemiBold" Foreground="#17212B" VerticalAlignment="Center" />
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Border x:Name="LicenseBadge" CornerRadius="12" Padding="12,4" Background="#E9ECEF" Margin="0,0,10,0">
+                      <TextBlock x:Name="LicenseBadgeText" Text="Unlicensed" FontSize="12" FontWeight="SemiBold" Foreground="#495057" />
+                    </Border>
+                    <Button x:Name="ClearLicenseButton" Content="Clear" Padding="10,4" FontSize="12" Click="ClearLicenseButton_Click" />
+                  </StackPanel>
+                </DockPanel>
+
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="150" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="140" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                  </Grid.RowDefinitions>
+
+                  <TextBlock Grid.Row="0" Grid.Column="0" Text="Shop Name / ID" Foreground="#5A6774" FontWeight="Normal" Margin="0,3" />
+                  <TextBlock x:Name="LicenseShopText" Grid.Row="0" Grid.Column="1" Text="—" FontWeight="Medium" Margin="0,3" />
+                  <TextBlock Grid.Row="0" Grid.Column="2" Text="Plan" Foreground="#5A6774" FontWeight="Normal" Margin="0,3" />
+                  <TextBlock x:Name="LicensePlanText" Grid.Row="0" Grid.Column="3" Text="—" FontWeight="Medium" Margin="0,3" />
+
+                  <TextBlock Grid.Row="1" Grid.Column="0" Text="Expiry / Days Left" Foreground="#5A6774" FontWeight="Normal" Margin="0,3" />
+                  <TextBlock x:Name="LicenseExpiryText" Grid.Row="1" Grid.Column="1" Text="—" FontWeight="Medium" Margin="0,3" />
+                  <TextBlock Grid.Row="1" Grid.Column="2" Text="Source" Foreground="#5A6774" FontWeight="Normal" Margin="0,3" />
+                  <TextBlock x:Name="LicenseSourceText" Grid.Row="1" Grid.Column="3" Text="—" FontWeight="Medium" Margin="0,3" />
+
+                  <TextBlock Grid.Row="2" Grid.Column="0" Text="Limits" Foreground="#5A6774" FontWeight="Normal" Margin="0,3" />
+                  <TextBlock x:Name="LicenseLimitsText" Grid.Row="2" Grid.Column="1" Text="—" FontWeight="Normal" Margin="0,3" />
+                  <TextBlock Grid.Row="2" Grid.Column="2" Text="Last Verified" Foreground="#5A6774" FontWeight="Normal" Margin="0,3" />
+                  <TextBlock x:Name="LicenseLastCheckedText" Grid.Row="2" Grid.Column="3" Text="—" FontWeight="Normal" Margin="0,3" />
+
+                  <TextBlock Grid.Row="3" Grid.Column="0" Text="Enabled Features" Foreground="#5A6774" FontWeight="Normal" Margin="0,3" />
+                  <TextBlock x:Name="LicenseFeaturesText" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" Text="—" FontWeight="Normal" TextWrapping="Wrap" Margin="0,3" />
+                </Grid>
+
+                <TextBlock x:Name="LicenseMessageText" Margin="0,10,0,0" FontSize="12" FontWeight="Normal" Foreground="#495057" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+
+            <!-- Dual Activation Options -->
+            <Grid Grid.Row="2">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1*" />
+                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="1*" />
+              </Grid.ColumnDefinitions>
+
+              <!-- Option A: Cloud Activation / Refresh -->
+              <Border Grid.Column="0" Background="White" BorderBrush="#DDE2E7" BorderThickness="1" CornerRadius="6" Padding="16">
+                <StackPanel>
+                  <TextBlock Text="Option 1: Online Cloud Activation" FontSize="15" FontWeight="SemiBold" Foreground="#17212B" />
+                  <TextBlock Text="Fetches live plan, expiry, and suspension status from your Super Admin console."
+                             FontSize="12" FontWeight="Normal" Foreground="#5A6774" TextWrapping="Wrap" Margin="0,2,0,12" />
+
+                  <TextBlock Text="Cloud Server URL" FontWeight="Normal" Foreground="#495057" Margin="0,2,0,2" />
+                  <TextBox x:Name="CloudBaseUrlBox" FontWeight="Normal" Padding="8,6" Margin="0,0,0,10"
+                           Text="https://printsetu-admin-cloud-556215778605.asia-east1.run.app" />
+
+                  <TextBlock Text="Shop ID or Slug (from Super Admin)" FontWeight="Normal" Foreground="#495057" Margin="0,2,0,2" />
+                  <TextBox x:Name="CloudShopIdBox" FontWeight="Normal" Padding="8,6" Margin="0,0,0,12" />
+
+                  <Button x:Name="CheckCloudButton" Content="Activate / Refresh from Cloud" Padding="14,8"
+                          Background="#0F5C52" Foreground="White" FontWeight="SemiBold"
+                          BorderThickness="0" Click="CheckCloudButton_Click" />
+                </StackPanel>
+              </Border>
+
+              <!-- Option B: Offline PSETU1 Key -->
+              <Border Grid.Column="2" Background="White" BorderBrush="#DDE2E7" BorderThickness="1" CornerRadius="6" Padding="16">
+                <StackPanel>
+                  <TextBlock Text="Option 2: Offline License Key (PSETU1)" FontSize="15" FontWeight="SemiBold" Foreground="#17212B" />
+                  <TextBlock Text="Works with zero internet. Paste the Public Key and PSETU1 token issued in Super Admin."
+                             FontSize="12" FontWeight="Normal" Foreground="#5A6774" TextWrapping="Wrap" Margin="0,2,0,12" />
+
+                  <TextBlock Text="Super Admin Public Key (SPKI base64)" FontWeight="Normal" Foreground="#495057" Margin="0,2,0,2" />
+                  <TextBox x:Name="TrustedPublicKeyBox" FontFamily="Consolas" FontSize="11" FontWeight="Normal"
+                           Padding="6,5" Margin="0,0,0,10" />
+
+                  <TextBlock Text="PSETU1 License Token" FontWeight="Normal" Foreground="#495057" Margin="0,2,0,2" />
+                  <TextBox x:Name="OfflineTokenBox" FontFamily="Consolas" FontSize="11" FontWeight="Normal"
+                           Padding="6,5" Height="64" TextWrapping="Wrap" AcceptsReturn="False"
+                           VerticalScrollBarVisibility="Auto" Margin="0,0,0,12" />
+
+                  <Button x:Name="ActivateOfflineButton" Content="Activate Offline Key" Padding="14,8"
+                          Background="#0D6EFD" Foreground="White" FontWeight="SemiBold"
+                          BorderThickness="0" Click="ActivateOfflineButton_Click" />
+                </StackPanel>
+              </Border>
+            </Grid>
+          </Grid>
+        </ScrollViewer>
+      </TabItem>
     </TabControl>
 
     <!-- Footer -->
