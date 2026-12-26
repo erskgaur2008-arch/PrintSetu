@@ -54,10 +54,10 @@ class SuperAdminLogicTest {
         val wrongKey = SubscriptionLicenseSigner.verifyToken(token, otherKey.publicKeySpkiBase64, now)
         assertEquals(OfflineLicenseStatus.UNTRUSTED_ISSUER, wrongKey.status)
 
-        // Tampered signature
+        // Tampered signature (flip index 0 — the final base64url char of a 64-byte value has 4 unused padding bits).
         val parts = token.split('.')
-        val flippedSig = parts[2].dropLast(1) + if (parts[2].last() == 'A') 'B' else 'A'
-        val tampered = "${parts[0]}.${parts[1]}.$flippedSig"
+        val flippedChar = if (parts[2].first() == 'A') 'B' else 'A'
+        val tampered = "${parts[0]}.${parts[1]}.$flippedChar${parts[2].drop(1)}"
         val badSig = SubscriptionLicenseSigner.verifyToken(tampered, key.publicKeySpkiBase64, now)
         assertEquals(OfflineLicenseStatus.INVALID_SIGNATURE, badSig.status)
     }
