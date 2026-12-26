@@ -207,4 +207,4 @@ jobs:
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Run unit tests and assemble debug APKs
-        run: gradle --no-daemon :core:common:test :app-counter:assembleDebug :app-admin:assembleDebug
+        run: gradle --no-daemon :core:common:test :app-counter:assembleDebug :app-admin:assembleDebug :app-superadmin:assembleDebug

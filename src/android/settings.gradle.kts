@@ -23,4 +23,5 @@ include(
     ":core:designsystem",
     ":app-counter",
     ":app-admin",
+    ":app-superadmin",
 )
