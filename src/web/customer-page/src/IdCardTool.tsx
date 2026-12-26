@@ -138,20 +138,12 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
     );
   }, [layout, warpedFront, warpedBack, grayscale, enhanceScan, showBorder]);
 
-  const detectForCanvas = (canvas: HTMLCanvasElement): {
+  const formatDetectResult = (res: ReturnType<typeof detectIdCardQuad>): {
     quad: DocumentQuad | null;
     status: 'auto' | 'full';
     method: string;
     message: string;
   } => {
-    // Pass 1: 3-stage detection + edge snapping on raw canvas.
-    let res = detectIdCardQuad(canvas);
-    // Pass 2: retry on auto-level-enhanced canvas for dark/shadowed phone photos.
-    if (!res.quad) {
-      const lifted = autoEnhanceCanvas(canvas);
-      res = detectIdCardQuad(lifted);
-    }
-
     if (res.quad && res.crop) {
       const methodLabel =
         res.crop.method === 'rotated_blob'
@@ -175,6 +167,28 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
     };
   };
 
+  const detectForCanvas = (canvas: HTMLCanvasElement): {
+    quad: DocumentQuad | null;
+    status: 'auto' | 'full';
+    method: string;
+    message: string;
+  } => {
+    // Pass 1: 3-stage detection + edge snapping on raw canvas.
+    const raw = detectIdCardQuad(canvas);
+    if (raw.quad && raw.crop && raw.crop.confidence >= 0.88) {
+      return formatDetectResult(raw);
+    }
+
+    // Pass 2: compare against auto-level-enhanced canvas for dark/shadowed phone photos.
+    const lifted = autoEnhanceCanvas(canvas);
+    const enh = detectIdCardQuad(lifted);
+    if (!raw.quad) return formatDetectResult(enh);
+    if (!enh.quad) return formatDetectResult(raw);
+    const rawConf = raw.crop?.confidence ?? 0;
+    const enhConf = enh.crop?.confidence ?? 0;
+    return formatDetectResult(enhConf > rawConf ? enh : raw);
+  };
+
   const loadSide = async (side: 'front' | 'back', file: File | null) => {
     if (!file) return;
     setLocalError(null);
@@ -191,8 +205,9 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
     const nextUrl = URL.createObjectURL(file);
     try {
       const img = await loadImageElement(nextUrl);
-      // Automatically turn tall portrait card photos sideways for landscape ID layout.
-      const initRot: 0 | 90 = img.naturalHeight > img.naturalWidth * 1.15 ? 90 : 0;
+      // Detect at 0° first so horizontal cards inside tall portrait phone photos stay upright;
+      // rotated cards (0°–89°) are straightened automatically by the detector.
+      const initRot: 0 | 90 = 0;
       const baseCanvas = imageToCanvas(img, initRot, 1200);
       const det = detectForCanvas(baseCanvas);
 

@@ -50,6 +50,111 @@ export function rotatedCropToQuad(crop: RotatedCardCrop): DocumentQuad {
   };
 }
 
+interface MinAreaRect {
+  angleRad: number;
+  u0: number;
+  u1: number;
+  v0: number;
+  v1: number;
+  rw: number;
+  rh: number;
+  area: number;
+}
+
+const COS_TABLE_90 = new Float32Array(90);
+const SIN_TABLE_90 = new Float32Array(90);
+for (let deg = 0; deg < 90; deg += 1) {
+  const rad = (deg * Math.PI) / 180;
+  COS_TABLE_90[deg] = Math.cos(rad);
+  SIN_TABLE_90[deg] = Math.sin(rad);
+}
+
+function fitMinAreaRotatedRect(boundary: number[]): MinAreaRect | null {
+  if (boundary.length < 16) return null;
+  let bestRect: MinAreaRect | null = null;
+  // Subsample very dense boundaries for instant mobile responsiveness.
+  const stridePairs = boundary.length > 1600 ? Math.floor(boundary.length / 800) * 2 : 2;
+  for (let deg = 0; deg < 90; deg += 1) {
+    const cs = COS_TABLE_90[deg];
+    const sn = SIN_TABLE_90[deg];
+    let u0 = Infinity;
+    let u1 = -Infinity;
+    let v0 = Infinity;
+    let v1 = -Infinity;
+
+    for (let i = 0; i < boundary.length; i += stridePairs) {
+      const bx = boundary[i];
+      const by = boundary[i + 1];
+      const u = bx * cs + by * sn;
+      const v = -bx * sn + by * cs;
+      if (u < u0) u0 = u;
+      if (u > u1) u1 = u;
+      if (v < v0) v0 = v;
+      if (v > v1) v1 = v;
+    }
+
+    const rw = u1 - u0;
+    const rh = v1 - v0;
+    const area = rw * rh;
+    if (!bestRect || area < bestRect.area) {
+      bestRect = { angleRad: (deg * Math.PI) / 180, u0, u1, v0, v1, rw, rh, area };
+    }
+  }
+  return bestRect;
+}
+
+function rectToRotatedCrop(
+  bestRect: MinAreaRect,
+  confidence: number,
+  method: RotatedCardCrop['method'],
+  insetFrac = 0.008,
+): RotatedCardCrop {
+  let rw = bestRect.rw;
+  let rh = bestRect.rh;
+  let angle = bestRect.angleRad;
+  if (rh > rw) {
+    angle += Math.PI / 2;
+    const tmp = rw;
+    rw = rh;
+    rh = tmp;
+  }
+  const cs = Math.cos(bestRect.angleRad);
+  const sn = Math.sin(bestRect.angleRad);
+  const u = (bestRect.u0 + bestRect.u1) / 2;
+  const v = (bestRect.v0 + bestRect.v1) / 2;
+  const inset = Math.min(rw, rh) * insetFrac;
+  const normAngle = ((((angle % Math.PI) + Math.PI / 2) % Math.PI) - Math.PI / 2);
+
+  return {
+    cx: u * cs - v * sn,
+    cy: u * sn + v * cs,
+    width: Math.max(10, rw - 2 * inset),
+    height: Math.max(10, rh - 2 * inset),
+    angleRad: normAngle,
+    confidence,
+    method,
+  };
+}
+
+function boxBlur3x3(src: Uint8Array, w: number, h: number): Uint8Array {
+  const out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y += 1) {
+    const y0 = Math.max(0, y - 1) * w;
+    const y1 = y * w;
+    const y2 = Math.min(h - 1, y + 1) * w;
+    for (let x = 0; x < w; x += 1) {
+      const x0 = Math.max(0, x - 1);
+      const x2 = Math.min(w - 1, x + 1);
+      const sum =
+        src[y0 + x0] + src[y0 + x] + src[y0 + x2] +
+        src[y1 + x0] + src[y1 + x] + src[y1 + x2] +
+        src[y2 + x0] + src[y2 + x] + src[y2 + x2];
+      out[y1 + x] = (sum / 9) | 0;
+    }
+  }
+  return out;
+}
+
 function detectRotatedForegroundBlob(source: ImageData): RotatedCardCrop | null {
   const { width: w, height: h, data } = source;
   const total = w * h;
@@ -88,15 +193,6 @@ function detectRotatedForegroundBlob(source: ImageData): RotatedCardCrop | null 
   const thresholds = [18, 26, 34, 44, 56, 72, 90];
   let best: RotatedCardCrop | null = null;
   let bestScore = -Infinity;
-
-  // Precompute cos/sin lookup table for fast 1° rotated rectangle scan.
-  const cosTable = new Float32Array(90);
-  const sinTable = new Float32Array(90);
-  for (let deg = 0; deg < 90; deg += 1) {
-    const rad = (deg * Math.PI) / 180;
-    cosTable[deg] = Math.cos(rad);
-    sinTable[deg] = Math.sin(rad);
-  }
 
   for (const threshold of thresholds) {
     const seen = new Uint8Array(total);
@@ -141,46 +237,7 @@ function detectRotatedForegroundBlob(source: ImageData): RotatedCardCrop | null 
       const fraction = count / total;
       if (fraction < 0.035 || fraction > 0.94 || boundary.length < 16) continue;
 
-      let bestRect: {
-        angleRad: number;
-        u0: number;
-        u1: number;
-        v0: number;
-        v1: number;
-        rw: number;
-        rh: number;
-        area: number;
-      } | null = null;
-
-      // Subsample very dense boundaries for instant mobile responsiveness.
-      const stridePairs = boundary.length > 1600 ? Math.floor(boundary.length / 800) * 2 : 2;
-      for (let deg = 0; deg < 90; deg += 1) {
-        const cs = cosTable[deg];
-        const sn = sinTable[deg];
-        let u0 = Infinity;
-        let u1 = -Infinity;
-        let v0 = Infinity;
-        let v1 = -Infinity;
-
-        for (let i = 0; i < boundary.length; i += stridePairs) {
-          const bx = boundary[i];
-          const by = boundary[i + 1];
-          const u = bx * cs + by * sn;
-          const v = -bx * sn + by * cs;
-          if (u < u0) u0 = u;
-          if (u > u1) u1 = u;
-          if (v < v0) v0 = v;
-          if (v > v1) v1 = v;
-        }
-
-        const rw = u1 - u0;
-        const rh = v1 - v0;
-        const area = rw * rh;
-        if (!bestRect || area < bestRect.area) {
-          bestRect = { angleRad: (deg * Math.PI) / 180, u0, u1, v0, v1, rw, rh, area };
-        }
-      }
-
+      const bestRect = fitMinAreaRotatedRect(boundary);
       if (!bestRect || bestRect.area < total * 0.07 || bestRect.area > total * 0.96) continue;
 
       const ratio = Math.max(bestRect.rw, bestRect.rh) / Math.max(1, Math.min(bestRect.rw, bestRect.rh));
@@ -195,30 +252,7 @@ function detectRotatedForegroundBlob(source: ImageData): RotatedCardCrop | null 
 
       if (score > bestScore) {
         bestScore = score;
-        let rw = bestRect.rw;
-        let rh = bestRect.rh;
-        let angle = bestRect.angleRad;
-        if (rh > rw) {
-          angle += Math.PI / 2;
-          const tmp = rw;
-          rw = rh;
-          rh = tmp;
-        }
-        const cs = Math.cos(bestRect.angleRad);
-        const sn = Math.sin(bestRect.angleRad);
-        const u = (bestRect.u0 + bestRect.u1) / 2;
-        const v = (bestRect.v0 + bestRect.v1) / 2;
-        const inset = Math.min(rw, rh) * 0.008;
-
-        best = {
-          cx: u * cs - v * sn,
-          cy: u * sn + v * cs,
-          width: Math.max(10, rw - 2 * inset),
-          height: Math.max(10, rh - 2 * inset),
-          angleRad: ((((angle % Math.PI) + Math.PI / 2) % Math.PI) - Math.PI / 2),
-          confidence: score,
-          method: 'rotated_blob',
-        };
+        best = rectToRotatedCrop(bestRect, score, 'rotated_blob', 0.008);
       }
     }
   }
@@ -229,22 +263,39 @@ function detectRotatedForegroundBlob(source: ImageData): RotatedCardCrop | null 
 function detectBrightLowSatCard(source: ImageData): RotatedCardCrop | null {
   const { width: w, height: h, data } = source;
   const total = w * h;
+  const mxArr = new Uint8Array(total);
+  const satArr = new Uint8Array(total);
+
+  for (let i = 0; i < total; i += 1) {
+    const j = i * 4;
+    const r = data[j];
+    const g = data[j + 1];
+    const b = data[j + 2];
+    const mx = Math.max(r, g, b);
+    const mn = Math.min(r, g, b);
+    mxArr[i] = mx;
+    satArr[i] = mx > 0 ? (((mx - mn) / mx) * 255) | 0 : 0;
+  }
+
+  // Test strict neutral-card thresholds first (rejects pastel pink/yellow/peach backgrounds),
+  // then progressively relax brightness for shadowed indoor cards and warm-tinted scans.
+  const passes: Array<{ vMin: number; satMax: number; neutralWeight: number }> = [
+    { vMin: 185, satMax: 58, neutralWeight: 1.0 },
+    { vMin: 135, satMax: 60, neutralWeight: 0.96 },
+    { vMin: 105, satMax: 55, neutralWeight: 0.92 },
+    { vMin: 175, satMax: 84, neutralWeight: 0.85 },
+    { vMin: 180, satMax: 118, neutralWeight: 0.72 },
+  ];
+
   let best: RotatedCardCrop | null = null;
   let bestScore = -Infinity;
 
-  for (const vMin of [180, 185]) {
+  for (const pass of passes) {
     const mask = new Uint8Array(total);
     const seen = new Uint8Array(total);
 
     for (let i = 0; i < total; i += 1) {
-      const j = i * 4;
-      const r = data[j];
-      const g = data[j + 1];
-      const b = data[j + 2];
-      const mx = Math.max(r, g, b);
-      const mn = Math.min(r, g, b);
-      const sat = mx > 0 ? ((mx - mn) / mx) * 255 : 0;
-      if (mx >= vMin && sat < 122) {
+      if (mxArr[i] >= pass.vMin && satArr[i] < pass.satMax) {
         mask[i] = 1;
       }
     }
@@ -255,82 +306,125 @@ function detectBrightLowSatCard(source: ImageData): RotatedCardCrop | null {
       seen[seed] = 1;
 
       let count = 0;
+      let satSum = 0;
       let minX = w;
       let minY = h;
       let maxX = 0;
       let maxY = 0;
+      const boundary: number[] = [];
 
       while (stack.length > 0) {
         const p = stack.pop()!;
         const x = p % w;
         const y = (p / w) | 0;
         count += 1;
+        satSum += satArr[p];
         if (x < minX) minX = x;
         if (x > maxX) maxX = x;
         if (y < minY) minY = y;
         if (y > maxY) maxY = y;
 
-        if (x > 0 && mask[p - 1] && !seen[p - 1]) {
-          seen[p - 1] = 1;
-          stack.push(p - 1);
+        let isEdge = x === 0 || y === 0 || x + 1 === w || y + 1 === h;
+        if (x > 0) {
+          if (mask[p - 1]) {
+            if (!seen[p - 1]) {
+              seen[p - 1] = 1;
+              stack.push(p - 1);
+            }
+          } else isEdge = true;
         }
-        if (x + 1 < w && mask[p + 1] && !seen[p + 1]) {
-          seen[p + 1] = 1;
-          stack.push(p + 1);
+        if (x + 1 < w) {
+          if (mask[p + 1]) {
+            if (!seen[p + 1]) {
+              seen[p + 1] = 1;
+              stack.push(p + 1);
+            }
+          } else isEdge = true;
         }
-        if (y > 0 && mask[p - w] && !seen[p - w]) {
-          seen[p - w] = 1;
-          stack.push(p - w);
+        if (y > 0) {
+          if (mask[p - w]) {
+            if (!seen[p - w]) {
+              seen[p - w] = 1;
+              stack.push(p - w);
+            }
+          } else isEdge = true;
         }
-        if (y + 1 < h && mask[p + w] && !seen[p + w]) {
-          seen[p + w] = 1;
-          stack.push(p + w);
+        if (y + 1 < h) {
+          if (mask[p + w]) {
+            if (!seen[p + w]) {
+              seen[p + w] = 1;
+              stack.push(p + w);
+            }
+          } else isEdge = true;
+        }
+        if (isEdge) {
+          boundary.push(x + 0.5, y + 0.5);
         }
       }
 
-      const bw = maxX - minX + 1;
-      const bh = maxY - minY + 1;
-      const ratio = Math.max(bw, bh) / Math.max(1, Math.min(bw, bh));
       const fraction = count / total;
-      const cxNorm = (minX + maxX + 1) / 2 / w;
-      const cyNorm = (minY + maxY + 1) / 2 / h;
+      if (fraction < 0.025 || fraction > 0.72 || boundary.length < 16) continue;
 
-      if (fraction < 0.025 || fraction > 0.55 || ratio < 1.25 || ratio > 2.05) continue;
-      if (cxNorm < 0.12 || cxNorm > 0.88 || cyNorm < 0.08 || cyNorm > 0.88) continue;
+      // Reject corner/background regions touching two adjacent photo borders (e.g. bright wall/mat).
+      // Still allow a card that touches a single photo border (e.g. close-up shot clipped to x=0).
+      const touchLeft = minX <= 1;
+      const touchRight = maxX >= w - 2;
+      const touchTop = minY <= 1;
+      const touchBottom = maxY >= h - 2;
+      const touchCount =
+        (touchLeft ? 1 : 0) + (touchRight ? 1 : 0) + (touchTop ? 1 : 0) + (touchBottom ? 1 : 0);
+      if (touchCount >= 3) continue;
+      const adjacentCorner =
+        (touchLeft && touchTop) ||
+        (touchLeft && touchBottom) ||
+        (touchRight && touchTop) ||
+        (touchRight && touchBottom);
+      if (adjacentCorner) continue;
 
+      const bestRect = fitMinAreaRotatedRect(boundary);
+      if (!bestRect || bestRect.area < total * 0.04 || bestRect.area > total * 0.85) continue;
+
+      const ratio = Math.max(bestRect.rw, bestRect.rh) / Math.max(1, Math.min(bestRect.rw, bestRect.rh));
+      if (ratio < 1.25 || ratio > 2.05) continue;
+
+      const fill = count / bestRect.area;
+      if (fill < 0.54) continue;
+      if (touchCount === 2 && fill < 0.74) continue;
+
+      const meanSat = satSum / count;
       const ratioScore = Math.exp(-Math.abs(Math.log(ratio / ID1_ASPECT)) * 2.8);
-      const centerScore = 1 - Math.min(1, Math.abs(cxNorm - 0.5) * 0.8 + Math.abs(cyNorm - 0.45) * 0.35);
-      const areaScore = Math.min(1, fraction / 0.12);
-      const score = ratioScore * 0.72 + centerScore * 0.18 + areaScore * 0.1;
+      const fillScore = Math.min(1, fill / 0.86);
+      const neutralityScore = Math.max(0.25, 1 - meanSat / 135);
+      const areaScore = Math.min(1, fraction / 0.14);
+      const borderFactor = touchCount === 0 ? 1.0 : touchCount === 1 ? 0.96 : 0.9;
+      const score =
+        (ratioScore * 0.44 + fillScore * 0.24 + neutralityScore * 0.22 + areaScore * 0.1) *
+        borderFactor *
+        pass.neutralWeight;
 
       if (score > bestScore) {
         bestScore = score;
-        const pad = Math.min(bw, bh) * 0.025;
-        best = {
-          cx: (minX + maxX + 1) / 2,
-          cy: (minY + maxY + 1) / 2,
-          width: Math.min(w, bw + pad * 2),
-          height: Math.min(h, bh + pad * 2),
-          angleRad: 0,
-          confidence: score,
-          method: 'bright_card',
-        };
+        // Slight outward pad compensates for dark text/emblems right near the edge threshold.
+        best = rectToRotatedCrop(bestRect, score, 'bright_card', -0.012);
       }
     }
   }
 
-  return bestScore >= 0.6 ? best : null;
+  return bestScore >= 0.58 ? best : null;
 }
 
 function detectGradientEdgeRectangle(source: ImageData): RotatedCardCrop | null {
   const { width: w, height: h, data } = source;
   const total = w * h;
-  const gray = new Uint8Array(total);
+  const rawGray = new Uint8Array(total);
 
   for (let i = 0; i < total; i += 1) {
     const j = i * 4;
-    gray[i] = (data[j] * 0.299 + data[j + 1] * 0.587 + data[j + 2] * 0.114) | 0;
+    rawGray[i] = (data[j] * 0.299 + data[j + 1] * 0.587 + data[j + 2] * 0.114) | 0;
   }
+
+  // Smooth high-frequency woven/wood background texture so straight card boundaries stand out.
+  const gray = boxBlur3x3(rawGray, w, h);
 
   // Integral images of horizontal and vertical edge gradients.
   const hInt = new Float32Array(total);
@@ -416,7 +510,7 @@ function detectGradientEdgeRectangle(source: ImageData): RotatedCardCrop | null 
 
 /**
  * Snaps all 4 edges of a candidate rotated card rectangle onto the strongest straight luminance
- * boundary near each side and fine-tunes tilt within ±3° so zero tabletop ring remains.
+ * (plus neutral-to-colour saturation drop) boundary near each side and fine-tunes tilt within ±5°.
  */
 export function refineCardEdgesFromImageData(
   source: ImageData,
@@ -424,12 +518,19 @@ export function refineCardEdgesFromImageData(
 ): RotatedCardCrop {
   const { width: w, height: h, data } = source;
   const luma = new Float32Array(w * h);
+  const sat = new Float32Array(w * h);
   for (let i = 0; i < w * h; i += 1) {
     const j = i * 4;
-    luma[i] = data[j] * 0.299 + data[j + 1] * 0.587 + data[j + 2] * 0.114;
+    const r = data[j];
+    const g = data[j + 1];
+    const b = data[j + 2];
+    luma[i] = r * 0.299 + g * 0.587 + b * 0.114;
+    const mx = Math.max(r, g, b);
+    const mn = Math.min(r, g, b);
+    sat[i] = mx > 0 ? ((mx - mn) / mx) * 255 : 0;
   }
 
-  const sampleLuma = (x: number, y: number): number => {
+  const sampleChannel = (arr: Float32Array, x: number, y: number): number => {
     if (x < 0 || y < 0 || x > w - 1.001 || y > h - 1.001) return -1;
     const x0 = x | 0;
     const y0 = y | 0;
@@ -437,13 +538,13 @@ export function refineCardEdgesFromImageData(
     const fy = y - y0;
     const idx = y0 * w + x0;
     return (
-      (luma[idx] * (1 - fx) + luma[idx + 1] * fx) * (1 - fy) +
-      (luma[idx + w] * (1 - fx) + luma[idx + w + 1] * fx) * fy
+      (arr[idx] * (1 - fx) + arr[idx + 1] * fx) * (1 - fy) +
+      (arr[idx + w] * (1 - fx) + arr[idx + w + 1] * fx) * fy
     );
   };
 
   const { cx, cy, width: cw, height: ch } = crop;
-  const probeGap = Math.max(1.5, Math.min(cw, ch) * 0.006);
+  const probeGap = Math.max(1.5, Math.min(cw, ch) * 0.008);
 
   const findSideShift = (angle: number, side: number) => {
     const ux = Math.cos(angle);
@@ -463,8 +564,8 @@ export function refineCardEdgesFromImageData(
 
     const px0 = cx + nx * half;
     const py0 = cy + ny * half;
-    const lo = -dim * 0.03;
-    const hi = dim * 0.07;
+    const lo = -dim * 0.045;
+    const hi = dim * 0.065;
     const step = Math.max(0.5, dim / 320);
 
     let bestEdge = -1;
@@ -472,22 +573,30 @@ export function refineCardEdgesFromImageData(
     let baseEdge = 0;
 
     for (let d = lo; d <= hi; d += step) {
-      const diffs: number[] = [];
+      const lumaDiffs: number[] = [];
+      const satDrops: number[] = [];
       for (let k = 0; k < 36; k += 1) {
         const tau = (((k + 0.5) / 36) * 1.6 - 0.8) * tHalf;
         const qx = px0 + tx * tau - nx * d;
         const qy = py0 + ty * tau - ny * d;
-        const outside = sampleLuma(qx + nx * probeGap, qy + ny * probeGap);
-        const inside = sampleLuma(qx - nx * probeGap, qy - ny * probeGap);
-        if (outside < 0 || inside < 0) continue;
-        diffs.push(inside - outside);
+        const outL = sampleChannel(luma, qx + nx * probeGap, qy + ny * probeGap);
+        const inL = sampleChannel(luma, qx - nx * probeGap, qy - ny * probeGap);
+        if (outL < 0 || inL < 0) continue;
+        lumaDiffs.push(inL - outL);
+        const outS = sampleChannel(sat, qx + nx * probeGap, qy + ny * probeGap);
+        const inS = sampleChannel(sat, qx - nx * probeGap, qy - ny * probeGap);
+        satDrops.push(Math.max(0, outS - inS));
       }
-      if (diffs.length < 18) continue;
-      diffs.sort((a, b) => a - b);
+      if (lumaDiffs.length < 18) continue;
+      lumaDiffs.sort((a, b) => a - b);
+      satDrops.sort((a, b) => a - b);
       // Trimmed mean ignores fingers/shadows touching one small part of the edge.
-      const trim = Math.floor(diffs.length * 0.2);
-      const core = diffs.slice(trim, diffs.length - trim);
-      const strength = Math.abs(core.reduce((acc, v) => acc + v, 0) / core.length);
+      const trim = Math.floor(lumaDiffs.length * 0.2);
+      const lCore = lumaDiffs.slice(trim, lumaDiffs.length - trim);
+      const sCore = satDrops.slice(trim, satDrops.length - trim);
+      const lStrength = Math.abs(lCore.reduce((acc, v) => acc + v, 0) / lCore.length);
+      const sStrength = sCore.reduce((acc, v) => acc + v, 0) / sCore.length;
+      const strength = lStrength + sStrength * 0.55;
 
       if (Math.abs(d) < step) baseEdge = strength;
       if (strength > bestEdge) {
@@ -503,7 +612,7 @@ export function refineCardEdgesFromImageData(
   let bestSum = -1;
   let bestSides: Array<{ shift: number; edge: number; baseEdge: number }> | null = null;
 
-  for (let da = -3; da <= 3; da += 1) {
+  for (let da = -5; da <= 5; da += 1) {
     const a = crop.angleRad + (da * Math.PI) / 180;
     const sides = [0, 1, 2, 3].map((k) => findSideShift(a, k));
     const sum = sides.reduce((acc, s) => acc + s.edge, 0);
@@ -516,7 +625,7 @@ export function refineCardEdgesFromImageData(
 
   if (!bestSides) return crop;
 
-  const shifts = bestSides.map((s) => (s.edge >= 7 && s.edge >= s.baseEdge * 1.15 ? s.shift : 0));
+  const shifts = bestSides.map((s) => (s.edge >= 7 && s.edge >= s.baseEdge * 1.12 ? s.shift : 0));
   const nw = cw - shifts[0] - shifts[1];
   const nh = ch - shifts[2] - shifts[3];
   if (nw < cw * 0.7 || nh < ch * 0.7 || nw <= 0 || nh <= 0) return crop;
@@ -527,7 +636,7 @@ export function refineCardEdgesFromImageData(
   const vy = Math.cos(bestAngle);
   const du = (shifts[1] - shifts[0]) / 2;
   const dv = (shifts[3] - shifts[2]) / 2;
-  const inset = Math.min(nw, nh) * 0.004;
+  const inset = Math.min(nw, nh) * 0.002;
 
   return {
     ...crop,
@@ -549,7 +658,7 @@ export function detectIdCardCropFromImageData(source: ImageData): RotatedCardCro
   }
 
   const bright = detectBrightLowSatCard(source);
-  if (bright && bright.confidence >= 0.6) {
+  if (bright && bright.confidence >= 0.58) {
     return refineCardEdgesFromImageData(source, bright);
   }
 
