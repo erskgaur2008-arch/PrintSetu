@@ -3,7 +3,7 @@ export const WINDOWS_MSI_DOWNLOAD_URL =
   'https://github.com/erskgaur2008-arch/PrintSetu/releases/download/v0.1.0-preview/PrintSetu-Setup-unsigned.msi';
 export const SESSION_KEY = 'printsetu_staff_session_v1';
 
-export type StaffToolId = 'pdf' | 'scan' | 'enhance' | 'resume' | 'passport' | 'idcard';
+export type StaffToolId = 'pdf' | 'scan' | 'enhance' | 'resume' | 'passport' | 'idcard' | 'batch' | 'compress' | 'signature';
 
 export interface StaffSession {
   mode: 'cloud' | 'live' | 'demo';
