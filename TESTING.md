@@ -110,7 +110,7 @@ Automated verification on Linux VM (Ubuntu 24.04, `.NET 10.0.115`, `Node 22.23.5
 - `PrintSetu.Data.Tests`: **11/11 passed** (SQLite migrations/integrity, document vault, retention, encrypted backups, job engine recovery, billing/loyalty/daily reports).
 - `PrintSetu.LocalService.Tests`: **4/4 passed** (Named Pipe IPC, API auth/RBAC/upload tokens, signed shop profiles, disabled remote status).
 - Web apps (`customer-page` + `shop-site` Vitest): **4/4 + 4/4 passed** (verified in Phases 7 & 8).
-- Android (`:core:common:test`): **3/3 passed**; `app-customer`, `app-counter`, and `app-admin` debug APKs built (8.5 MB each).
+- Android (`:core:common:test`): **3/3 passed**; `app-counter` and `app-admin` staff debug APKs built (8.5 MB each; customer APK removed 2026-12-26 — QR browser only).
 - Static checks: `audit_licenses_and_readiness.py` (**PASSED**, 11 NuGet + 18 npm + 7 Android Gradle coords), `check_repo_hygiene.py` (**PASSED**, 154 files), `PrintSetu.wxs` valid XML, `ci.yml` & `printsetu-v1.yaml` valid YAML.
 
 - GitHub Actions PR #1 (`51755012195`, merged as `10885f1`): **7/7 jobs PASSED** on both Linux and `windows-latest`.

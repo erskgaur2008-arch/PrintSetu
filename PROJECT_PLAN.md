@@ -25,7 +25,7 @@ This plan turns `MASTER_PROMPT.md` into controlled, testable delivery milestones
 | 7. Customer web | QR page, upload, quote, confirmation, receipt and status | Browser-to-local workflow passes on Android/iOS test devices |
 | 8. Shop website | Public profile, services, pricing, QR and content management | Responsive page and safe configuration publishing |
 | 9. Remote access | Outbound desktop connection, signaling/relay, authorization | External-network test and threat review pass; cloud remains optional |
-| 10. Customer Android | QR, upload, print options, status, notifications (optional) | APK builds and device tests pass; browser flow remains available |
+| 10. Customer Android | *Retired (2026-12-26)* — Customer QR browser only | Walk-in customers use `src/web/customer-page/` with zero app/login |
 | 11. Counter Android | Queue, preview, printer routing, job actions | Permission tests and end-to-end shop tests pass |
 | 12. Admin Android | Shop, users, roles, services, pricing, reports | Server-side authorization tests pass |
 | 13. Image tools | Passport photo maker and document/ID scanner | Crop/export/print workflows pass; privacy fallback documented |
@@ -82,7 +82,6 @@ PrintSetu/
       customer-page/
     android/
       core/
-      app-customer/
       app-counter/
       app-admin/
     cloud/                   # optional; isolated and disabled by default
