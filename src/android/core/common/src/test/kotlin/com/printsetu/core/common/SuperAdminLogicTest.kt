@@ -100,4 +100,16 @@ class SuperAdminLogicTest {
         assertTrue(rejected)
         assertFalse(SuperAdminCalculator.slugify("Sharma Digital & Photos!").contains(' '))
     }
+
+    @Test
+    fun pairingCodeHelpers_normalizeFormatAndValidate() {
+        assertEquals("ABCD2345", SuperAdminCalculator.normalizePairingCode("abcd-2345"))
+        assertEquals("ABCD2345", SuperAdminCalculator.normalizePairingCode("  ab cd 23-45 "))
+        assertEquals("ABCD-2345", SuperAdminCalculator.formatPairingCode("abcd2345"))
+        assertEquals("AB", SuperAdminCalculator.formatPairingCode("ab"))
+        assertTrue(SuperAdminCalculator.isValidPairingCode("ab2c-9k7m"))
+        assertFalse(SuperAdminCalculator.isValidPairingCode("AB01-OILS")) // 0, 1, O, I excluded
+        assertFalse(SuperAdminCalculator.isValidPairingCode("SHORT"))
+        assertFalse(SuperAdminCalculator.isValidPairingCode("ABCD-2345-EXTRA"))
+    }
 }

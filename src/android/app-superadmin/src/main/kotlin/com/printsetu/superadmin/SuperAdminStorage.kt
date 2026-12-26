@@ -10,9 +10,17 @@ import com.printsetu.core.common.SuperAdminKeyBundle
 import org.json.JSONArray
 import org.json.JSONObject
 
+data class PairedSuperAdminDevice(
+    val deviceToken: String,
+    val deviceId: String,
+    val deviceName: String,
+    val ownerEmail: String,
+    val lastSyncedAtIso: String,
+)
+
 /**
  * Local SharedPreferences persistence for the Super Admin Android app.
- * Private ECDSA signing keys stay strictly on-device and are never included in shop backups.
+ * Private ECDSA signing keys and paired device tokens stay strictly on-device and are never included in shop backups.
  */
 class SuperAdminStorage(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -210,11 +218,48 @@ class SuperAdminStorage(context: Context) {
         return out
     }
 
+    fun loadPairedDevice(): PairedSuperAdminDevice? {
+        val raw = prefs.getString(KEY_PAIRED_DEVICE, null) ?: return null
+        return runCatching {
+            val obj = JSONObject(raw)
+            val token = obj.optString("deviceToken", "").trim()
+            if (token.isBlank()) return null
+            PairedSuperAdminDevice(
+                deviceToken = token,
+                deviceId = obj.optString("deviceId", ""),
+                deviceName = obj.optString("deviceName", "Android Phone"),
+                ownerEmail = obj.optString("ownerEmail", ""),
+                lastSyncedAtIso = obj.optString("lastSyncedAtIso", ""),
+            )
+        }.getOrNull()
+    }
+
+    fun savePairedDevice(device: PairedSuperAdminDevice) {
+        val obj = JSONObject().apply {
+            put("deviceToken", device.deviceToken)
+            put("deviceId", device.deviceId)
+            put("deviceName", device.deviceName)
+            put("ownerEmail", device.ownerEmail)
+            put("lastSyncedAtIso", device.lastSyncedAtIso)
+        }
+        prefs.edit().putString(KEY_PAIRED_DEVICE, obj.toString()).apply()
+    }
+
+    fun updateLastSyncedAt(iso: String) {
+        val current = loadPairedDevice() ?: return
+        savePairedDevice(current.copy(lastSyncedAtIso = iso))
+    }
+
+    fun clearPairedDevice() {
+        prefs.edit().remove(KEY_PAIRED_DEVICE).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "printsetu_super_admin_prefs"
         private const val KEY_CLOUD_URL = "cloud_url"
         private const val KEY_SHOPS = "shops_json"
         private const val KEY_PLANS = "plans_json"
         private const val KEY_SIGNING_BUNDLE = "signing_key_bundle"
+        private const val KEY_PAIRED_DEVICE = "paired_device_token"
     }
 }

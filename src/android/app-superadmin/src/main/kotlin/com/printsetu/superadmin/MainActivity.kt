@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -32,6 +33,7 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -107,11 +109,23 @@ private fun SuperAdminScreen(storage: SuperAdminStorage) {
     var plans by remember { mutableStateOf(storage.loadPlans()) }
     var cloudUrl by remember { mutableStateOf(storage.loadCloudUrl()) }
     var keyBundle by remember { mutableStateOf(storage.loadKeyBundle()) }
+    var pairedDevice by remember { mutableStateOf(storage.loadPairedDevice()) }
 
     var searchQuery by remember { mutableStateOf("") }
     var filterMode by remember { mutableStateOf("all") }
     var bannerMsg by remember { mutableStateOf<Pair<Boolean, String>?>(null) } // isError to msg
     var busy by remember { mutableStateOf(false) }
+
+    // Pairing form state
+    var pairingCodeInput by remember { mutableStateOf("") }
+    var phoneNameInput by remember {
+        mutableStateOf(
+            listOfNotNull(Build.MANUFACTURER?.trim()?.takeIf { it.isNotBlank() }, Build.MODEL?.trim()?.takeIf { it.isNotBlank() })
+                .joinToString(" ")
+                .ifBlank { "Android Phone" }
+                .take(80),
+        )
+    }
 
     // Shop editor dialog state
     var showEditor by remember { mutableStateOf(false) }
@@ -127,6 +141,50 @@ private fun SuperAdminScreen(storage: SuperAdminStorage) {
     fun persistShops(next: List<ManagedShopDto>) {
         shops = next
         storage.saveShops(next)
+    }
+
+    fun persistPlans(next: List<SubscriptionPlanDto>) {
+        val safe = next.ifEmpty { DEFAULT_SUBSCRIPTION_PLANS }
+        plans = safe
+        storage.savePlans(safe)
+    }
+
+    fun handleUnauthorized(ex: CloudUnauthorizedException) {
+        storage.clearPairedDevice()
+        pairedDevice = null
+        bannerMsg = true to (ex.message ?: "Phone disconnected. Re-pair from the Web Console.")
+    }
+
+    suspend fun syncWithCloud(silent: Boolean) {
+        val device = pairedDevice ?: return
+        if (!silent) busy = true
+        try {
+            val state = withContext(Dispatchers.IO) {
+                CloudStatusClient.fetchState(cloudUrl, device.deviceToken)
+            }
+            persistShops(state.shops)
+            if (state.plans.isNotEmpty()) persistPlans(state.plans)
+            val syncedAt = state.syncedAtIso.ifBlank { java.time.Instant.now().toString() }
+            storage.updateLastSyncedAt(syncedAt)
+            pairedDevice = device.copy(lastSyncedAtIso = syncedAt)
+            if (!silent) {
+                bannerMsg = false to "Synced ${state.shops.size} shop(s) from Cloud."
+            }
+        } catch (ex: CloudUnauthorizedException) {
+            handleUnauthorized(ex)
+        } catch (ex: Exception) {
+            if (!silent) {
+                bannerMsg = true to (ex.message ?: "Could not sync from Cloud.")
+            }
+        } finally {
+            if (!silent) busy = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (pairedDevice != null) {
+            syncWithCloud(silent = true)
+        }
     }
 
     fun ensureKey(): SuperAdminKeyBundle {
@@ -181,9 +239,14 @@ private fun SuperAdminScreen(storage: SuperAdminStorage) {
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        "Manage shops, renewals & offline keys",
+                        if (pairedDevice != null) {
+                            val ts = pairedDevice?.lastSyncedAtIso?.take(16)?.replace("T", " ").orEmpty()
+                            if (ts.isNotBlank()) "Cloud synced • $ts UTC" else "Cloud synced"
+                        } else {
+                            "Local only • Pair in Cloud tab to sync"
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        color = PrintSetuColors.InkSecondary,
+                        color = if (pairedDevice != null) PrintSetuColors.Accent else PrintSetuColors.InkSecondary,
                     )
                 }
                 OutlinedButton(
@@ -228,12 +291,15 @@ private fun SuperAdminScreen(storage: SuperAdminStorage) {
                         stats = stats,
                         shops = visibleShops,
                         totalShopCount = shops.size,
+                        isPaired = pairedDevice != null,
                         planMap = planMap,
                         searchQuery = searchQuery,
                         onSearchChange = { searchQuery = it },
                         filterMode = filterMode,
                         onFilterChange = { filterMode = it },
                         busy = busy,
+                        onSyncNow = { scope.launch { syncWithCloud(silent = false) } },
+                        onOpenCloudTab = { selectedTab = 2 },
                         onAddShop = {
                             editingShop = null
                             showEditor = true
@@ -243,18 +309,78 @@ private fun SuperAdminScreen(storage: SuperAdminStorage) {
                             showEditor = true
                         },
                         onExtend = { shop, days ->
-                            val nextDate = SuperAdminCalculator.addDaysIso(shop.expiresAtIso, days)
-                            persistShops(shops.map { if (it.id == shop.id) it.copy(expiresAtIso = nextDate) else it })
-                            bannerMsg = false to "${shop.name} extended +${days}d (expires $nextDate)."
+                            val device = pairedDevice
+                            if (device == null) {
+                                val nextDate = SuperAdminCalculator.addDaysIso(shop.expiresAtIso, days)
+                                persistShops(shops.map { if (it.id == shop.id) it.copy(expiresAtIso = nextDate) else it })
+                                bannerMsg = false to "${shop.name} extended +${days}d (local only — expires $nextDate)."
+                            } else {
+                                scope.launch {
+                                    busy = true
+                                    try {
+                                        val updated = withContext(Dispatchers.IO) {
+                                            CloudStatusClient.extendShop(cloudUrl, device.deviceToken, shop.id, days)
+                                        }
+                                        persistShops(shops.map { if (it.id == shop.id) updated else it })
+                                        bannerMsg = false to "${shop.name} extended +${days}d in Cloud (expires ${updated.expiresAtIso})."
+                                    } catch (ex: CloudUnauthorizedException) {
+                                        handleUnauthorized(ex)
+                                    } catch (ex: Exception) {
+                                        bannerMsg = true to (ex.message ?: "Could not extend shop in Cloud.")
+                                    } finally {
+                                        busy = false
+                                    }
+                                }
+                            }
                         },
                         onToggleSuspend = { shop ->
                             val nextSuspended = !shop.suspended
-                            persistShops(shops.map { if (it.id == shop.id) it.copy(suspended = nextSuspended) else it })
-                            bannerMsg = false to if (nextSuspended) "${shop.name} suspended." else "${shop.name} reactivated."
+                            val device = pairedDevice
+                            if (device == null) {
+                                persistShops(shops.map { if (it.id == shop.id) it.copy(suspended = nextSuspended) else it })
+                                bannerMsg = false to if (nextSuspended) "${shop.name} suspended (local)." else "${shop.name} reactivated (local)."
+                            } else {
+                                scope.launch {
+                                    busy = true
+                                    try {
+                                        val updated = withContext(Dispatchers.IO) {
+                                            CloudStatusClient.setShopSuspended(cloudUrl, device.deviceToken, shop.id, nextSuspended)
+                                        }
+                                        persistShops(shops.map { if (it.id == shop.id) updated else it })
+                                        bannerMsg = false to if (nextSuspended) "${shop.name} suspended in Cloud." else "${shop.name} reactivated in Cloud."
+                                    } catch (ex: CloudUnauthorizedException) {
+                                        handleUnauthorized(ex)
+                                    } catch (ex: Exception) {
+                                        bannerMsg = true to (ex.message ?: "Could not update shop status in Cloud.")
+                                    } finally {
+                                        busy = false
+                                    }
+                                }
+                            }
                         },
                         onDelete = { shop ->
-                            persistShops(shops.filterNot { it.id == shop.id })
-                            bannerMsg = false to "Deleted ${shop.name}."
+                            val device = pairedDevice
+                            if (device == null) {
+                                persistShops(shops.filterNot { it.id == shop.id })
+                                bannerMsg = false to "Deleted ${shop.name} (local)."
+                            } else {
+                                scope.launch {
+                                    busy = true
+                                    try {
+                                        withContext(Dispatchers.IO) {
+                                            CloudStatusClient.deleteShop(cloudUrl, device.deviceToken, shop.id)
+                                        }
+                                        persistShops(shops.filterNot { it.id == shop.id })
+                                        bannerMsg = false to "Deleted ${shop.name} from Cloud."
+                                    } catch (ex: CloudUnauthorizedException) {
+                                        handleUnauthorized(ex)
+                                    } catch (ex: Exception) {
+                                        bannerMsg = true to (ex.message ?: "Could not delete shop from Cloud.")
+                                    } finally {
+                                        busy = false
+                                    }
+                                }
+                            }
                         },
                         onIssueKey = { shop ->
                             val kb = ensureKey()
@@ -290,6 +416,21 @@ private fun SuperAdminScreen(storage: SuperAdminStorage) {
                             copyToClipboard(context, "PrintSetu License", token)
                             verifyInput = token
                             bannerMsg = false to "Issued key $licId (copied to clipboard)."
+                            val device = pairedDevice
+                            if (device != null) {
+                                scope.launch {
+                                    try {
+                                        val updated = withContext(Dispatchers.IO) {
+                                            CloudStatusClient.recordLicense(cloudUrl, device.deviceToken, shop.id, licId, token)
+                                        }
+                                        persistShops(shops.map { if (it.id == shop.id) updated else it })
+                                    } catch (ex: CloudUnauthorizedException) {
+                                        handleUnauthorized(ex)
+                                    } catch (_: Exception) {
+                                        // Local key issuance still succeeded.
+                                    }
+                                }
+                            }
                             shareText(
                                 context,
                                 "PrintSetu License for ${shop.name}",
@@ -366,9 +507,66 @@ private fun SuperAdminScreen(storage: SuperAdminStorage) {
                     2 -> CloudBackupTab(
                         cloudUrl = cloudUrl,
                         onCloudUrlChange = { cloudUrl = it },
+                        pairedDevice = pairedDevice,
+                        pairingCodeInput = pairingCodeInput,
+                        onPairingCodeChange = { pairingCodeInput = SuperAdminCalculator.formatPairingCode(it) },
+                        phoneNameInput = phoneNameInput,
+                        onPhoneNameChange = { phoneNameInput = it },
                         busy = busy,
                         backupJsonInput = backupJsonInput,
                         onBackupJsonChange = { backupJsonInput = it },
+                        onPairDevice = {
+                            if (!SuperAdminCalculator.isValidPairingCode(pairingCodeInput)) {
+                                bannerMsg = true to "Enter the 8-character pairing code from Web Console → Connect Phone."
+                                return@CloudBackupTab
+                            }
+                            scope.launch {
+                                busy = true
+                                try {
+                                    val cleanUrl = SuperAdminCalculator.validateHttpsCloudUrl(cloudUrl)
+                                    storage.saveCloudUrl(cleanUrl)
+                                    cloudUrl = cleanUrl
+                                    val result = withContext(Dispatchers.IO) {
+                                        CloudStatusClient.pairDevice(cleanUrl, pairingCodeInput, phoneNameInput)
+                                    }
+                                    val device = PairedSuperAdminDevice(
+                                        deviceToken = result.deviceToken,
+                                        deviceId = result.deviceId,
+                                        deviceName = result.deviceName,
+                                        ownerEmail = result.ownerEmail,
+                                        lastSyncedAtIso = result.syncedAtIso,
+                                    )
+                                    storage.savePairedDevice(device)
+                                    pairedDevice = device
+                                    persistShops(result.shops)
+                                    if (result.plans.isNotEmpty()) persistPlans(result.plans)
+                                    pairingCodeInput = ""
+                                    bannerMsg = false to "Connected! Synced ${result.shops.size} shop(s) from Cloud."
+                                    selectedTab = 0
+                                } catch (ex: Exception) {
+                                    bannerMsg = true to (ex.message ?: "Pairing failed.")
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        },
+                        onSyncNow = { scope.launch { syncWithCloud(silent = false) } },
+                        onDisconnect = {
+                            val device = pairedDevice ?: return@CloudBackupTab
+                            scope.launch {
+                                busy = true
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        runCatching { CloudStatusClient.unlinkDevice(cloudUrl, device.deviceToken) }
+                                    }
+                                    storage.clearPairedDevice()
+                                    pairedDevice = null
+                                    bannerMsg = false to "Disconnected from live Cloud sync."
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        },
                         onSaveAndTestCloud = {
                             scope.launch {
                                 busy = true
@@ -421,10 +619,37 @@ private fun SuperAdminScreen(storage: SuperAdminStorage) {
             onDismiss = { showEditor = false },
             onSave = { saved ->
                 val exists = shops.any { it.id == saved.id }
-                val next = if (exists) shops.map { if (it.id == saved.id) saved else it } else shops + saved
-                persistShops(next)
-                showEditor = false
-                bannerMsg = false to if (exists) "Updated ${saved.name}." else "Added ${saved.name}."
+                val device = pairedDevice
+                if (device == null) {
+                    val next = if (exists) shops.map { if (it.id == saved.id) saved else it } else shops + saved
+                    persistShops(next)
+                    showEditor = false
+                    bannerMsg = false to if (exists) "Updated ${saved.name} (local)." else "Added ${saved.name} (local)."
+                } else {
+                    scope.launch {
+                        busy = true
+                        try {
+                            val remote = withContext(Dispatchers.IO) {
+                                if (exists) {
+                                    CloudStatusClient.updateShop(cloudUrl, device.deviceToken, saved)
+                                } else {
+                                    CloudStatusClient.createShop(cloudUrl, device.deviceToken, saved)
+                                }
+                            }
+                            val next = if (exists) shops.map { if (it.id == saved.id) remote else it } else shops + remote
+                            persistShops(next)
+                            showEditor = false
+                            bannerMsg = false to if (exists) "Updated ${remote.name} in Cloud." else "Added ${remote.name} to Cloud."
+                        } catch (ex: CloudUnauthorizedException) {
+                            showEditor = false
+                            handleUnauthorized(ex)
+                        } catch (ex: Exception) {
+                            bannerMsg = true to (ex.message ?: "Could not save shop to Cloud.")
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }
             },
         )
     }
@@ -435,12 +660,15 @@ private fun ShopsTab(
     stats: com.printsetu.core.common.SuperAdminDashboardStats,
     shops: List<ManagedShopDto>,
     totalShopCount: Int,
+    isPaired: Boolean,
     planMap: Map<String, SubscriptionPlanDto>,
     searchQuery: String,
     onSearchChange: (String) -> Unit,
     filterMode: String,
     onFilterChange: (String) -> Unit,
     busy: Boolean,
+    onSyncNow: () -> Unit,
+    onOpenCloudTab: () -> Unit,
     onAddShop: () -> Unit,
     onEditShop: (ManagedShopDto) -> Unit,
     onExtend: (ManagedShopDto, Long) -> Unit,
@@ -489,21 +717,37 @@ private fun ShopsTab(
         }
     }
 
-    Button(onClick = onAddShop, modifier = Modifier.fillMaxWidth()) {
-        Text("+ Add New Shop")
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(enabled = !busy, onClick = onAddShop, modifier = Modifier.weight(1f)) {
+            Text("+ Add New Shop")
+        }
+        if (isPaired) {
+            OutlinedButton(enabled = !busy, onClick = onSyncNow) {
+                Text(if (busy) "Syncing…" else "Sync")
+            }
+        }
     }
 
     if (shops.isEmpty()) {
         PrintSetuSheet {
             Text(
                 if (totalShopCount == 0) {
-                    "No shops stored on this phone yet. Tap '+ Add New Shop' or paste your Cloud JSON backup in the Cloud tab."
+                    if (isPaired) {
+                        "No shops in Cloud Firestore yet. Tap '+ Add New Shop' above to create your first shop."
+                    } else {
+                        "This phone is not paired to your Cloud Console yet. Go to the Cloud tab and enter a pairing code from Web Console → Connect Phone."
+                    }
                 } else {
                     "No shops match your search/filter."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = PrintSetuColors.InkSecondary,
             )
+            if (totalShopCount == 0 && !isPaired) {
+                OutlinedButton(onClick = onOpenCloudTab, modifier = Modifier.fillMaxWidth()) {
+                    Text("Pair Phone in Cloud Tab")
+                }
+            }
         }
     } else {
         shops.forEach { shop ->
@@ -617,18 +861,89 @@ private fun KeysTab(
 private fun CloudBackupTab(
     cloudUrl: String,
     onCloudUrlChange: (String) -> Unit,
+    pairedDevice: PairedSuperAdminDevice?,
+    pairingCodeInput: String,
+    onPairingCodeChange: (String) -> Unit,
+    phoneNameInput: String,
+    onPhoneNameChange: (String) -> Unit,
     busy: Boolean,
     backupJsonInput: String,
     onBackupJsonChange: (String) -> Unit,
+    onPairDevice: () -> Unit,
+    onSyncNow: () -> Unit,
+    onDisconnect: () -> Unit,
     onSaveAndTestCloud: () -> Unit,
     onOpenWebCloud: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
 ) {
     PrintSetuSheet {
-        Text("Cloud Admin Sync", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Live Cloud Sync", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            StatusPill(
+                if (pairedDevice != null) "Paired" else "Not Paired",
+                isError = false,
+            )
+        }
+
+        if (pairedDevice != null) {
+            val ts = pairedDevice.lastSyncedAtIso.take(19).replace("T", " ").ifBlank { "Just now" }
+            Text(
+                "Connected as ${pairedDevice.deviceName} (${pairedDevice.ownerEmail.ifBlank { "Super Admin" }})",
+                style = MaterialTheme.typography.bodySmall,
+                color = PrintSetuColors.Ink,
+            )
+            Text(
+                "Last synced: $ts UTC • Device ID: ${pairedDevice.deviceId}",
+                style = MaterialTheme.typography.labelSmall,
+                color = PrintSetuColors.InkSecondary,
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(enabled = !busy, onClick = onSyncNow, modifier = Modifier.weight(1f)) {
+                    Text(if (busy) "Syncing…" else "Sync Now")
+                }
+                OutlinedButton(enabled = !busy, onClick = onDisconnect, modifier = Modifier.weight(1f)) {
+                    Text("Disconnect")
+                }
+            }
+        } else {
+            Text(
+                "1. Open the Web Cloud Console and tap 'Connect Phone' to get a 5-minute code.\n2. Enter the code below to sync all shops & plans live.",
+                style = MaterialTheme.typography.bodySmall,
+                color = PrintSetuColors.InkSecondary,
+            )
+            OutlinedTextField(
+                value = pairingCodeInput,
+                onValueChange = onPairingCodeChange,
+                label = { Text("Pairing Code (XXXX-XXXX)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = phoneNameInput,
+                onValueChange = onPhoneNameChange,
+                label = { Text("Phone Name") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Button(
+                enabled = !busy && pairingCodeInput.isNotBlank(),
+                onClick = onPairDevice,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(if (busy) "Connecting…" else "Connect & Sync")
+            }
+        }
+    }
+
+    PrintSetuSheet {
+        Text("Cloud Server & Console", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(
-            "Sign in with Google using your system browser for full multi-device sync, or test live HTTPS connectivity below.",
+            "Verify HTTPS connectivity or open the full Web Console in your browser.",
             style = MaterialTheme.typography.bodySmall,
             color = PrintSetuColors.InkSecondary,
         )
@@ -640,7 +955,7 @@ private fun CloudBackupTab(
             modifier = Modifier.fillMaxWidth(),
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(enabled = !busy, onClick = onSaveAndTestCloud, modifier = Modifier.weight(1f)) {
+            OutlinedButton(enabled = !busy, onClick = onSaveAndTestCloud, modifier = Modifier.weight(1f)) {
                 Text(if (busy) "Testing…" else "Test Cloud API")
             }
             OutlinedButton(onClick = onOpenWebCloud, modifier = Modifier.weight(1f)) {
@@ -652,7 +967,7 @@ private fun CloudBackupTab(
     PrintSetuSheet {
         Text("Backup & Import JSON", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(
-            "Move shops between your Web Cloud Admin and this phone. Private signing keys are never included in shop backups.",
+            "Offline backup fallback. Private signing keys and pairing tokens are never included in JSON backups.",
             style = MaterialTheme.typography.bodySmall,
             color = PrintSetuColors.InkSecondary,
         )

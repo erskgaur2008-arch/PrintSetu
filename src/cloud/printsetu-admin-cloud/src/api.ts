@@ -132,3 +132,31 @@ export async function revokeShopSessions(
   });
 }
 
+export async function createMobilePairingCode(
+  auth: Auth,
+): Promise<import('./types').MobilePairingCodeResponse> {
+  return requestJson('/api/v1/admin/mobile/pairing-code', {
+    method: 'POST',
+    headers: await authHeaders(auth),
+  });
+}
+
+export async function listMobileDevices(
+  auth: Auth,
+): Promise<{ devices: import('./types').PairedMobileDevice[] }> {
+  return requestJson('/api/v1/admin/mobile/devices', {
+    method: 'GET',
+    headers: await authHeaders(auth),
+  });
+}
+
+export async function revokeMobileDevice(
+  auth: Auth,
+  deviceId: string,
+): Promise<{ ok: boolean; revoked: number }> {
+  return requestJson(`/api/v1/admin/mobile/devices/${encodeURIComponent(deviceId)}/revoke`, {
+    method: 'POST',
+    headers: await authHeaders(auth),
+  });
+}
+
