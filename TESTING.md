@@ -102,26 +102,19 @@ For each release, record:
 - Backup/restore result.
 - Explicit approval for publishing/releasing.
 
-## 7. Current baseline (2026-12-25)
-Automated verification on Linux VM (Ubuntu 24.04, `.NET 10.0.115`, `Node 22.23.5`, `OpenJDK 21.0.13`, `Gradle 8.8`):
-- `.NET 10` Release build (`PrintSetu.CrossPlatform.slnf`): **0 warnings, 0 errors** (9 projects).
-- `PrintSetu.Core.Tests`: **60/60 passed** (settings, pricing, job state machine, remote E2EE crypto, passport/ID layout, UPI QR).
-- `PrintSetu.Printing.Tests`: **44/44 passed** (page ranges, PDF/image inspection, capability matching, 6-vendor profiles, paper normalization, scaling math, raster adapter loader).
-- `PrintSetu.Data.Tests`: **11/11 passed** (SQLite migrations/integrity, document vault, retention, encrypted backups, job engine recovery, billing/loyalty/daily reports).
-- `PrintSetu.LocalService.Tests`: **4/4 passed** (Named Pipe IPC, API auth/RBAC/upload tokens, signed shop profiles, disabled remote status).
-- Web apps (`customer-page` + `shop-site` Vitest): **4/4 + 4/4 passed** (verified in Phases 7 & 8).
-- Android (`:core:common:test`): **3/3 passed**; `app-counter` and `app-admin` staff debug APKs built (8.5 MB each; customer APK removed 2026-12-26 — QR browser only).
-- Static checks: `audit_licenses_and_readiness.py` (**PASSED**, 11 NuGet + 18 npm + 7 Android Gradle coords), `check_repo_hygiene.py` (**PASSED**, 154 files), `PrintSetu.wxs` valid XML, `ci.yml` & `printsetu-v1.yaml` valid YAML.
+## 7. Current baseline (2026-12-26 — `v0.2.0`, commit `f50cef0`)
+Verified in GitHub Actions PR #35 (`52003607390` + `52003607464`) and Release workflow (`52014076584`):
+- `.NET 10` Release build & tests (both Linux and `windows-latest`): **131/131 passed** (`PrintSetu.Core.Tests` **72/72**, `PrintSetu.Printing.Tests` **44/44**, `PrintSetu.Data.Tests` **11/11**, `PrintSetu.LocalService.Tests` **4/4**).
+- Web apps (Vitest + Vite build): `customer-page` (**5 test files passed**), `shop-site` (**2 test files passed**), `super-admin` (**1 test file passed**).
+- Cloud Super Admin Console (`src/cloud/printsetu-admin-cloud`): `tsc --noEmit && vite build` passed; live Cloud Run revision `printsetu-admin-cloud-00006-8r4` smoke-tested (`health` 200, unauth 401, fake `PSADM_` 403 on Google-only routes & 401 on `/mobile/state`, bad pair code 401).
+- Android (`:core:common:test`, `:core:network:test`, and signed release builds): unit tests passed (incl. pairing code helpers & `AppUpdateClientTest`); all 3 signed APKs (`app-counter-release.apk` 6.68 MB, `app-admin-release.apk` 6.68 MB, `app-superadmin-release.apk` 6.74 MB) verified by `apksigner verify --print-certs` (SHA-256 `976d578fc598a2577df470b7f1f2180fc055fc1cd2a14209e98445a2f72fcdba`).
+- Windows Installer MSI (`0.2.0.0`, 103.15 MB): passed all **4/4 lifecycle stages** (`install`, `repair (/fa)`, `MajorUpgrade`, `uninstall` preserving `%ProgramData%\PrintSetu`).
+- Hygiene & Secret Scans: `Hygiene, Isolation & Links` and `Secret Scan (Gitleaks)` **passed** in CI (`52003607390`).
+- Live device confirmation: Android Super Admin pairing sync confirmed on physical phone screenshot (`Cloud synced • Shops (1)`).
 
-- GitHub Actions PR #1 (`51755012195`, merged as `10885f1`): **7/7 jobs PASSED** on both Linux and `windows-latest`.
-- GitHub Actions PR #2 (`51759065331` + `51759065312`, merged as `82ebeba`): **9/9 jobs PASSED** — `PrintSetu.Desktop` pairing UI + WiX v5 unsigned MSI + 3 Android debug APKs.
-- GitHub Actions PR #3 (`51760420802` + `51760420858`, merged as `909baff`): **9/9 jobs PASSED** — `ProgramData` ACLs + live MSI install/uninstall smoke test.
-- GitHub Actions PR #4 (`51789871474` + `51789871467`, merged as `d5e10c1`): **9/9 jobs PASSED** — self-contained `.NET 10` MSI (**88.39 MB** zip) passed all **4/4 lifecycle stages**.
-- GitHub Actions PR #5 (`51792075480`, merged as `db60f45`): **7/7 jobs PASSED** — `ADR 0009` multi-vendor profiles & safe raw-PDF gating.
-- GitHub Actions PR #6 (`51793173617` + `51793173590`, commit `a43c524`): **9/9 jobs PASSED** — `PrintSetu.Printing.Windows` (`Windows.Data.Pdf` + headless GDI `PrintDocument`) compiled 0 warnings/0 errors on `windows-latest`, bundled inside self-contained MSI (**102.02 MB** zip), and passed all **4/4 lifecycle stages**.
-
-**Not yet verified (requires real physical hardware, signing keys, or deployed cloud):**
-- Physical Windows Print Spooler output, scaling/duplex/colour accuracy, consumables reporting, and `ADR 0009` rasterizer selection.
-- Authenticode code signing of the MSI on a release machine with your signing certificate.
-- Real Android Chrome / iOS Safari QR tests over LAN Wi-Fi TLS (`ADR 0004`) and APK tests on physical Android phones.
-- External cellular-network remote printing through a deployed PrintSetu-owned `wss://` relay.
+**Not yet verified (requires real physical printers, code-signing cert, or deployed relay):**
+- Physical Windows Print Spooler output, scaling/duplex/colour accuracy, consumables reporting, and `ADR 0009` hardware matrix (Canon, Epson, Kyocera, Brother, HP, Konica Minolta).
+- Authenticode code signing of the Windows `.msi` installer.
+- Live one-tap in-app update (`v0.2.0` → next release) on physical Android phone after moving off the `v0.1.0` debug build.
+- Real Android Chrome / iOS Safari QR tests over LAN Wi-Fi TLS (`ADR 0004`).
+- External cellular-network 4G/5G remote printing through a deployed PrintSetu-owned `wss://` relay.

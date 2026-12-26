@@ -78,13 +78,17 @@ PrintSetu/
       PrintSetu.Desktop/     # WPF (net10.0-windows)
     web/
       packages/
-      shop-site/
-      customer-page/
+      public-site/           # public product website (no Super Admin links)
+      shop-site/             # shop login & synced PC dashboard + studio tools
+      customer-page/         # QR-only customer upload & photo/ID tools
+      super-admin/           # legacy static console (redirects to Cloud Run)
     android/
       core/
-      app-counter/
-      app-admin/
-    cloud/                   # optional; isolated and disabled by default
+      app-counter/           # Shop Counter Android app (signed v0.2.0)
+      app-admin/             # Shop Admin Android app (signed v0.2.0)
+      app-superadmin/        # Founder Super Admin Android app (signed v0.2.0, paired live sync)
+    cloud/
+      printsetu-admin-cloud/ # isolated Cloud Run + Firestore backend (asia-east1)
   tests/
     unit/
     integration/
@@ -120,19 +124,22 @@ Release only after:
 - The canonical repository name is `PrintSetu` (superseding the legacy workspace label `PrintSetu-Android` in `MASTER_PROMPT.md` line 4).
 
 ## Accepted baseline decisions (see `docs/decisions/`)
-- Windows stack: `.NET 10 LTS` + WPF (`PrintSetu.Desktop`) + headless `PrintSetu.LocalService` (Named Pipe IPC), targeting Windows 10 22H2 / Windows 11 (x64).
+- Windows stack: `.NET 10 LTS` + WPF (`PrintSetu.Desktop`) + headless `PrintSetu.LocalService` (Named Pipe IPC), targeting Windows 10 22H2 / Windows 11 (x64), with `PrintSetu.Printing.Windows` (`Windows.Data.Pdf` + headless GDI `PrintDocument`).
 - Local storage: SQLite + EF Core 10 (`WAL`, `synchronous=FULL`, integer paise) + opaque UUID vault outside web roots.
-- Web & Android stacks: Vite 8 + React 19 + TypeScript 7 + Vanilla CSS (static, offline-safe) and Native Kotlin 2.0.21 + Jetpack Compose (Material 3, BOM `2024.12.01`, AGP `8.5.2`, `minSdk 26`, `compileSdk/targetSdk 35`) multi-module monorepo.
+- Web & Android stacks: Vite + React 19 + TypeScript + Vanilla CSS (static, offline-safe) and Native Kotlin 2.0.21 + Jetpack Compose (Material 3, BOM `2024.12.01`, AGP `8.5.2`, `minSdk 26`, `compileSdk/targetSdk 35`) multi-module monorepo.
+- Android release signing: Persistent PKCS12 release keystore stored strictly in GitHub Actions Secrets (`PRINTSETU_KEYSTORE_*`), enabling seamless in-place SHA-256-verified in-app updates starting from **`v0.2.0`** (`versionCode = 2`).
 - Local Wi-Fi TLS: Hybrid trust model (cert pinning for staff apps; ACME DNS-01 domain cert for LAN QR browsers).
-- Remote printing: Security review & E2EE crypto complete in Phase 9 (`ADR 0011`, disabled by default); live external relay deferred until PrintSetu cloud approval.
+- Multi-tenant Super Admin & Shop Cloud Login: Private Cloud Run + Firestore backend (`printsetu-admin-cloud`, `printsetu-admin-db`, `asia-east1`) strictly restricted to verified `erskgaur2008@gmail.com` for admin operations, salted `scrypt` shop login/password auth, anonymized Windows PC operational sync snapshots, and one-time pairing-code mobile sync for `app-superadmin`.
+- Remote printing: Security review & E2EE crypto complete in Phase 9 (`ADR 0011`, disabled by default); live external 4G/5G relay remains deferred.
 - Region / retention / initial payments: India / `INR`, 24-hour configurable completed-job retention, Cash + manual UPI QR first (`UpiQrPayloadBuilder`).
-- Installer blueprint: WiX Toolset `.msi` (`build/windows/PrintSetu.wxs`, preserving `%ProgramData%\PrintSetu` on uninstall), plus `docs/operator-guide/README.md` and `docs/release/README.md`.
+- Installer blueprint: Self-contained WiX Toolset v5 `.msi` (`build/windows/PrintSetu.wxs`, `0.2.0.0`, preserving `%ProgramData%\PrintSetu` on uninstall), plus `docs/operator-guide/README.md` and `docs/release/README.md`.
 
 ## Still open / decision-required before commercial release
-- Finalize physical printer makes/models, compile `PrintSetu.Desktop`, and select PDF rasterizer (`Windows.Data.Pdf` vs `PDFium`) during Windows hardware verification (**ADR 0009**).
-- Build, Authenticode-sign, and test WiX `.msi` install/repair/upgrade/uninstall on Windows 10 22H2 / Windows 11.
-- Configure Android release keystore signing and run physical Android/iOS LAN Wi-Fi TLS (`ADR 0004`) tests.
-- Confirm whether `MASTER_PROMPT.md` has additional sections beyond the current 21 sections.
-- Select optional cloud provider & remote relay/TURN host for isolated PrintSetu project (**ADR 0010**) if remote printing/cloud backup is enabled.
+- Verify physical printing across declared printer models (Canon, Epson, Kyocera, Brother, HP, Konica Minolta) and validate `PrintSetu.Desktop` + PC-to-Dashboard sync on real Windows hardware (**ADR 0009**).
+- Authenticode code-sign the Windows `.msi` installer (removes SmartScreen warning on customer PCs).
+- Evaluate Google Play Console publishing (`.aab` bundles + privacy policy) for Counter and Shop Admin apps to eliminate Google Play Protect sideload warnings.
+- Run physical Android/iOS LAN Wi-Fi TLS (`ADR 0004`) tests and verify one-tap in-app update (`v0.2.0` → next release) on physical phones.
+- Deploy optional 4G/5G remote print relay/TURN server if enabling external cellular printing (**ADR 0011**).
 - Select automated payment gateway (if moving beyond Cash + manual UPI QR) and finalize GST/invoice templates with shop accountant.
 - Run external security review / penetration test before broad commercial deployment.
+- Confirm whether `MASTER_PROMPT.md` has additional sections beyond the current 21 sections.
