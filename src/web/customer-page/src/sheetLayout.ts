@@ -286,7 +286,7 @@ function drawTransformedImageInBox(
   ctx.fillRect(box.xPx, box.yPx, box.widthPx, box.heightPx);
 
   if (grayscale) {
-    ctx.filter = 'grayscale(100%) contrast(1.08)';
+    ctx.filter = 'grayscale(100%) contrast(1.22) brightness(1.04)';
   }
 
   const centerX = box.xPx + rect.drawX + rect.drawW / 2;
@@ -349,6 +349,7 @@ export function drawIdCardSheet(
   grayscale: boolean,
   showCardBorder: boolean,
   scaleFactor = 1,
+  cardFitMode: 'cover' | 'contain' = 'cover',
 ): void {
   canvas.width = Math.max(1, Math.round(layout.sheetWidthPx * scaleFactor));
   canvas.height = Math.max(1, Math.round(layout.sheetHeightPx * scaleFactor));
@@ -364,7 +365,7 @@ export function drawIdCardSheet(
 
   const drawSlot = (box: PhotoPlacementPx, img: DrawableImage | null, framing: PhotoFraming, label: string) => {
     if (img) {
-      drawTransformedImageInBox(ctx, img, box, 'contain', framing, '#FFFFFF', grayscale);
+      drawTransformedImageInBox(ctx, img, box, cardFitMode, framing, '#FFFFFF', grayscale);
     } else {
       ctx.save();
       ctx.fillStyle = '#F9F8F4';

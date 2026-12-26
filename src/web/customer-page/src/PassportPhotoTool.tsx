@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildBgRemovedCanvas } from './imageProcessing';
+import { computePersonMask, renderBgRemovedFromMask } from './bgRemoval';
 import type { PrintConfig } from './types';
 import {
   ACCEPTANCE_DISCLAIMER,
@@ -34,6 +34,14 @@ const BG_SWATCHES = [
   { hex: '#E5E7EB', label: 'Light Grey' },
 ];
 
+interface CachedMask {
+  baseCanvas: HTMLCanvasElement;
+  personProb: Float32Array | null;
+  maskWidth: number;
+  maskHeight: number;
+  engine: 'ai' | 'fallback';
+}
+
 export function PassportPhotoTool({
   presets,
   availablePaperSizes,
@@ -52,7 +60,10 @@ export function PassportPhotoTool({
   const [copies, setCopies] = useState<number>(6);
   const [removeBg, setRemoveBg] = useState(false);
   const [bgColor, setBgColor] = useState<string>(presets[0]?.defaultBackgroundHex ?? '#FFFFFF');
-  const [bgTolerance, setBgTolerance] = useState<number>(40);
+  const [edgeCutoff, setEdgeCutoff] = useState<number>(0.5);
+  const [fallbackTolerance, setFallbackTolerance] = useState<number>(42);
+  const [cachedMask, setCachedMask] = useState<CachedMask | null>(null);
+  const [segmenting, setSegmenting] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -74,19 +85,43 @@ export function PassportPhotoTool({
     [preset, sheetSpec, effectiveCopies],
   );
 
-  // Compute background-removed canvas locally when toggled on.
-  const bgResult = useMemo(() => {
-    if (!loadedImg || !removeBg) {
-      return null;
-    }
-    return buildBgRemovedCanvas(
-      loadedImg,
-      { tolerance: bgTolerance, backgroundHex: bgColor, feather: true },
-      900,
-    );
-  }, [loadedImg, removeBg, bgTolerance, bgColor]);
+  // Run on-device AI segmentation once per photo when user turns on Background Remover.
+  useEffect(() => {
+    if (!loadedImg || !removeBg || cachedMask) return;
+    let cancelled = false;
+    setSegmenting(true);
+    setLocalError(null);
 
-  const activeSource: DrawableImage | null = bgResult ? bgResult.canvas : loadedImg;
+    void computePersonMask(loadedImg, 1024)
+      .then((res) => {
+        if (!cancelled) {
+          setCachedMask(res);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setSegmenting(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [loadedImg, removeBg, cachedMask]);
+
+  const bgResult = useMemo(() => {
+    if (!loadedImg || !removeBg || !cachedMask) return null;
+    return renderBgRemovedFromMask(
+      cachedMask.baseCanvas,
+      cachedMask.personProb,
+      cachedMask.maskWidth,
+      cachedMask.maskHeight,
+      loadedImg,
+      { backgroundHex: bgColor, cutoff: edgeCutoff, fallbackTolerance },
+    );
+  }, [loadedImg, removeBg, cachedMask, bgColor, edgeCutoff, fallbackTolerance]);
+
+  const activeSource: DrawableImage | null = removeBg && bgResult ? bgResult.canvas : loadedImg;
 
   useEffect(() => {
     return () => {
@@ -96,7 +131,7 @@ export function PassportPhotoTool({
 
   useEffect(() => {
     if (!previewCanvasRef.current || !activeSource) return;
-    const previewScale = sheetSize === 'A4' ? 0.24 : 0.42;
+    const previewScale = sheetSize === 'A4' ? 0.28 : 0.42;
     drawPassportSheet(
       previewCanvasRef.current,
       layout,
@@ -129,6 +164,7 @@ export function PassportPhotoTool({
         return nextUrl;
       });
       setLoadedImg(img);
+      setCachedMask(null);
       setFraming(DEFAULT_FRAMING);
     } catch (err: unknown) {
       URL.revokeObjectURL(nextUrl);
@@ -142,13 +178,7 @@ export function PassportPhotoTool({
     if (!loadedImg) {
       throw new Error('Please upload a portrait photo first.');
     }
-    const source: DrawableImage = removeBg
-      ? buildBgRemovedCanvas(
-          loadedImg,
-          { tolerance: bgTolerance, backgroundHex: bgColor, feather: true },
-          1400,
-        ).canvas
-      : loadedImg;
+    const source: DrawableImage = removeBg && bgResult ? bgResult.canvas : loadedImg;
 
     const exportCanvas = document.createElement('canvas');
     drawPassportSheet(
@@ -231,7 +261,7 @@ export function PassportPhotoTool({
             onChange={(e) => void handleFileChange(e.target.files?.[0] ?? null)}
           />
           <span className="upload-title">Tap to choose portrait photo</span>
-          <span className="upload-hint">JPG, JPEG, or PNG • Plain wall works best for background remover</span>
+          <span className="upload-hint">JPG, JPEG, or PNG • AI cutout runs privately on your phone</span>
         </label>
       ) : (
         <>
@@ -258,9 +288,12 @@ export function PassportPhotoTool({
                 />
                 <span>Remove &amp; Replace Background</span>
               </label>
-              {removeBg && bgResult && (
-                <span className="status-mini tabular">
-                  {Math.round(bgResult.removedRatio * 100)}% cleared
+              {segmenting && <span className="status-mini">Loading AI…</span>}
+              {!segmenting && removeBg && bgResult && (
+                <span className={bgResult.engine === 'ai' ? 'status-mini ok' : 'status-mini'}>
+                  {bgResult.engine === 'ai'
+                    ? `AI Cutout (${Math.round(bgResult.removedRatio * 100)}%)`
+                    : 'Offline Fallback'}
                 </span>
               )}
             </div>
@@ -286,22 +319,42 @@ export function PassportPhotoTool({
                   ))}
                 </div>
 
-                <label className="slider-label">
-                  <span>Sensitivity ({bgTolerance})</span>
-                  <input
-                    id="range-bg-tolerance"
-                    type="range"
-                    className="range-input"
-                    min={15}
-                    max={80}
-                    step={1}
-                    value={bgTolerance}
-                    onChange={(e) => setBgTolerance(Number(e.target.value))}
-                  />
-                </label>
+                {cachedMask?.engine === 'fallback' ? (
+                  <label className="slider-label">
+                    <span>Wall Sensitivity ({fallbackTolerance})</span>
+                    <input
+                      id="range-bg-tolerance"
+                      type="range"
+                      className="range-input"
+                      min={15}
+                      max={85}
+                      step={1}
+                      value={fallbackTolerance}
+                      onChange={(e) => setFallbackTolerance(Number(e.target.value))}
+                    />
+                  </label>
+                ) : (
+                  <label className="slider-label">
+                    <span>Edge Cutoff ({Math.round(edgeCutoff * 100)}%)</span>
+                    <input
+                      id="range-bg-cutoff"
+                      type="range"
+                      className="range-input"
+                      min={0.2}
+                      max={0.82}
+                      step={0.02}
+                      value={edgeCutoff}
+                      onChange={(e) => setEdgeCutoff(Number(e.target.value))}
+                    />
+                  </label>
+                )}
 
                 <span className="estimate-note">
-                  Processed locally in your browser. Works best on plain or lightly textured walls.
+                  {segmenting
+                    ? 'Downloading tiny on-device selfie model (~250 KB) — your photo never leaves your phone.'
+                    : cachedMask?.engine === 'fallback'
+                      ? 'AI model unreachable offline. Using plain-wall fallback — adjust sensitivity as needed.'
+                      : 'On-device AI person cutout active. Your photo never leaves your phone.'}
                 </span>
               </>
             )}
@@ -469,7 +522,7 @@ export function PassportPhotoTool({
               id="btn-passport-download"
               type="button"
               className="btn btn-secondary"
-              disabled={generating || busy}
+              disabled={generating || segmenting || busy}
               onClick={() => void handleDownload()}
             >
               Download PNG
@@ -480,7 +533,7 @@ export function PassportPhotoTool({
             id="btn-passport-send"
             type="button"
             className="btn btn-primary"
-            disabled={generating || busy}
+            disabled={generating || segmenting || busy}
             onClick={() => void handleSendToPrint()}
           >
             {generating || busy ? 'Preparing 300-DPI Sheet…' : 'Use Sheet & Review Quote'}
