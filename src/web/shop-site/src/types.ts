@@ -55,6 +55,17 @@ export interface SignedShopProfileEnvelope {
   signatureBase64: string;
 }
 
+function detectDefaultCustomerPageBaseUrl(): string {
+  if (typeof window === 'undefined') {
+    return '';
+  }
+  const path = window.location.pathname;
+  if (path.endsWith('/site/') || path.endsWith('/site')) {
+    return `${window.location.origin}${path.replace(/\/site\/?$/, '/')}`;
+  }
+  return window.location.origin;
+}
+
 export const DEFAULT_SHOP_CONFIG: ShopSiteConfig = {
   slug: 'demo',
   name: 'PrintSetu Local Print Shop',
@@ -69,7 +80,7 @@ export const DEFAULT_SHOP_CONFIG: ShopSiteConfig = {
   supportInfo: 'Ask the counter operator for urgent jobs, binding, or paper-type availability.',
   currencyCode: 'INR',
   isOpenNow: true,
-  customerPageBaseUrl: window.location.origin,
+  customerPageBaseUrl: detectDefaultCustomerPageBaseUrl(),
   instructions: [
     'Scan the shop or counter QR code with your phone camera.',
     'Choose a PDF, JPG, JPEG, or PNG file and select print options.',
