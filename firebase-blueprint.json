@@ -24,6 +24,8 @@
         "lastLicenseId": { "type": "string", "maxLength": 80 },
         "lastIssuedAtIso": { "type": "string", "maxLength": 40 },
         "lastLicenseToken": { "type": "string", "maxLength": 2048 },
+        "loginId": { "type": "string", "maxLength": 120 },
+        "loginEnabled": { "type": "boolean" },
         "updatedAt": { "type": "string", "maxLength": 40 }
       },
       "required": ["id", "ownerId", "slug", "name", "planCode", "startedAtIso", "expiresAtIso", "graceDays", "maxCounters", "maxPrinters", "suspended"]
@@ -93,28 +95,69 @@
         "updatedAt": { "type": "string", "maxLength": 40 }
       },
       "required": ["shopId", "slug", "planCode", "expiresAtIso", "graceDays", "maxCounters", "maxPrinters", "suspended", "features"]
+    },
+    "ShopCredential": {
+      "title": "Shop Login Credential",
+      "description": "Server-only scrypt password hash and lockout counter for a shop account.",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string", "maxLength": 80 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "loginId": { "type": "string", "maxLength": 120 },
+        "passwordSalt": { "type": "string", "maxLength": 64 },
+        "passwordHash": { "type": "string", "maxLength": 128 },
+        "enabled": { "type": "boolean" },
+        "failedAttempts": { "type": "integer" },
+        "lockedUntilMs": { "type": "integer" },
+        "passwordChangedAtIso": { "type": "string", "maxLength": 40 },
+        "lastLoginAtIso": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["shopId", "ownerId", "loginId", "passwordSalt", "passwordHash", "enabled"]
+    },
+    "ShopSession": {
+      "title": "Shop Active Session",
+      "description": "Server-only SHA-256 hashed opaque session token with expiration timestamp.",
+      "type": "object",
+      "properties": {
+        "tokenHash": { "type": "string", "maxLength": 64 },
+        "shopId": { "type": "string", "maxLength": 80 },
+        "loginId": { "type": "string", "maxLength": 120 },
+        "createdAtMs": { "type": "integer" },
+        "expiresAtMs": { "type": "integer" },
+        "userAgent": { "type": "string", "maxLength": 200 }
+      },
+      "required": ["tokenHash", "shopId", "loginId", "createdAtMs", "expiresAtMs"]
     }
   },
   "firestore": {
     "/shops/{shopId}": {
       "schema": "Shop",
-      "description": "Shops managed by the authenticated Super Admin (scoped by ownerId)."
+      "description": "Shops managed by the single Super Admin (erskgaur2008@gmail.com)."
     },
     "/plans/{planId}": {
       "schema": "Plan",
-      "description": "INR subscription plans owned by the authenticated Super Admin (scoped by ownerId)."
+      "description": "INR subscription plans owned by the single Super Admin."
     },
     "/audit_logs/{entryId}": {
       "schema": "AuditEntry",
-      "description": "Audit log records owned by the authenticated Super Admin (append-only, scoped by ownerId)."
+      "description": "Audit log records owned by the single Super Admin (append-only)."
     },
     "/admin_meta/{uid}": {
       "schema": "AdminMeta",
-      "description": "Super Admin metadata and public verification key (scoped by uid)."
+      "description": "Super Admin metadata and public verification key."
     },
     "/shop_status_public/{shopId}": {
       "schema": "PublicShopStatus",
-      "description": "Server-only non-PII status projection read exclusively via the backend API (no direct client access)."
+      "description": "Server-only non-PII status projection read exclusively via the backend API."
+    },
+    "/shop_credentials/{shopId}": {
+      "schema": "ShopCredential",
+      "description": "Server-only scrypt password hashes and lockout counters (no direct client access)."
+    },
+    "/shop_sessions/{tokenHash}": {
+      "schema": "ShopSession",
+      "description": "Server-only hashed opaque shop sessions (no direct client access)."
     }
   }
 }

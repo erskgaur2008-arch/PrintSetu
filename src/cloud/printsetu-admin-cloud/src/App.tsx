@@ -19,8 +19,10 @@ import {
   extendShop,
   importBackupToCloud,
   recordShopLicense,
+  revokeShopSessions,
   savePlan,
   savePublicKeyMeta,
+  saveShopCredentials,
   seedDefaultPlans,
   setShopSuspended,
   updateShop,
@@ -53,6 +55,28 @@ import {
 } from './types';
 
 type TabId = 'shops' | 'plans' | 'licenses' | 'backup';
+
+const SUPER_ADMIN_EMAIL = 'erskgaur2008@gmail.com';
+const SHOP_PORTAL_URL = 'https://erskgaur2008-arch.github.io/PrintSetu/site/';
+
+function isAuthorizedSuperAdmin(nextUser: User | null): boolean {
+  return Boolean(
+    nextUser &&
+      nextUser.emailVerified &&
+      nextUser.email?.trim().toLowerCase() === SUPER_ADMIN_EMAIL,
+  );
+}
+
+function generateStrongPassword(length = 14): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%&*';
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  let out = '';
+  for (let i = 0; i < length; i += 1) {
+    out += alphabet[bytes[i] % alphabet.length];
+  }
+  return out;
+}
 
 const STATUS_LABELS: Record<ShopEffectiveStatus, string> = {
   active: 'Active',
@@ -87,6 +111,7 @@ export function App() {
   const [authReady, setAuthReady] = useState(false);
   const [popupBlocked, setPopupBlocked] = useState(false);
   const [initError, setInitError] = useState<string | null>(null);
+  const [accessDeniedError, setAccessDeniedError] = useState<string | null>(null);
 
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
   const [shops, setShops] = useState<ManagedShop[]>([]);
@@ -115,6 +140,15 @@ export function App() {
   const [shopCounters, setShopCounters] = useState(3);
   const [shopPrinters, setShopPrinters] = useState(8);
   const [shopNotes, setShopNotes] = useState('');
+
+  // Shop cloud login modal
+  const [credShop, setCredShop] = useState<ManagedShop | null>(null);
+  const [credLoginId, setCredLoginId] = useState('');
+  const [credPassword, setCredPassword] = useState('');
+  const [credEnabled, setCredEnabled] = useState(true);
+  const [credShowPassword, setCredShowPassword] = useState(false);
+  const [credError, setCredError] = useState<string | null>(null);
+  const [credHandoff, setCredHandoff] = useState<{ loginId: string; password: string } | null>(null);
 
   // Plan editor
   const [editingPlan, setEditingPlan] = useState<SubscriptionPlan | null>(null);
@@ -171,15 +205,32 @@ export function App() {
 
         unsubAuth = onAuthStateChanged(rt.auth, async (nextUser) => {
           clearDataListeners();
-          setUser(nextUser);
-          setAuthReady(true);
 
           if (!nextUser) {
+            setUser(null);
+            setAuthReady(true);
             setShops([]);
             setPlans([]);
             setAuditLog([]);
             return;
           }
+
+          if (!isAuthorizedSuperAdmin(nextUser)) {
+            await signOut(rt.auth).catch(() => {});
+            setUser(null);
+            setAuthReady(true);
+            setShops([]);
+            setPlans([]);
+            setAuditLog([]);
+            setAccessDeniedError(
+              `Access restricted: "${nextUser.email ?? 'this account'}" is not authorized. Only ${SUPER_ADMIN_EMAIL} can access the Super Admin Console.`,
+            );
+            return;
+          }
+
+          setAccessDeniedError(null);
+          setUser(nextUser);
+          setAuthReady(true);
 
           // Seed default INR plans automatically for a first-time admin.
           void seedDefaultPlans(rt.auth).catch((err) => {
@@ -251,10 +302,27 @@ export function App() {
 
   const ensureSignedIn = async (): Promise<FirebaseRuntime | null> => {
     if (!runtime) return null;
-    if (runtime.auth.currentUser) return runtime;
+    if (runtime.auth.currentUser) {
+      if (!isAuthorizedSuperAdmin(runtime.auth.currentUser)) {
+        await signOut(runtime.auth).catch(() => {});
+        setAccessDeniedError(
+          `Access restricted: only ${SUPER_ADMIN_EMAIL} can access the Super Admin Console.`,
+        );
+        return null;
+      }
+      return runtime;
+    }
     try {
       setPopupBlocked(false);
-      await signInWithPopup(runtime.auth, new GoogleAuthProvider());
+      setAccessDeniedError(null);
+      const cred = await signInWithPopup(runtime.auth, new GoogleAuthProvider());
+      if (!isAuthorizedSuperAdmin(cred.user)) {
+        await signOut(runtime.auth).catch(() => {});
+        setAccessDeniedError(
+          `Access restricted: "${cred.user.email ?? 'this account'}" is not authorized. Only ${SUPER_ADMIN_EMAIL} can access the Super Admin Console.`,
+        );
+        return null;
+      }
       return runtime;
     } catch (err: unknown) {
       const code = typeof err === 'object' && err && 'code' in err ? String((err as { code: unknown }).code) : '';
@@ -281,6 +349,7 @@ export function App() {
   const handleSignOutClick = async () => {
     if (!runtime) return;
     await signOut(runtime.auth);
+    setAccessDeniedError(null);
     notify('ok', 'Signed out.');
   };
 
@@ -435,6 +504,105 @@ export function App() {
     }
   };
 
+  const openCredModal = (shop: ManagedShop) => {
+    setCredShop(shop);
+    setCredLoginId(shop.loginId || shop.email || shop.slug);
+    setCredPassword('');
+    setCredEnabled(shop.loginEnabled !== false);
+    setCredShowPassword(false);
+    setCredError(null);
+    setCredHandoff(null);
+  };
+
+  const closeCredModal = () => {
+    setCredShop(null);
+    setCredPassword('');
+    setCredShowPassword(false);
+    setCredError(null);
+    setCredHandoff(null);
+  };
+
+  const handleSaveCredentials = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!credShop) return;
+    const trimmedLogin = credLoginId.trim().toLowerCase();
+    if (!trimmedLogin || trimmedLogin.length < 3) {
+      setCredError('Login ID must be at least 3 characters.');
+      return;
+    }
+    if (!credShop.loginId && credPassword.length < 8) {
+      setCredError('Enter a password of at least 8 characters when creating a shop login.');
+      return;
+    }
+    if (credPassword.length > 0 && credPassword.length < 8) {
+      setCredError('New password must be at least 8 characters.');
+      return;
+    }
+
+    const rt = await ensureSignedIn();
+    if (!rt) return;
+
+    setBusy(true);
+    setCredError(null);
+    try {
+      const payload: { loginId: string; password?: string; enabled: boolean } = {
+        loginId: trimmedLogin,
+        enabled: credEnabled,
+      };
+      if (credPassword.length > 0) {
+        payload.password = credPassword;
+      }
+      const res = await saveShopCredentials(rt.auth, credShop.id, payload);
+      setCredShop({ ...credShop, loginId: res.loginId, loginEnabled: res.loginEnabled });
+      if (credPassword.length > 0) {
+        setCredHandoff({ loginId: res.loginId, password: credPassword });
+        setCredPassword('');
+      } else {
+        setCredHandoff(null);
+      }
+      notify(
+        'ok',
+        `Saved login "${res.loginId}" for ${credShop.name}${res.sessionsRevoked ? ` (${res.sessionsRevoked} old session(s) revoked)` : ''}.`,
+      );
+    } catch (err) {
+      setCredError(err instanceof Error ? err.message : 'Could not save shop login.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRevokeSessions = async () => {
+    if (!credShop) return;
+    const rt = await ensureSignedIn();
+    if (!rt) return;
+    setBusy(true);
+    setCredError(null);
+    try {
+      const res = await revokeShopSessions(rt.auth, credShop.id);
+      notify('ok', `Revoked ${res.revoked} active session(s) for ${credShop.name}.`);
+    } catch (err) {
+      setCredError(err instanceof Error ? err.message : 'Could not revoke sessions.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCopyCredentials = async () => {
+    if (!credHandoff || !credShop) return;
+    const text = [
+      `PrintSetu Shop Login — ${credShop.name}`,
+      `Portal URL: ${SHOP_PORTAL_URL}`,
+      `Login ID: ${credHandoff.loginId}`,
+      `Password: ${credHandoff.password}`,
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      notify('ok', 'Copied shop login credentials to clipboard.');
+    } catch {
+      notify('err', 'Could not copy automatically — select and copy manually.');
+    }
+  };
+
   const handleIssueLicense = async (shop: ManagedShop) => {
     const rt = await ensureSignedIn();
     if (!rt) return;
@@ -578,6 +746,12 @@ export function App() {
         </div>
       )}
 
+      {accessDeniedError && (
+        <div className="alert alert-err" role="alert">
+          {accessDeniedError}
+        </div>
+      )}
+
       {(isEmbedded || popupBlocked) && !user && (
         <div className="alert alert-warn" role="alert">
           Google Sign-In popups may be blocked inside embedded previews.{' '}
@@ -596,9 +770,9 @@ export function App() {
       {!user && authReady && (
         <div className="sheet" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
           <div>
-            <h2 className="section-title">Sync your shops across devices</h2>
+            <h2 className="section-title">Super Admin Sign-In</h2>
             <p className="muted">
-              Sign in with Google to manage your shops, subscription plans, expiry renewals, and audit history from any phone or laptop.
+              Restricted to authorized Super Admin (<strong>{SUPER_ADMIN_EMAIL}</strong>). Manage shops, subscription plans, shop logins &amp; passwords, and audit history.
             </p>
           </div>
           <button type="button" className="btn btn-primary" onClick={() => void handleSignInClick()}>
@@ -833,6 +1007,15 @@ export function App() {
                             <a href={statusUrl} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>
                               status API
                             </a>
+                            {shop.loginId ? (
+                              <>
+                                {' '}
+                                • Login: <strong>{shop.loginId}</strong>
+                                {shop.loginEnabled === false ? ' (disabled)' : ''}
+                              </>
+                            ) : (
+                              ' • No login yet'
+                            )}
                           </div>
                         </td>
                         <td>
@@ -859,6 +1042,9 @@ export function App() {
                             </button>
                             <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleExtend(shop, 365)}>
                               +1yr
+                            </button>
+                            <button type="button" className="mini-btn primary" disabled={busy} onClick={() => openCredModal(shop)}>
+                              Login
                             </button>
                             <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleIssueLicense(shop)}>
                               Key
@@ -1171,6 +1357,135 @@ export function App() {
             </div>
           )}
         </section>
+      )}
+
+      {credShop && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="cred-modal-title">
+          <div className="sheet modal-card">
+            <div className="section-head" style={{ marginBottom: 0 }}>
+              <div>
+                <h2 id="cred-modal-title" className="section-title">
+                  Shop Login &amp; Password — {credShop.name}
+                </h2>
+                <p className="muted">
+                  Create or reset login credentials for this shop on the{' '}
+                  <a href={SHOP_PORTAL_URL} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>
+                    Shop Portal
+                  </a>
+                  . Passwords are stored as salted <code>scrypt</code> hashes and never visible again after closing this window.
+                </p>
+              </div>
+              <button type="button" className="btn btn-secondary" onClick={closeCredModal}>
+                Close
+              </button>
+            </div>
+
+            {credError && (
+              <div className="alert alert-err" role="alert">
+                {credError}
+              </div>
+            )}
+
+            {credHandoff && (
+              <div className="alert alert-ok" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <strong>Credentials saved! Share securely with the shop owner (shown once):</strong>
+                <div className="mono" style={{ fontSize: 12, lineHeight: 1.6 }}>
+                  <div>Portal: {SHOP_PORTAL_URL}</div>
+                  <div>Login ID: {credHandoff.loginId}</div>
+                  <div>Password: {credHandoff.password}</div>
+                </div>
+                <div>
+                  <button type="button" className="btn btn-primary" onClick={() => void handleCopyCredentials()}>
+                    Copy Credentials
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <form onSubmit={(e) => void handleSaveCredentials(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <label className="field">
+                <span>Login ID / Email *</span>
+                <input
+                  className="input"
+                  required
+                  minLength={3}
+                  maxLength={120}
+                  autoComplete="off"
+                  placeholder="e.g. sharma-prints or owner@shop.com"
+                  value={credLoginId}
+                  onChange={(e) => setCredLoginId(e.target.value)}
+                />
+              </label>
+
+              <label className="field">
+                <span>
+                  {credShop.loginId ? 'New Password (leave blank to keep current)' : 'Password * (min 8 characters)'}
+                </span>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <input
+                    className="input"
+                    style={{ flex: 1, minWidth: 180 }}
+                    type={credShowPassword ? 'text' : 'password'}
+                    minLength={credShop.loginId && credPassword.length === 0 ? undefined : 8}
+                    maxLength={128}
+                    autoComplete="new-password"
+                    placeholder={credShop.loginId ? 'Enter new password to reset' : 'Min 8 characters'}
+                    value={credPassword}
+                    onChange={(e) => setCredPassword(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setCredShowPassword((prev) => !prev)}
+                  >
+                    {credShowPassword ? 'Hide' : 'Show'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => {
+                      const pw = generateStrongPassword(14);
+                      setCredPassword(pw);
+                      setCredShowPassword(true);
+                    }}
+                  >
+                    Generate
+                  </button>
+                </div>
+              </label>
+
+              <label className="check-row">
+                <input
+                  type="checkbox"
+                  checked={credEnabled}
+                  onChange={(e) => setCredEnabled(e.target.checked)}
+                />
+                Enable shop cloud login (unchecking blocks sign-in &amp; revokes active sessions)
+              </label>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button type="submit" className="btn btn-primary" disabled={busy}>
+                    {busy ? 'Saving…' : 'Save Login'}
+                  </button>
+                  <button type="button" className="btn btn-secondary" onClick={closeCredModal}>
+                    Cancel
+                  </button>
+                </div>
+                {credShop.loginId && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={busy}
+                    onClick={() => void handleRevokeSessions()}
+                  >
+                    Revoke Active Sessions
+                  </button>
+                )}
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );
