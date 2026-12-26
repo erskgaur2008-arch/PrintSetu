@@ -13,6 +13,8 @@
 
 import type { DocumentQuad, Point2D } from './imageProcessing';
 
+export type CardOrientation = 'auto' | 'landscape' | 'portrait';
+
 export interface RotatedCardCrop {
   cx: number;
   cy: number;
@@ -108,16 +110,33 @@ function rectToRotatedCrop(
   confidence: number,
   method: RotatedCardCrop['method'],
   insetFrac = 0.008,
+  orientation: CardOrientation = 'auto',
 ): RotatedCardCrop {
   let rw = bestRect.rw;
   let rh = bestRect.rh;
   let angle = bestRect.angleRad;
-  if (rh > rw) {
+
+  // Normalize angle to (-45°, +45°] so upright portrait AND landscape cards stay upright.
+  if (angle > Math.PI / 4) {
+    angle -= Math.PI / 2;
+    const tmp = rw;
+    rw = rh;
+    rh = tmp;
+  }
+
+  // Respect explicit user orientation when requested.
+  if (orientation === 'landscape' && rh > rw) {
+    angle += Math.PI / 2;
+    const tmp = rw;
+    rw = rh;
+    rh = tmp;
+  } else if (orientation === 'portrait' && rw > rh) {
     angle += Math.PI / 2;
     const tmp = rw;
     rw = rh;
     rh = tmp;
   }
+
   const cs = Math.cos(bestRect.angleRad);
   const sn = Math.sin(bestRect.angleRad);
   const u = (bestRect.u0 + bestRect.u1) / 2;
@@ -155,7 +174,10 @@ function boxBlur3x3(src: Uint8Array, w: number, h: number): Uint8Array {
   return out;
 }
 
-function detectRotatedForegroundBlob(source: ImageData): RotatedCardCrop | null {
+function detectRotatedForegroundBlob(
+  source: ImageData,
+  orientation: CardOrientation = 'auto',
+): RotatedCardCrop | null {
   const { width: w, height: h, data } = source;
   const total = w * h;
   if (w < 24 || h < 24) return null;
@@ -204,6 +226,10 @@ function detectRotatedForegroundBlob(source: ImageData): RotatedCardCrop | null 
       stack.push(seed);
 
       let count = 0;
+      let minX = w;
+      let minY = h;
+      let maxX = 0;
+      let maxY = 0;
       const boundary: number[] = [];
 
       while (stack.length > 0) {
@@ -211,6 +237,10 @@ function detectRotatedForegroundBlob(source: ImageData): RotatedCardCrop | null 
         const x = p % w;
         const y = (p / w) | 0;
         count += 1;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
 
         let isEdge = false;
         for (let dy = -1; dy <= 1; dy += 1) {
@@ -237,6 +267,20 @@ function detectRotatedForegroundBlob(source: ImageData): RotatedCardCrop | null 
       const fraction = count / total;
       if (fraction < 0.035 || fraction > 0.94 || boundary.length < 16) continue;
 
+      // Reject half-frame wall/mat regions spanning 3+ photo borders or an adjacent corner.
+      const touchLeft = minX <= 1;
+      const touchRight = maxX >= w - 2;
+      const touchTop = minY <= 1;
+      const touchBottom = maxY >= h - 2;
+      const touchCount =
+        (touchLeft ? 1 : 0) + (touchRight ? 1 : 0) + (touchTop ? 1 : 0) + (touchBottom ? 1 : 0);
+      const adjacentCorner =
+        (touchLeft && touchTop) ||
+        (touchLeft && touchBottom) ||
+        (touchRight && touchTop) ||
+        (touchRight && touchBottom);
+      if (touchCount >= 3 || (adjacentCorner && fraction < 0.7)) continue;
+
       const bestRect = fitMinAreaRotatedRect(boundary);
       if (!bestRect || bestRect.area < total * 0.07 || bestRect.area > total * 0.96) continue;
 
@@ -252,7 +296,7 @@ function detectRotatedForegroundBlob(source: ImageData): RotatedCardCrop | null 
 
       if (score > bestScore) {
         bestScore = score;
-        best = rectToRotatedCrop(bestRect, score, 'rotated_blob', 0.008);
+        best = rectToRotatedCrop(bestRect, score, 'rotated_blob', 0.008, orientation);
       }
     }
   }
@@ -260,7 +304,10 @@ function detectRotatedForegroundBlob(source: ImageData): RotatedCardCrop | null 
   return best;
 }
 
-function detectBrightLowSatCard(source: ImageData): RotatedCardCrop | null {
+function detectBrightLowSatCard(
+  source: ImageData,
+  orientation: CardOrientation = 'auto',
+): RotatedCardCrop | null {
   const { width: w, height: h, data } = source;
   const total = w * h;
   const mxArr = new Uint8Array(total);
@@ -405,7 +452,7 @@ function detectBrightLowSatCard(source: ImageData): RotatedCardCrop | null {
       if (score > bestScore) {
         bestScore = score;
         // Slight outward pad compensates for dark text/emblems right near the edge threshold.
-        best = rectToRotatedCrop(bestRect, score, 'bright_card', -0.012);
+        best = rectToRotatedCrop(bestRect, score, 'bright_card', -0.012, orientation);
       }
     }
   }
@@ -413,99 +460,158 @@ function detectBrightLowSatCard(source: ImageData): RotatedCardCrop | null {
   return bestScore >= 0.58 ? best : null;
 }
 
-function detectGradientEdgeRectangle(source: ImageData): RotatedCardCrop | null {
+function detectGradientEdgeRectangle(
+  source: ImageData,
+  orientation: CardOrientation = 'auto',
+): RotatedCardCrop | null {
   const { width: w, height: h, data } = source;
   const total = w * h;
-  const rawGray = new Uint8Array(total);
+  if (w < 48 || h < 48) return null;
 
+  const rawGray = new Uint8Array(total);
   for (let i = 0; i < total; i += 1) {
     const j = i * 4;
     rawGray[i] = (data[j] * 0.299 + data[j + 1] * 0.587 + data[j + 2] * 0.114) | 0;
   }
 
-  // Smooth high-frequency woven/wood background texture so straight card boundaries stand out.
+  // Smooth high-frequency woven/wood/rug texture so straight card boundaries dominate.
   const gray = boxBlur3x3(rawGray, w, h);
 
-  // Integral images of horizontal and vertical edge gradients.
+  // Integral images of SIGNED horizontal and vertical luminance jumps across a 2px gap.
+  // Alternating rug stitches cancel out to ~0 along an edge, while real card borders sum constructively.
+  const gap = 2;
   const hInt = new Float32Array(total);
   const vInt = new Float32Array(total);
 
   for (let y = 0; y < h; y += 1) {
     let sum = 0;
-    const upY = Math.max(0, y - 1) * w;
-    const dnY = Math.min(h - 1, y + 1) * w;
+    const upY = Math.max(0, y - gap) * w;
+    const dnY = Math.min(h - 1, y + gap) * w;
     const rowOff = y * w;
     for (let x = 0; x < w; x += 1) {
-      sum += Math.abs(gray[dnY + x] - gray[upY + x]);
+      sum += gray[dnY + x] - gray[upY + x];
       hInt[rowOff + x] = sum;
     }
   }
 
   for (let x = 0; x < w; x += 1) {
     let sum = 0;
-    const lfX = Math.max(0, x - 1);
-    const rtX = Math.min(w - 1, x + 1);
+    const lfX = Math.max(0, x - gap);
+    const rtX = Math.min(w - 1, x + gap);
     const colOff = x * h;
     for (let y = 0; y < h; y += 1) {
-      sum += Math.abs(gray[y * w + rtX] - gray[y * w + lfX]);
+      sum += gray[y * w + rtX] - gray[y * w + lfX];
       vInt[colOff + y] = sum;
     }
   }
 
-  const hSum = (y: number, x: number, len: number) =>
-    hInt[y * w + x + len - 1] - (x > 0 ? hInt[y * w + x - 1] : 0);
-  const vSum = (x: number, y: number, len: number) =>
-    vInt[x * h + y + len - 1] - (y > 0 ? vInt[x * h + y - 1] : 0);
+  const hMean = (y: number, x: number, len: number) =>
+    (hInt[y * w + x + len - 1] - (x > 0 ? hInt[y * w + x - 1] : 0)) / len;
+  const vMean = (x: number, y: number, len: number) =>
+    (vInt[x * h + y + len - 1] - (y > 0 ? vInt[x * h + y - 1] : 0)) / len;
 
-  let best: RotatedCardCrop | null = null;
-  let bestScore = 0;
+  const scoreRect = (x: number, y: number, rw: number, rh: number): number => {
+    if (x < gap || y < gap || x + rw >= w - gap || y + rh >= h - gap) return -1;
+    // Use middle 84% of each side to stay clear of rounded ID-1 card corners.
+    const trimX = Math.max(2, Math.round(rw * 0.08));
+    const trimY = Math.max(2, Math.round(rh * 0.08));
+    const innerW = rw - 2 * trimX;
+    const innerH = rh - 2 * trimY;
+    if (innerW < 12 || innerH < 12) return -1;
 
-  const minW = Math.max(48, Math.round(w * 0.22));
-  const maxW = Math.floor(w * 0.96);
-  const step = Math.max(2, Math.round(w / 110));
+    // Positive means brighter INSIDE the card than OUTSIDE (normal light/pastel card on darker mat/desk).
+    const topPos = hMean(y, x + trimX, innerW);
+    const botPos = -hMean(y + rh, x + trimX, innerW);
+    const leftPos = vMean(x, y + trimY, innerH);
+    const rightPos = -vMean(x + rw, y + trimY, innerH);
 
-  for (let rw = minW; rw <= maxW; rw += step) {
-    const rh = Math.round(rw / ID1_ASPECT);
-    if (rh < 32 || rh >= h - 4) continue;
+    // Evaluate both consistent polarities: bright-on-dark (+1) and dark-on-bright (-1).
+    const evalPolarity = (t: number, b: number, l: number, r: number): number => {
+      const s0 = Math.max(0, t);
+      const s1 = Math.max(0, b);
+      const s2 = Math.max(0, l);
+      const s3 = Math.max(0, r);
+      const minSide = Math.min(s0, s1, s2, s3);
+      if (minSide < 8) return 0;
+      const avg = (s0 + s1 + s2 + s3) / 4;
+      const arr = [s0, s1, s2, s3].sort((a, bVal) => a - bVal);
+      return (avg * 0.6 + arr[0] * 0.25 + arr[1] * 0.15) / 255;
+    };
 
-    for (let y = 2; y <= h - rh - 2; y += step) {
-      for (let x = 2; x <= w - rw - 2; x += step) {
-        let top = 0;
-        let bottom = 0;
-        let left = 0;
-        let right = 0;
-        for (let d = -1; d <= 1; d += 1) {
-          top += hSum(y + d, x, rw) / rw;
-          bottom += hSum(y + rh + d, x, rw) / rw;
-          left += vSum(x + d, y, rh) / rh;
-          right += vSum(x + rw + d, y, rh) / rh;
-        }
-        top /= 3;
-        bottom /= 3;
-        left /= 3;
-        right /= 3;
+    const rawScore = Math.max(
+      evalPolarity(topPos, botPos, leftPos, rightPos),
+      evalPolarity(-topPos, -botPos, -leftPos, -rightPos),
+    );
+    if (rawScore <= 0) return 0;
 
-        const avg = (top + bottom + left + right) / 4;
-        const weak = Math.min(top, bottom, left, right);
-        const score = (avg * 0.65 + weak * 0.35) / 255;
+    // Gently favor full-card area over tiny inner boxes (barcode / photo frames).
+    const areaFrac = (rw * rh) / total;
+    const areaFactor = 0.72 + 0.28 * Math.min(1, areaFrac / 0.18);
+    return rawScore * areaFactor;
+  };
 
-        if (score > bestScore) {
-          bestScore = score;
-          best = {
-            cx: x + rw / 2,
-            cy: y + rh / 2,
-            width: rw,
-            height: rh,
-            angleRad: 0,
-            confidence: score,
-            method: 'gradient_edges',
-          };
+  const modes: Array<'landscape' | 'portrait'> = [];
+  if (orientation === 'auto' || orientation === 'landscape') modes.push('landscape');
+  if (orientation === 'auto' || orientation === 'portrait') modes.push('portrait');
+
+  let best: { x: number; y: number; rw: number; rh: number; score: number; mode: 'landscape' | 'portrait' } | null = null;
+  const coarseStep = Math.max(3, Math.round(Math.min(w, h) / 64));
+
+  for (const mode of modes) {
+    const minW = Math.max(40, Math.round(w * (mode === 'portrait' ? 0.22 : 0.26)));
+    const maxW = Math.min(
+      Math.floor(w * 0.96),
+      mode === 'portrait' ? Math.floor((h - gap * 2 - 4) / ID1_ASPECT) : Math.floor(w * 0.96),
+    );
+
+    for (let rw = minW; rw <= maxW; rw += coarseStep) {
+      const rh = mode === 'portrait' ? Math.round(rw * ID1_ASPECT) : Math.round(rw / ID1_ASPECT);
+      if (rh < 36 || rh >= h - gap * 2 - 2) continue;
+      if ((rw * rh) / total < 0.045) continue;
+
+      for (let y = gap; y <= h - rh - gap - 1; y += coarseStep) {
+        for (let x = gap; x <= w - rw - gap - 1; x += coarseStep) {
+          const score = scoreRect(x, y, rw, rh);
+          if (!best || score > best.score) {
+            best = { x, y, rw, rh, score, mode };
+          }
         }
       }
     }
   }
 
-  return bestScore >= 0.075 ? best : null;
+  if (!best || best.score < 0.065) return null;
+
+  // Fine local refinement around the coarse hit (handles ±coarseStep pixel alignment).
+  let fine = best;
+  const span = coarseStep + 1;
+  for (let dw = -span; dw <= span; dw += 2) {
+    const rw = best.rw + dw;
+    if (rw < 36 || rw >= w - gap * 2 - 2) continue;
+    const rh = best.mode === 'portrait' ? Math.round(rw * ID1_ASPECT) : Math.round(rw / ID1_ASPECT);
+    if (rh < 36 || rh >= h - gap * 2 - 2) continue;
+
+    for (let dy = -span; dy <= span; dy += 1) {
+      const y = best.y + dy;
+      for (let dx = -span; dx <= span; dx += 1) {
+        const x = best.x + dx;
+        const score = scoreRect(x, y, rw, rh);
+        if (score > fine.score) {
+          fine = { x, y, rw, rh, score, mode: best.mode };
+        }
+      }
+    }
+  }
+
+  return {
+    cx: fine.x + fine.rw / 2,
+    cy: fine.y + fine.rh / 2,
+    width: fine.rw,
+    height: fine.rh,
+    angleRad: 0,
+    confidence: fine.score,
+    method: 'gradient_edges',
+  };
 }
 
 /**
@@ -651,26 +757,32 @@ export function refineCardEdgesFromImageData(
 /**
  * Full 3-stage ID card detector on ImageData (returns crop in source ImageData coordinates).
  */
-export function detectIdCardCropFromImageData(source: ImageData): RotatedCardCrop | null {
-  const blob = detectRotatedForegroundBlob(source);
+export function detectIdCardCropFromImageData(
+  source: ImageData,
+  orientation: CardOrientation = 'auto',
+): RotatedCardCrop | null {
+  const blob = detectRotatedForegroundBlob(source, orientation);
   if (blob && blob.confidence >= 0.92) {
     return refineCardEdgesFromImageData(source, blob);
   }
 
-  const bright = detectBrightLowSatCard(source);
+  const bright = detectBrightLowSatCard(source, orientation);
   if (bright && bright.confidence >= 0.58) {
     return refineCardEdgesFromImageData(source, bright);
   }
 
-  const grad = detectGradientEdgeRectangle(source);
-  const chosen = grad && grad.confidence >= 0.075 ? grad : blob && blob.confidence >= 0.48 ? blob : null;
+  const grad = detectGradientEdgeRectangle(source, orientation);
+  const chosen = grad && grad.confidence >= 0.065 ? grad : blob && blob.confidence >= 0.48 ? blob : null;
   return chosen ? refineCardEdgesFromImageData(source, chosen) : null;
 }
 
 /**
  * Detects an ID card quadrilateral on a canvas and returns coordinates in full canvas pixels.
  */
-export function detectIdCardQuad(sourceCanvas: HTMLCanvasElement): {
+export function detectIdCardQuad(
+  sourceCanvas: HTMLCanvasElement,
+  orientation: CardOrientation = 'auto',
+): {
   crop: RotatedCardCrop | null;
   quad: DocumentQuad | null;
 } {
@@ -688,7 +800,7 @@ export function detectIdCardQuad(sourceCanvas: HTMLCanvasElement): {
 
   ctx.drawImage(sourceCanvas, 0, 0, small.width, small.height);
   const data = ctx.getImageData(0, 0, small.width, small.height);
-  const detected = detectIdCardCropFromImageData(data);
+  const detected = detectIdCardCropFromImageData(data, orientation);
   if (!detected) return { crop: null, quad: null };
 
   const scaledCrop: RotatedCardCrop = {

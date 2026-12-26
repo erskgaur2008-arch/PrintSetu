@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { autoEnhanceCanvas, detectIdCardQuad } from './idCardDetector';
+import { autoEnhanceCanvas, detectIdCardQuad, type CardOrientation } from './idCardDetector';
 import {
   imageToCanvas,
   warpCanvasWithQuad,
   type DocumentEnhanceMode,
   type DocumentQuad,
 } from './imageProcessing';
-import { QuadCropEditor, createFullFrameQuad } from './QuadCropEditor';
+import { QuadCropEditor, createAspectFrameQuad } from './QuadCropEditor';
 import type { PrintConfig } from './types';
 import {
   canvasToPngFile,
@@ -52,8 +52,8 @@ const EMPTY_SIDE: SideState = {
 };
 
 const CARD_SIZES = {
-  standard: { label: 'Standard (85.6 × 54 mm)', widthMm: 85.6, heightMm: 54.0 },
-  large: { label: 'Large Copy (96 × 60 mm)', widthMm: 96.0, heightMm: 60.0 },
+  standard: { shortMm: 54.0, longMm: 85.6, labelPrefix: 'Standard' },
+  large: { shortMm: 60.0, longMm: 96.0, labelPrefix: 'Large Copy' },
 } as const;
 
 export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardToolProps) {
@@ -67,17 +67,21 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
   const [grayscale, setGrayscale] = useState(true);
   const [enhanceScan, setEnhanceScan] = useState(true);
   const [cardSizeKey, setCardSizeKey] = useState<'standard' | 'large'>('standard');
+  const [cardOrientation, setCardOrientation] = useState<'landscape' | 'portrait'>('landscape');
   const [verticalAlign, setVerticalAlign] = useState<'top' | 'center'>('top');
   const [showBorder, setShowBorder] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
-  const cardSize = CARD_SIZES[cardSizeKey];
+  const sizeSpec = CARD_SIZES[cardSizeKey];
+  const cardWidthMm = cardOrientation === 'portrait' ? sizeSpec.shortMm : sizeSpec.longMm;
+  const cardHeightMm = cardOrientation === 'portrait' ? sizeSpec.longMm : sizeSpec.shortMm;
+  const cardSizeLabel = `${sizeSpec.labelPrefix} (${cardWidthMm} × ${cardHeightMm} mm)`;
 
-  // Prints starting from Top Centre (12 mm top margin) by default; user can optionally pick Middle.
+  // Prints starting from Top Centre (12 mm top margin) by default; portrait cards sit side-by-side.
   const layout = useMemo(
-    () => computeIdFrontBackA4(cardSize.widthMm, cardSize.heightMm, 14.0, 300, verticalAlign, 12.0),
-    [cardSize.widthMm, cardSize.heightMm, verticalAlign],
+    () => computeIdFrontBackA4(cardWidthMm, cardHeightMm, 14.0, 300, verticalAlign, 12.0),
+    [cardWidthMm, cardHeightMm, verticalAlign],
   );
 
   const enhanceMode: DocumentEnhanceMode = enhanceScan
@@ -143,8 +147,21 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
     status: 'auto' | 'full';
     method: string;
     message: string;
+    detectedOrientation: 'landscape' | 'portrait' | null;
   } => {
     if (res.quad && res.crop) {
+      const detectedOrientation: 'landscape' | 'portrait' | null =
+        res.crop.height > res.crop.width * 1.1
+          ? 'portrait'
+          : res.crop.width > res.crop.height * 1.1
+            ? 'landscape'
+            : null;
+      const orientText =
+        detectedOrientation === 'portrait'
+          ? ' (Portrait)'
+          : detectedOrientation === 'landscape'
+            ? ' (Landscape)'
+            : '';
       const methodLabel =
         res.crop.method === 'rotated_blob'
           ? 'Rotated edges'
@@ -155,7 +172,8 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
         quad: res.quad,
         status: 'auto',
         method: methodLabel,
-        message: 'Auto-cropped & straightened — tap Adjust Corners to tweak',
+        message: `Auto-cropped${orientText} — tap Adjust Corners to tweak`,
+        detectedOrientation,
       };
     }
 
@@ -164,24 +182,29 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
       status: 'full',
       method: '',
       message: 'No clear edge found — tap Adjust Corners to crop',
+      detectedOrientation: null,
     };
   };
 
-  const detectForCanvas = (canvas: HTMLCanvasElement): {
+  const detectForCanvas = (
+    canvas: HTMLCanvasElement,
+    orientation: CardOrientation = 'auto',
+  ): {
     quad: DocumentQuad | null;
     status: 'auto' | 'full';
     method: string;
     message: string;
+    detectedOrientation: 'landscape' | 'portrait' | null;
   } => {
     // Pass 1: 3-stage detection + edge snapping on raw canvas.
-    const raw = detectIdCardQuad(canvas);
+    const raw = detectIdCardQuad(canvas, orientation);
     if (raw.quad && raw.crop && raw.crop.confidence >= 0.88) {
       return formatDetectResult(raw);
     }
 
     // Pass 2: compare against auto-level-enhanced canvas for dark/shadowed phone photos.
     const lifted = autoEnhanceCanvas(canvas);
-    const enh = detectIdCardQuad(lifted);
+    const enh = detectIdCardQuad(lifted, orientation);
     if (!raw.quad) return formatDetectResult(enh);
     if (!enh.quad) return formatDetectResult(raw);
     const rawConf = raw.crop?.confidence ?? 0;
@@ -205,11 +228,14 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
     const nextUrl = URL.createObjectURL(file);
     try {
       const img = await loadImageElement(nextUrl);
-      // Detect at 0° first so horizontal cards inside tall portrait phone photos stay upright;
-      // rotated cards (0°–89°) are straightened automatically by the detector.
+      // Detect at 0° with orientation='auto' so both landscape AND portrait cards stay upright;
+      // tilted cards (-45° to +45°) are straightened automatically by the detector.
       const initRot: 0 | 90 = 0;
       const baseCanvas = imageToCanvas(img, initRot, 1200);
-      const det = detectForCanvas(baseCanvas);
+      const det = detectForCanvas(baseCanvas, 'auto');
+      if (det.detectedOrientation) {
+        setCardOrientation(det.detectedOrientation);
+      }
 
       const setter = side === 'front' ? setFront : setBack;
       setter((prev) => {
@@ -239,7 +265,10 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
     if (!state.img) return;
     const nextRot = ((state.rotationDeg + 90) % 360) as 0 | 90 | 180 | 270;
     const nextCanvas = imageToCanvas(state.img, nextRot, 1200);
-    const det = detectForCanvas(nextCanvas);
+    const det = detectForCanvas(nextCanvas, 'auto');
+    if (det.detectedOrientation) {
+      setCardOrientation(det.detectedOrientation);
+    }
     const setter = side === 'front' ? setFront : setBack;
     setter((prev) => ({
       ...prev,
@@ -251,17 +280,62 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
     }));
   };
 
-  const runAutoDetect = (side: 'front' | 'back') => {
+  const runAutoDetect = (side: 'front' | 'back', orientation: CardOrientation = cardOrientation) => {
     const base = side === 'front' ? frontBase : backBase;
     if (!base) return;
-    const det = detectForCanvas(base.canvas);
+    const det = detectForCanvas(base.canvas, orientation);
     const setter = side === 'front' ? setFront : setBack;
     setter((prev) => ({
       ...prev,
-      quad: det.quad ?? createFullFrameQuad(base.canvas.width, base.canvas.height, 0.03),
+      quad: det.quad ?? createAspectFrameQuad(base.canvas.width, base.canvas.height, cardOrientation),
       detectStatus: det.status,
       detectMethod: det.method,
       detectMessage: det.status === 'auto' ? det.message : 'No clear border — drag dots manually',
+    }));
+  };
+
+  const handleOrientationChange = (nextOrientation: 'landscape' | 'portrait') => {
+    setCardOrientation(nextOrientation);
+    // Re-detect uploaded sides that haven't been manually tweaked so crop boxes match the chosen orientation.
+    if (frontBase && front.detectStatus !== 'manual') {
+      const det = detectForCanvas(frontBase.canvas, nextOrientation);
+      setFront((prev) => ({
+        ...prev,
+        quad: det.quad ?? createAspectFrameQuad(frontBase.canvas.width, frontBase.canvas.height, nextOrientation),
+        detectStatus: det.status,
+        detectMethod: det.method,
+        detectMessage:
+          det.status === 'auto'
+            ? det.message
+            : `Centered ${nextOrientation} frame — tap Adjust Corners to tweak`,
+      }));
+    }
+    if (backBase && back.detectStatus !== 'manual') {
+      const det = detectForCanvas(backBase.canvas, nextOrientation);
+      setBack((prev) => ({
+        ...prev,
+        quad: det.quad ?? createAspectFrameQuad(backBase.canvas.width, backBase.canvas.height, nextOrientation),
+        detectStatus: det.status,
+        detectMethod: det.method,
+        detectMessage:
+          det.status === 'auto'
+            ? det.message
+            : `Centered ${nextOrientation} frame — tap Adjust Corners to tweak`,
+      }));
+    }
+  };
+
+  const snapEditorFrame = (side: 'front' | 'back', nextOrientation: 'landscape' | 'portrait') => {
+    const base = side === 'front' ? frontBase : backBase;
+    if (!base) return;
+    setCardOrientation(nextOrientation);
+    const frame = createAspectFrameQuad(base.canvas.width, base.canvas.height, nextOrientation);
+    const setter = side === 'front' ? setFront : setBack;
+    setter((prev) => ({
+      ...prev,
+      quad: frame,
+      detectStatus: 'manual',
+      detectMessage: `${nextOrientation === 'portrait' ? 'Portrait' : 'Landscape'} frame — drag corners to fit`,
     }));
   };
 
@@ -400,7 +474,9 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
                 const setter = side === 'front' ? setFront : setBack;
                 setter((prev) => ({
                   ...prev,
-                  quad: prev.quad ?? createFullFrameQuad(base.canvas.width, base.canvas.height, 0.04),
+                  quad:
+                    prev.quad ??
+                    createAspectFrameQuad(base.canvas.width, base.canvas.height, cardOrientation),
                 }));
                 setEditingSide(side);
               }}
@@ -449,6 +525,7 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
           imageWidth={activeEditBase.canvas.width}
           imageHeight={activeEditBase.canvas.height}
           quad={activeEditState.quad}
+          orientation={cardOrientation}
           onChange={(nextQuad) => {
             const setter = editingSide === 'front' ? setFront : setBack;
             setter((prev) => ({
@@ -458,7 +535,8 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
               detectMessage: 'Corners adjusted manually',
             }));
           }}
-          onAutoDetect={() => runAutoDetect(editingSide)}
+          onSelectOrientation={(nextOrient) => snapEditorFrame(editingSide, nextOrient)}
+          onAutoDetect={() => runAutoDetect(editingSide, cardOrientation)}
           onFullFrame={() => {
             setFullFrame(editingSide);
             setEditingSide(null);
@@ -514,25 +592,49 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
         </div>
       </div>
 
-      <div className="field">
-        <span className="field-label">Card Print Size</span>
-        <div className="segmented" role="group" aria-label="ID card print size">
-          <button
-            id="btn-id-size-standard"
-            type="button"
-            className={`seg-btn ${cardSizeKey === 'standard' ? 'selected' : ''}`}
-            onClick={() => setCardSizeKey('standard')}
-          >
-            Standard (85.6 × 54)
-          </button>
-          <button
-            id="btn-id-size-large"
-            type="button"
-            className={`seg-btn ${cardSizeKey === 'large' ? 'selected' : ''}`}
-            onClick={() => setCardSizeKey('large')}
-          >
-            Large Copy (96 × 60)
-          </button>
+      <div className="field-grid">
+        <div className="field">
+          <span className="field-label">Card Orientation</span>
+          <div className="segmented" role="group" aria-label="ID card orientation">
+            <button
+              id="btn-id-orient-landscape"
+              type="button"
+              className={`seg-btn ${cardOrientation === 'landscape' ? 'selected' : ''}`}
+              onClick={() => handleOrientationChange('landscape')}
+            >
+              Landscape
+            </button>
+            <button
+              id="btn-id-orient-portrait"
+              type="button"
+              className={`seg-btn ${cardOrientation === 'portrait' ? 'selected' : ''}`}
+              onClick={() => handleOrientationChange('portrait')}
+            >
+              Portrait
+            </button>
+          </div>
+        </div>
+
+        <div className="field">
+          <span className="field-label">Card Print Size</span>
+          <div className="segmented" role="group" aria-label="ID card print size">
+            <button
+              id="btn-id-size-standard"
+              type="button"
+              className={`seg-btn ${cardSizeKey === 'standard' ? 'selected' : ''}`}
+              onClick={() => setCardSizeKey('standard')}
+            >
+              {cardOrientation === 'portrait' ? '54 × 85.6 mm' : '85.6 × 54 mm'}
+            </button>
+            <button
+              id="btn-id-size-large"
+              type="button"
+              className={`seg-btn ${cardSizeKey === 'large' ? 'selected' : ''}`}
+              onClick={() => setCardSizeKey('large')}
+            >
+              {cardOrientation === 'portrait' ? '60 × 96 mm' : '96 × 60 mm'}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -556,10 +658,11 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
         <canvas
           ref={previewCanvasRef}
           className="sheet-preview-canvas"
-          aria-label={`A4 ID card front and back layout preview (${verticalAlign === 'top' ? 'top centre' : 'middle'})`}
+          aria-label={`A4 ID card front and back layout preview (${cardOrientation}, ${verticalAlign === 'top' ? 'top centre' : 'middle'})`}
         />
         <div className="preview-caption tabular">
-          A4 Sheet • {verticalAlign === 'top' ? 'Top Centre (12 mm margin)' : 'Middle'} • {cardSize.label} (300 DPI)
+          A4 Sheet • {cardOrientation === 'portrait' ? 'Portrait Side-by-Side' : 'Landscape Stacked'} •{' '}
+          {verticalAlign === 'top' ? 'Top Centre (12 mm margin)' : 'Middle'} • {cardSizeLabel} (300 DPI)
         </div>
       </div>
 

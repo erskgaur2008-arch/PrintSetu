@@ -177,7 +177,7 @@ export function computePassportSheet(
 export function computeIdFrontBackA4(
   cardWidthMm = 85.6,
   cardHeightMm = 54.0,
-  verticalGapMm = 16.0,
+  gapMm = 16.0,
   dpi = 300,
   verticalAlign: 'top' | 'center' = 'top',
   topMarginMm = 12.0,
@@ -186,7 +186,25 @@ export function computeIdFrontBackA4(
   const sheetHeightPx = mmToPx(297.0, dpi);
   const cardW = mmToPx(cardWidthMm, dpi);
   const cardH = mmToPx(cardHeightMm, dpi);
-  const gap = mmToPx(verticalGapMm, dpi);
+  const gap = mmToPx(gapMm, dpi);
+
+  // Portrait cards sit side-by-side centered horizontally to save half the A4 sheet.
+  if (cardHeightMm > cardWidthMm) {
+    const totalBlockW = 2 * cardW + gap;
+    const startX = Math.max(0, Math.floor((sheetWidthPx - totalBlockW) / 2));
+    const startY =
+      verticalAlign === 'top'
+        ? mmToPx(topMarginMm, dpi)
+        : Math.max(0, Math.floor((sheetHeightPx - cardH) / 2));
+
+    return {
+      dpi,
+      sheetWidthPx,
+      sheetHeightPx,
+      frontBox: { index: 1, xPx: startX, yPx: startY, widthPx: cardW, heightPx: cardH },
+      backBox: { index: 2, xPx: startX + cardW + gap, yPx: startY, widthPx: cardW, heightPx: cardH },
+    };
+  }
 
   const x = Math.floor((sheetWidthPx - cardW) / 2);
   const totalBlockH = 2 * cardH + gap;
@@ -383,7 +401,12 @@ export function drawIdCardSheet(
 
   const cornerRadius = Math.round((3.0 / 25.4) * layout.dpi);
 
-  const drawSlot = (box: PhotoPlacementPx, img: DrawableImage | null, framing: PhotoFraming, label: string) => {
+  const wMm = ((layout.frontBox.widthPx / layout.dpi) * 25.4).toFixed(1).replace(/\.0$/, '');
+  const hMm = ((layout.frontBox.heightPx / layout.dpi) * 25.4).toFixed(1).replace(/\.0$/, '');
+  const isPortraitSlot = layout.frontBox.heightPx > layout.frontBox.widthPx;
+  const sizeLabel = `${wMm} × ${hMm} mm`;
+
+  const drawSlot = (box: PhotoPlacementPx, img: DrawableImage | null, framing: PhotoFraming, sideLabel: string) => {
     ctx.save();
     traceRoundedRect(ctx, box.xPx, box.yPx, box.widthPx, box.heightPx, cornerRadius);
     ctx.clip();
@@ -394,10 +417,18 @@ export function drawIdCardSheet(
       ctx.fillStyle = '#F9F8F4';
       ctx.fillRect(box.xPx, box.yPx, box.widthPx, box.heightPx);
       ctx.fillStyle = '#7A808A';
-      ctx.font = `600 ${Math.round(layout.dpi * 0.14)}px sans-serif`;
+      ctx.font = `600 ${Math.round(layout.dpi * (isPortraitSlot ? 0.1 : 0.14))}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(label, box.xPx + box.widthPx / 2, box.yPx + box.heightPx / 2);
+      if (isPortraitSlot) {
+        const cx = box.xPx + box.widthPx / 2;
+        const cy = box.yPx + box.heightPx / 2;
+        const lineStep = Math.round(layout.dpi * 0.15);
+        ctx.fillText(sideLabel, cx, cy - lineStep / 2);
+        ctx.fillText(`(${sizeLabel})`, cx, cy + lineStep / 2);
+      } else {
+        ctx.fillText(`${sideLabel} (${sizeLabel})`, box.xPx + box.widthPx / 2, box.yPx + box.heightPx / 2);
+      }
     }
     ctx.restore();
 
@@ -414,8 +445,8 @@ export function drawIdCardSheet(
     }
   };
 
-  drawSlot(layout.frontBox, frontImg, frontFraming, 'FRONT SIDE (85.6 × 54 mm)');
-  drawSlot(layout.backBox, backImg, backFraming, 'BACK SIDE (85.6 × 54 mm)');
+  drawSlot(layout.frontBox, frontImg, frontFraming, 'FRONT SIDE');
+  drawSlot(layout.backBox, backImg, backFraming, 'BACK SIDE');
 
   ctx.restore();
 }

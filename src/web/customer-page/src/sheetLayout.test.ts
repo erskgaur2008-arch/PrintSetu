@@ -55,6 +55,15 @@ describe('sheetLayout 300-DPI calculators', () => {
 
     const centerLayout = computeIdFrontBackA4(85.6, 54.0, 16.0, 300, 'center');
     expect(centerLayout.frontBox.yPx).toBeGreaterThan(topLayout.frontBox.yPx);
+
+    const portraitTop = computeIdFrontBackA4(54.0, 85.6, 14.0, 300, 'top', 12.0);
+    expect(portraitTop.frontBox.widthPx).toBe(638);
+    expect(portraitTop.frontBox.heightPx).toBe(1011);
+    expect(portraitTop.frontBox.yPx).toBe(mmToPx(12, 300));
+    expect(portraitTop.frontBox.yPx).toBe(portraitTop.backBox.yPx);
+    expect(portraitTop.backBox.xPx - (portraitTop.frontBox.xPx + portraitTop.frontBox.widthPx)).toBe(mmToPx(14, 300));
+    const blockW = portraitTop.backBox.xPx + portraitTop.backBox.widthPx - portraitTop.frontBox.xPx;
+    expect(Math.abs(portraitTop.frontBox.xPx * 2 + blockW - portraitTop.sheetWidthPx)).toBeLessThanOrEqual(1);
   });
 
   it('computes cover and contain draw rects with safe zoom clamping', () => {
