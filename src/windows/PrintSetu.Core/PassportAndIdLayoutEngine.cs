@@ -50,6 +50,18 @@ public static class PassportAndIdLayoutEngine
         new("in_domestic_35x45", "India Passport / Visa (35 × 45 mm)", 35.0, 45.0, "#FFFFFF", AcceptanceDisclaimer),
         new("in_oci_51x51", "India Overseas / OCI (51 × 51 mm / 2 × 2 in)", 51.0, 51.0, "#FFFFFF", AcceptanceDisclaimer),
         new("custom_blue_35x45", "Standard ID — Blue Background (35 × 45 mm)", 35.0, 45.0, "#1D4ED8", AcceptanceDisclaimer),
+        new("in_stamp_20x25", "Stamp Size (20 × 25 mm)", 20.0, 25.0, "#FFFFFF", AcceptanceDisclaimer),
+        new("in_stamp_25x30", "Large Stamp Size (25 × 30 mm)", 25.0, 30.0, "#FFFFFF", AcceptanceDisclaimer),
+        new("in_pan_25x35", "PAN Card / Form (25 × 35 mm)", 25.0, 35.0, "#FFFFFF", AcceptanceDisclaimer),
+        new("in_exam_30x40", "Exam / Admit Card (30 × 40 mm)", 30.0, 40.0, "#FFFFFF", AcceptanceDisclaimer),
+        new("in_dl_35x40", "Driving Licence / Voter ID (35 × 40 mm)", 35.0, 40.0, "#FFFFFF", AcceptanceDisclaimer),
+        new("in_joint_45x35", "Joint / Couple Photo (45 × 35 mm)", 45.0, 35.0, "#FFFFFF", AcceptanceDisclaimer),
+        new("in_joint_50x35", "Joint Large Photo (50 × 35 mm)", 50.0, 35.0, "#FFFFFF", AcceptanceDisclaimer),
+        new("photo_wallet_64x89", "Wallet Size (2.5 × 3.5 in / 63.5 × 88.9 mm)", 63.5, 88.9, "#FFFFFF", AcceptanceDisclaimer),
+        new("photo_4r_102x152", "4R Postcard (4 × 6 in / 101.6 × 152.4 mm)", 101.6, 152.4, "#FFFFFF", AcceptanceDisclaimer),
+        new("photo_5r_127x178", "5R Portrait (5 × 7 in / 127 × 177.8 mm)", 127.0, 177.8, "#FFFFFF", AcceptanceDisclaimer),
+        new("photo_6r_152x203", "6R Frame (6 × 8 in / 152.4 × 203.2 mm)", 152.4, 203.2, "#FFFFFF", AcceptanceDisclaimer),
+        new("photo_8r_203x254", "8R Wall Frame (8 × 10 in / 203.2 × 254 mm)", 203.2, 254.0, "#FFFFFF", AcceptanceDisclaimer),
     ];
 
     public static PassportSheetLayout ComputePassportSheet(
@@ -79,16 +91,25 @@ public static class PassportAndIdLayoutEngine
 
         int cols = usableW >= photoWPx ? ((usableW + gapPx) / (photoWPx + gapPx)) : 0;
         int rows = usableH >= photoHPx ? ((usableH + gapPx) / (photoHPx + gapPx)) : 0;
+        bool borderlessSingle = (cols == 0 || rows == 0) && photoWPx <= sheetWidthPx && photoHPx <= sheetHeightPx;
+        if (borderlessSingle)
+        {
+            cols = 1;
+            rows = 1;
+        }
+
         int maxCount = cols * rows;
         int count = requestedCopies.HasValue ? Math.Clamp(requestedCopies.Value, 0, maxCount) : maxCount;
+        int startX = borderlessSingle ? Math.Max(0, (sheetWidthPx - photoWPx) / 2) : marginPx;
+        int startY = borderlessSingle ? Math.Max(0, (sheetHeightPx - photoHPx) / 2) : marginPx;
 
         List<PhotoPlacementPx> placements = new(count);
         for (int i = 0; i < count; i++)
         {
             int r = i / cols;
             int c = i % cols;
-            int x = marginPx + (c * (photoWPx + gapPx));
-            int y = marginPx + (r * (photoHPx + gapPx));
+            int x = startX + (c * (photoWPx + gapPx));
+            int y = startY + (r * (photoHPx + gapPx));
             placements.Add(new PhotoPlacementPx(i + 1, x, y, photoWPx, photoHPx));
         }
 
