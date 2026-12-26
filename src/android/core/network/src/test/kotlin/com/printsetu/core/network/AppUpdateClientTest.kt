@@ -22,19 +22,19 @@ class AppUpdateClientTest {
         val h2 = "F".repeat(64)
         val text = """
             # comment
-            $h1  ./app-counter-debug.apk
+            $h1  ./app-counter-release.apk
             bad-line here
-            $h2 *app-admin-debug.apk
+            $h2 *app-admin-release.apk
         """.trimIndent()
         val map = AppUpdateClient.parseSha256Sums(text)
         assertEquals(2, map.size)
-        assertEquals(h1, map["app-counter-debug.apk"])
-        assertEquals("f".repeat(64), map["app-admin-debug.apk"])
+        assertEquals(h1, map["app-counter-release.apk"])
+        assertEquals("f".repeat(64), map["app-admin-release.apk"])
     }
 
     @Test
     fun isAllowedDownloadUrl_enforcesHttpsGitHubHostsOnly() {
-        assertTrue(AppUpdateClient.isAllowedDownloadUrl("https://github.com/erskgaur2008-arch/PrintSetu/releases/download/v0.2.0/app-counter-debug.apk"))
+        assertTrue(AppUpdateClient.isAllowedDownloadUrl("https://github.com/erskgaur2008-arch/PrintSetu/releases/download/v0.2.0/app-counter-release.apk"))
         assertTrue(AppUpdateClient.isAllowedDownloadUrl("https://objects.githubusercontent.com/blob"))
         assertFalse(AppUpdateClient.isAllowedDownloadUrl("http://github.com/erskgaur2008-arch/PrintSetu/releases"))
         assertFalse(AppUpdateClient.isAllowedDownloadUrl("https://evil-github.com/app.apk"))
@@ -50,8 +50,8 @@ class AppUpdateClientTest {
                 "draft": true,
                 "assets": [
                   {
-                    "name": "app-counter-debug.apk",
-                    "browser_download_url": "https://github.com/erskgaur2008-arch/PrintSetu/releases/download/v9.9.9/app-counter-debug.apk",
+                    "name": "app-counter-release.apk",
+                    "browser_download_url": "https://github.com/erskgaur2008-arch/PrintSetu/releases/download/v9.9.9/app-counter-release.apk",
                     "size": 10
                   }
                 ]
@@ -63,8 +63,8 @@ class AppUpdateClientTest {
                 "html_url": "https://github.com/erskgaur2008-arch/PrintSetu/releases/tag/v0.1.0-preview",
                 "assets": [
                   {
-                    "name": "app-counter-debug.apk",
-                    "browser_download_url": "https://github.com/erskgaur2008-arch/PrintSetu/releases/download/v0.1.0-preview/app-counter-debug.apk",
+                    "name": "app-counter-release.apk",
+                    "browser_download_url": "https://github.com/erskgaur2008-arch/PrintSetu/releases/download/v0.1.0-preview/app-counter-release.apk",
                     "size": 5000
                   }
                 ]
@@ -77,8 +77,8 @@ class AppUpdateClientTest {
                 "html_url": "https://github.com/erskgaur2008-arch/PrintSetu/releases/tag/v0.3.0",
                 "assets": [
                   {
-                    "name": "app-counter-debug.apk",
-                    "browser_download_url": "https://github.com/erskgaur2008-arch/PrintSetu/releases/download/v0.3.0/app-counter-debug.apk",
+                    "name": "app-counter-release.apk",
+                    "browser_download_url": "https://github.com/erskgaur2008-arch/PrintSetu/releases/download/v0.3.0/app-counter-release.apk",
                     "size": 8000000
                   }
                 ]
@@ -88,9 +88,9 @@ class AppUpdateClientTest {
 
         val info = AppUpdateClient.parseLatestRelease(
             json,
-            "0.1.0",
+            "0.2.0",
             AppUpdateClient.ASSET_COUNTER_APK,
-            "$hash  app-counter-debug.apk",
+            "$hash  app-counter-release.apk",
         )
         assertNotNull(info)
         assertEquals("v0.3.0", info!!.tagName)

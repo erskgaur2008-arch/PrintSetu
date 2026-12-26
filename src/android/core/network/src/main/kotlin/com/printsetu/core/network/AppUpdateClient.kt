@@ -33,9 +33,9 @@ object AppUpdateClient {
     const val DEFAULT_RELEASES_API_URL =
         "https://api.github.com/repos/erskgaur2008-arch/PrintSetu/releases?per_page=10"
 
-    const val ASSET_COUNTER_APK = "app-counter-debug.apk"
-    const val ASSET_ADMIN_APK = "app-admin-debug.apk"
-    const val ASSET_SUPERADMIN_APK = "app-superadmin-debug.apk"
+    const val ASSET_COUNTER_APK = "app-counter-release.apk"
+    const val ASSET_ADMIN_APK = "app-admin-release.apk"
+    const val ASSET_SUPERADMIN_APK = "app-superadmin-release.apk"
 
     private val allowedHosts = setOf(
         "github.com",

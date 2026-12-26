@@ -25,7 +25,7 @@ fun AppUpdateSection(assetName: String = AppUpdateClient.ASSET_COUNTER_APK) {
     val scope = rememberCoroutineScope()
     val currentVersion = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
-            .getOrNull() ?: "0.1.0"
+            .getOrNull() ?: "0.2.0"
     }
 
     var latest by remember { mutableStateOf<AppUpdateInfo?>(null) }
