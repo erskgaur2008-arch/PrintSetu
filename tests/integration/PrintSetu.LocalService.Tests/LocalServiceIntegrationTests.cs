@@ -11,6 +11,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using PrintSetu.Contracts;
 using PrintSetu.Core;
+using PrintSetu.LocalService.Cloud;
 using PrintSetu.LocalService.Security;
 
 namespace PrintSetu.LocalService.Tests;
@@ -73,7 +74,15 @@ public sealed class LocalServiceIntegrationTests : IDisposable
         LocalServiceState state = new(store, settings, warnings);
         state.SetStorageHealth("ok", "ok");
         ServiceDiagnosticsProvider diagnostics = new("0.1.0-ipc");
-        IpcCommandDispatcher dispatcher = new(state, diagnostics, new PairingAndTokenService(), NullLogger<IpcCommandDispatcher>.Instance);
+        using ShopLicenseStore licenseStore = new(_tempDir);
+        using HttpClient httpClient = new();
+        IpcCommandDispatcher dispatcher = new(
+            state,
+            diagnostics,
+            new PairingAndTokenService(),
+            licenseStore,
+            new CloudLicenseStatusClient(httpClient),
+            NullLogger<IpcCommandDispatcher>.Instance);
         using IpcNamedPipeHostedService pipeServer = new(state, dispatcher, NullLogger<IpcNamedPipeHostedService>.Instance);
 
         using CancellationTokenSource cts = new(TimeSpan.FromSeconds(15));
@@ -136,7 +145,15 @@ public sealed class LocalServiceIntegrationTests : IDisposable
             Assert.Equal(pipeName, diag.PipeName);
             Assert.Equal(Environment.ProcessId, diag.ProcessId);
 
-            // 6. Unknown command handled safely
+            // 6. GetLicenseStatus returns unlicensed by default (local-first allowed)
+            IpcResponse licenseResp = await SendIpcAsync(pipeName, IpcCommands.GetLicenseStatus, null, cts.Token);
+            Assert.True(licenseResp.Ok);
+            ShopActivationSnapshot? license = JsonSerializer.Deserialize<ShopActivationSnapshot>(licenseResp.PayloadJson!, JsonOptions);
+            Assert.NotNull(license);
+            Assert.Equal("unlicensed", license.Status);
+            Assert.True(license.AllowsOperation);
+
+            // 7. Unknown command handled safely
             IpcResponse unknownResp = await SendIpcAsync(pipeName, "delete_everything", null, cts.Token);
             Assert.False(unknownResp.Ok);
             Assert.Equal("unknown_command", unknownResp.Error?.Code);
@@ -154,10 +171,14 @@ public sealed class LocalServiceIntegrationTests : IDisposable
         using JsonSettingsStore store = new(_tempDir);
         var (settings, warnings) = await store.LoadOrCreateAsync();
         LocalServiceState state = new(store, settings, warnings);
+        using ShopLicenseStore licenseStore = new(_tempDir);
+        using HttpClient httpClient = new();
         IpcCommandDispatcher dispatcher = new(
             state,
             new ServiceDiagnosticsProvider("0.1.0-test"),
             new PairingAndTokenService(),
+            licenseStore,
+            new CloudLicenseStatusClient(httpClient),
             NullLogger<IpcCommandDispatcher>.Instance);
 
         IpcResponse badJson = await dispatcher.HandleRawLineAsync("{broken", CancellationToken.None);
