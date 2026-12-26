@@ -46,6 +46,10 @@ a {
   color: inherit;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.88em;
@@ -599,6 +603,67 @@ code {
   color: var(--accent);
 }
 
+/* Downloads */
+.downloads-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.download-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 24px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.download-card-featured {
+  border-color: var(--accent);
+  background: #fbfefd;
+}
+
+.download-card h3 {
+  font-family: var(--font-display);
+  font-size: 20px;
+  margin: 0;
+}
+
+.download-card p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-secondary);
+  flex: 1;
+}
+
+.download-meta {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.download-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.download-note {
+  margin: 18px 0 0;
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+
+.download-note a {
+  color: var(--accent);
+  font-weight: 600;
+}
+
 /* Responsive */
 @media (max-width: 960px) {
   .hero-grid,
@@ -635,6 +700,7 @@ code {
   }
 
   .feature-grid,
+  .downloads-grid,
   .plans-grid,
   .brand-tiles {
     grid-template-columns: 1fr;
