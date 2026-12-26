@@ -33,4 +33,5 @@ dependencies {
     api("androidx.compose.ui:ui-tooling-preview")
     api("androidx.compose.material3:material3")
     api("androidx.compose.foundation:foundation")
+    implementation("androidx.core:core:1.15.0")
 }
