@@ -1,3 +1,11 @@
+import {
+  IS_STATIC_PREVIEW,
+  buildPreviewShop,
+  previewAcceptJobQuote,
+  previewCreateQuotedJob,
+  previewFetchJobStatus,
+  previewUploadDocument,
+} from './previewMode';
 import type {
   ApiErrorPayload,
   JobReceipt,
@@ -34,6 +42,10 @@ async function parseError(response: Response): Promise<ApiRequestError> {
 }
 
 export async function fetchPublicShop(slug: string): Promise<PublicShop> {
+  if (IS_STATIC_PREVIEW) {
+    return buildPreviewShop(slug);
+  }
+
   const response = await fetch(`${API_BASE}/api/v1/public/shops/${encodeURIComponent(slug)}`, {
     headers: { Accept: 'application/json' },
   });
@@ -48,6 +60,10 @@ export function uploadDocumentWithProgress(
   file: File,
   onProgress: (percent: number) => void,
 ): Promise<UploadedDocument> {
+  if (IS_STATIC_PREVIEW) {
+    return previewUploadDocument(file, onProgress);
+  }
+
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `${API_BASE}/api/v1/public/shops/${encodeURIComponent(slug)}/uploads`);
@@ -95,6 +111,10 @@ export async function createQuotedJob(
   doc: UploadedDocument,
   config: PrintConfig,
 ): Promise<JobReceipt> {
+  if (IS_STATIC_PREVIEW) {
+    return previewCreateQuotedJob(slug, counterId, doc, config);
+  }
+
   const response = await fetch(`${API_BASE}/api/v1/public/shops/${encodeURIComponent(slug)}/jobs`, {
     method: 'POST',
     headers: {
@@ -133,6 +153,10 @@ export async function acceptJobQuote(
   expectedQuoteVersion: number,
   expectedTotalPaise: number,
 ): Promise<{ jobId: string; jobNumber: string; status: string }> {
+  if (IS_STATIC_PREVIEW) {
+    return previewAcceptJobQuote(jobId);
+  }
+
   const response = await fetch(`${API_BASE}/api/v1/public/jobs/${encodeURIComponent(jobId)}/accept`, {
     method: 'POST',
     headers: {
@@ -153,6 +177,10 @@ export async function acceptJobQuote(
 }
 
 export async function fetchJobStatus(jobId: string, statusToken: string): Promise<JobStatus> {
+  if (IS_STATIC_PREVIEW) {
+    return previewFetchJobStatus(jobId);
+  }
+
   const response = await fetch(`${API_BASE}/api/v1/public/jobs/${encodeURIComponent(jobId)}`, {
     headers: {
       Accept: 'application/json',

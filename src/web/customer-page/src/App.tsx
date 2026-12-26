@@ -7,6 +7,7 @@ import {
   fetchPublicShop,
   uploadDocumentWithProgress,
 } from './api';
+import { IS_STATIC_PREVIEW } from './previewMode';
 import {
   countSelectedPages,
   estimatePricePaise,
@@ -353,6 +354,17 @@ export function App() {
         </div>
         {counterLabel && <span className="counter-chip">{counterLabel}</span>}
       </header>
+
+      {IS_STATIC_PREVIEW && (
+        <div className="alert alert-warning" role="status" style={{ fontSize: 13 }}>
+          <strong>Public Static Preview (GitHub Pages):</strong> No shop PC is connected yet, so files stay in
+          your browser and quotes/orders are simulated. Live printing works on shop Wi-Fi or via an outbound{' '}
+          <code>wss://</code> relay.{' '}
+          <a href="./site/" style={{ color: 'inherit', fontWeight: 700, textDecoration: 'underline' }}>
+            Open Shop Website &amp; QR Standee →
+          </a>
+        </div>
+      )}
 
       <nav className="stepper" aria-label="Order steps">
         <div className={`step-pill ${step === 'upload' ? 'active' : 'done'}`}>
@@ -708,7 +720,7 @@ export function App() {
               </>
             )}
             <div className="price-row total">
-              <span>Authoritative Total</span>
+              <span>{IS_STATIC_PREVIEW ? 'Sample Preview Total' : 'Authoritative Total'}</span>
               <span className="tabular">{formatMoney(receipt.quotedAmountPaise, receipt.currencyCode)}</span>
             </div>
           </div>
@@ -800,8 +812,9 @@ export function App() {
       )}
 
       <footer className="privacy-footer">
-        No registration required. Files are processed locally at the shop and automatically deleted after
-        completion per shop retention policy.
+        {IS_STATIC_PREVIEW
+          ? 'No registration required. In this public static preview, selected files never leave your browser and no jobs are sent to a printer.'
+          : 'No registration required. Files are processed locally at the shop and automatically deleted after completion per shop retention policy.'}
       </footer>
     </main>
   );
