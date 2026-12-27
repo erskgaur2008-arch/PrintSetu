@@ -35,6 +35,9 @@ public sealed record RemotePollResult(
 /// </summary>
 public sealed class HttpRemoteRelayClient : IRemoteRelayClient
 {
+    public const string DefaultRelayBaseUrl = "https://printsetu-relay-556215778605.asia-east1.run.app";
+    public const string DefaultCustomerQrBaseUrl = "https://erskgaur2008-arch.github.io/PrintSetu/";
+
     private const int MaxDecodedFileBytes = 2 * 1024 * 1024;
     private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -95,6 +98,189 @@ public sealed class HttpRemoteRelayClient : IRemoteRelayClient
                 Message: msg);
         }
     }
+
+    public RemoteRelayStatusSnapshot GetDetailedStatus()
+    {
+        RemoteRelayConfig cfg = _configStore.Current;
+        string? qrUrl = string.IsNullOrWhiteSpace(cfg.ShopId)
+            ? null
+            : $"{DefaultCustomerQrBaseUrl}?relay={Uri.EscapeDataString(cfg.ShopId.Trim())}";
+
+        if (!cfg.Enabled)
+        {
+            return new RemoteRelayStatusSnapshot(
+                Enabled: false,
+                State: "disabled",
+                RelayBaseUrl: string.IsNullOrWhiteSpace(cfg.RelayBaseUrl) ? DefaultRelayBaseUrl : cfg.RelayBaseUrl,
+                ShopId: cfg.ShopId,
+                PublicKeySpkiBase64: null,
+                CustomerQrUrl: qrUrl,
+                PollIntervalSeconds: Math.Clamp(cfg.PollIntervalSeconds, 5, 300),
+                ReceivedCount: 0,
+                LastPollAtIso: null,
+                LastError: null,
+                Message: "Remote relay is disabled. Local Wi-Fi printing operates independently without cloud or internet.");
+        }
+
+        lock (_statusGate)
+        {
+            string msg = _state switch
+            {
+                "connected" => $"Connected to E2EE relay (shop: {cfg.ShopId}). Decrypted jobs received: {_receivedCount}.",
+                "error" => $"Relay error: {_lastError ?? "Unknown error"}",
+                _ => $"E2EE relay enabled for shop '{cfg.ShopId}'. Waiting for first poll.",
+            };
+            return new RemoteRelayStatusSnapshot(
+                Enabled: true,
+                State: _state,
+                RelayBaseUrl: cfg.RelayBaseUrl,
+                ShopId: cfg.ShopId,
+                PublicKeySpkiBase64: cfg.PublicKeySpkiBase64,
+                CustomerQrUrl: qrUrl,
+                PollIntervalSeconds: Math.Clamp(cfg.PollIntervalSeconds, 5, 300),
+                ReceivedCount: _receivedCount,
+                LastPollAtIso: _lastPollUtc?.UtcDateTime.ToString("O"),
+                LastError: _lastError,
+                Message: msg);
+        }
+    }
+
+    public async Task<(bool Ok, RemoteRelayStatusSnapshot Snapshot, ApiError? Error)> EnableAndRegisterAsync(
+        EnableRemoteRelayRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        string shopId = (request.ShopId ?? string.Empty).Trim();
+        string token = (request.ShopToken ?? string.Empty).Trim();
+        int pollSeconds = Math.Clamp(request.PollIntervalSeconds, 5, 300);
+
+        if (shopId.Length is < 3 or > 80 || !shopId.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
+        {
+            return (false, GetDetailedStatus(), new ApiError("invalid_shop_id", "Shop ID must be 3–80 letters, numbers, '-' or '_'."));
+        }
+
+        if (token.Length < 24)
+        {
+            return (false, GetDetailedStatus(), new ApiError("invalid_token", "Shop Relay Token must be at least 24 characters (copy it from Super Admin)."));
+        }
+
+        string baseUrl;
+        try
+        {
+            baseUrl = RelayConfigStore.NormalizeAndValidateBaseUrl(
+                string.IsNullOrWhiteSpace(request.RelayBaseUrl) ? DefaultRelayBaseUrl : request.RelayBaseUrl);
+        }
+        catch (ArgumentException ex)
+        {
+            return (false, GetDetailedStatus(), new ApiError("invalid_url", ex.Message));
+        }
+
+        RemoteRelayConfig existing = _configStore.Current;
+        string privB64;
+        string pubB64;
+        if (string.Equals(existing.ShopId, shopId, StringComparison.Ordinal) &&
+            !string.IsNullOrWhiteSpace(existing.PrivateKeyPkcs8Base64) &&
+            !string.IsNullOrWhiteSpace(existing.PublicKeySpkiBase64))
+        {
+            privB64 = existing.PrivateKeyPkcs8Base64;
+            pubB64 = existing.PublicKeySpkiBase64;
+        }
+        else
+        {
+            (privB64, pubB64) = RelayConfigStore.GenerateKeyPair();
+        }
+
+        try
+        {
+            using HttpRequestMessage regReq = new(
+                HttpMethod.Post,
+                $"{baseUrl}/api/v1/shop/{Uri.EscapeDataString(shopId)}/register-key")
+            {
+                Content = JsonContent.Create(new { publicKeySpkiBase64 = pubB64 }, options: JsonOptions),
+            };
+            regReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+            using HttpResponseMessage resp = await _httpClient.SendAsync(regReq, cancellationToken).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                string errMsg = await ReadRelayErrorAsync(resp, cancellationToken).ConfigureAwait(false);
+                SetStatus("error", errMsg);
+                return (false, GetDetailedStatus(), new ApiError("register_key_failed", errMsg));
+            }
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            const string msg = "Timed out contacting the 4G/5G relay server.";
+            SetStatus("error", msg);
+            return (false, GetDetailedStatus(), new ApiError("timeout", msg));
+        }
+        catch (HttpRequestException ex)
+        {
+            string msg = $"Could not reach 4G/5G relay ({ex.Message}).";
+            SetStatus("error", msg);
+            return (false, GetDetailedStatus(), new ApiError("unreachable", msg));
+        }
+
+        RemoteRelayConfig saved = new(
+            Enabled: true,
+            RelayBaseUrl: baseUrl,
+            ShopId: shopId,
+            ShopToken: token,
+            PrivateKeyPkcs8Base64: privB64,
+            PublicKeySpkiBase64: pubB64,
+            PollIntervalSeconds: pollSeconds);
+
+        await _configStore.SaveAsync(saved, cancellationToken).ConfigureAwait(false);
+        lock (_statusGate)
+        {
+            _state = "configured";
+            _lastError = null;
+        }
+
+        // Perform an immediate poll so the badge turns Connected right away.
+        _ = await PollOnceAsync(cancellationToken).ConfigureAwait(false);
+        return (true, GetDetailedStatus(), null);
+    }
+
+    public async Task<RemoteRelayStatusSnapshot> DisableAsync(CancellationToken cancellationToken = default)
+    {
+        RemoteRelayConfig existing = _configStore.Current;
+        RemoteRelayConfig disabled = existing with
+        {
+            Enabled = false,
+            ShopToken = null,
+        };
+        await _configStore.SaveAsync(disabled, cancellationToken).ConfigureAwait(false);
+        lock (_statusGate)
+        {
+            _state = "disabled";
+            _lastError = null;
+            _receivedCount = 0;
+            _lastPollUtc = null;
+        }
+
+        return GetDetailedStatus();
+    }
+
+    private static async Task<string> ReadRelayErrorAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            RelayErrorBody? body = await response.Content.ReadFromJsonAsync<RelayErrorBody>(JsonOptions, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(body?.Error))
+            {
+                return body.Error;
+            }
+        }
+        catch (Exception)
+        {
+            // Fall through to status code description.
+        }
+
+        return $"Relay returned HTTP {(int)response.StatusCode}.";
+    }
+
+    private sealed record RelayErrorBody(string? Error);
 
     public async Task<RemotePollResult> PollOnceAsync(CancellationToken cancellationToken = default)
     {

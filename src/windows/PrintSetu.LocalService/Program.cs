@@ -100,7 +100,9 @@ builder.Services.AddHttpClient<PrintSetu.LocalService.Remote.HttpRemoteRelayClie
 });
 builder.Services.AddSingleton<PrintSetu.LocalService.Remote.IRemoteRelayClient>(sp =>
     sp.GetRequiredService<PrintSetu.LocalService.Remote.HttpRemoteRelayClient>());
-builder.Services.AddHostedService<PrintSetu.LocalService.Remote.RemoteRelayHostedService>();
+builder.Services.AddHostedService(sp => new PrintSetu.LocalService.Remote.RemoteRelayHostedService(
+    sp.GetRequiredService<PrintSetu.LocalService.Remote.RelayConfigStore>(),
+    (PrintSetu.LocalService.Remote.HttpRemoteRelayClient)sp.GetRequiredService<PrintSetu.LocalService.Remote.IRemoteRelayClient>()));
 builder.Services.AddSingleton<PrintSetu.LocalService.Cloud.ICloudSyncAdapter, PrintSetu.LocalService.Cloud.DisabledCloudSyncAdapter>();
 builder.Services.AddSingleton<IPrintProvider>(_ => PrintProviderFactory.CreateDefault());
 builder.Services.AddSingleton<SqlitePragmaInterceptor>();

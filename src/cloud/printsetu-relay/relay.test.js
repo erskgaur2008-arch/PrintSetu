@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { createRelayServer } from './relay.js';
+import { createMemoryStore, createRelayServer, hashToken } from './relay.js';
 
 function makeP256KeyPair() {
   const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
@@ -241,6 +241,82 @@ test('relay rejects expired timestamps, wrong shopId, and oversized ciphertext',
       body: JSON.stringify(tooBig),
     });
     assert.equal(r3.status, 413);
+  } finally {
+    server.close();
+  }
+});
+
+test('relay allows token-authenticated PC key registration and blocks uploads until key exists', async () => {
+  const shopKeys = makeP256KeyPair();
+  const shopToken = `PRLY_${crypto.randomBytes(24).toString('base64url')}`;
+  const store = createMemoryStore();
+  await store.upsertShop({
+    shopId: 'shop-oneclick',
+    tokenHash: hashToken(shopToken),
+    publicKeySpkiBase64: '',
+    enabled: true,
+    updatedAtIso: new Date().toISOString(),
+    updatedBy: 'erskgaur2008@gmail.com',
+  });
+
+  const { server, baseUrl } = await startTestServer({ store });
+  try {
+    // Public key discovery returns 409 before PC registers its key
+    const beforeKey = await fetch(`${baseUrl}/api/v1/public/shops/shop-oneclick/key`);
+    assert.equal(beforeKey.status, 409);
+
+    // Rejects envelope submission while PC key is still missing
+    const prematureEnv = await encryptWebCryptoEnvelope(
+      'shop-oneclick',
+      'env-early1234',
+      shopKeys.publicKeySpkiBase64,
+      Buffer.from('early'),
+    );
+    const prematureRes = await fetch(`${baseUrl}/api/v1/public/shops/shop-oneclick/envelopes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(prematureEnv),
+    });
+    assert.equal(prematureRes.status, 409);
+
+    // Rejects register-key without valid shop token
+    const badAuth = await fetch(`${baseUrl}/api/v1/shop/shop-oneclick/register-key`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer wrong-token' },
+      body: JSON.stringify({ publicKeySpkiBase64: shopKeys.publicKeySpkiBase64 }),
+    });
+    assert.equal(badAuth.status, 401);
+
+    // Rejects invalid SPKI key
+    const badSpki = await fetch(`${baseUrl}/api/v1/shop/shop-oneclick/register-key`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${shopToken}` },
+      body: JSON.stringify({ publicKeySpkiBase64: 'not-a-valid-key' }),
+    });
+    assert.equal(badSpki.status, 400);
+
+    // Valid token + valid P-256 SPKI registers key
+    const okReg = await fetch(`${baseUrl}/api/v1/shop/shop-oneclick/register-key`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${shopToken}` },
+      body: JSON.stringify({ publicKeySpkiBase64: shopKeys.publicKeySpkiBase64 }),
+    });
+    assert.equal(okReg.status, 200);
+    const okJson = await okReg.json();
+    assert.equal(okJson.ok, true);
+    assert.equal(okJson.publicKeySpkiBase64, shopKeys.publicKeySpkiBase64);
+
+    // Now public key discovery works and encrypted upload succeeds
+    const afterKey = await fetch(`${baseUrl}/api/v1/public/shops/shop-oneclick/key`);
+    assert.equal(afterKey.status, 200);
+    assert.equal((await afterKey.json()).publicKeySpkiBase64, shopKeys.publicKeySpkiBase64);
+
+    const sub = await fetch(`${baseUrl}/api/v1/public/shops/shop-oneclick/envelopes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(prematureEnv),
+    });
+    assert.equal(sub.status, 202);
   } finally {
     server.close();
   }

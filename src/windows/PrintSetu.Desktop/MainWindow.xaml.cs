@@ -123,6 +123,13 @@ public partial class MainWindow : Window
                 RenderSyncSnapshot(syncSnapshot, fillInputs: loadSettingsIntoForm);
             }
 
+            IpcResponse relayResponse = await _ipcClient.GetRemoteRelayStatusAsync();
+            RemoteRelayStatusSnapshot? relaySnapshot = LocalServiceIpcClient.DeserializePayload<RemoteRelayStatusSnapshot>(relayResponse);
+            if (relaySnapshot is not null)
+            {
+                RenderRelaySnapshot(relaySnapshot, fillInputs: loadSettingsIntoForm, fallbackShopId: syncSnapshot?.ShopId ?? licenseSnapshot?.ShopId);
+            }
+
             FooterText.Text = $"Last refreshed at {DateTime.Now:HH:mm:ss} • Named Pipe IPC only — zero unauthenticated LAN exposure.";
         }
         catch (Exception ex)
@@ -585,6 +592,215 @@ public partial class MainWindow : Window
     {
         SettingsMessageText.Foreground = new SolidColorBrush(Color.FromRgb(180, 35, 24));
         SettingsMessageText.Text = message;
+    }
+
+    private async void EnableRelayButton_Click(object sender, RoutedEventArgs e)
+    {
+        string relayUrl = RelayBaseUrlBox.Text.Trim();
+        string shopId = RelayShopIdInputBox.Text.Trim();
+        string shopToken = RelayShopTokenBox.Password.Trim();
+
+        if (string.IsNullOrWhiteSpace(shopId) || string.IsNullOrWhiteSpace(shopToken))
+        {
+            ShowRelayError("Enter your Shop ID and the one-time Shop Relay Token (PRLY_...) from Super Admin.");
+            return;
+        }
+
+        if (!int.TryParse(RelayPollIntervalBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int intervalSec))
+        {
+            intervalSec = 15;
+        }
+
+        EnableRelayButton.IsEnabled = false;
+        RelayMessageText.Foreground = Brushes.DimGray;
+        RelayMessageText.Text = "Generating local ECDH P-256 keypair and registering public key with relay...";
+        try
+        {
+            IpcResponse response = await _ipcClient.EnableRemoteRelayAsync(new EnableRemoteRelayRequest(
+                ShopId: shopId,
+                ShopToken: shopToken,
+                RelayBaseUrl: string.IsNullOrWhiteSpace(relayUrl) ? null : relayUrl,
+                PollIntervalSeconds: Math.Clamp(intervalSec, 5, 300)));
+
+            // Clear token input from UI memory right away.
+            RelayShopTokenBox.Password = string.Empty;
+
+            if (!response.Ok)
+            {
+                ShowRelayError(response.Error?.Message ?? "Could not enable 4G/5G relay.");
+                return;
+            }
+
+            RemoteRelayStatusSnapshot? snapshot = LocalServiceIpcClient.DeserializePayload<RemoteRelayStatusSnapshot>(response);
+            if (snapshot is not null)
+            {
+                RenderRelaySnapshot(snapshot, fillInputs: true, fallbackShopId: shopId);
+            }
+        }
+        catch (Exception ex)
+        {
+            RelayShopTokenBox.Password = string.Empty;
+            ShowRelayError($"Could not reach local service: {ex.Message}");
+        }
+        finally
+        {
+            EnableRelayButton.IsEnabled = true;
+        }
+    }
+
+    private async void PollRelayNowButton_Click(object sender, RoutedEventArgs e)
+    {
+        RelayMessageText.Foreground = Brushes.DimGray;
+        RelayMessageText.Text = "Polling encrypted relay queue...";
+        try
+        {
+            IpcResponse response = await _ipcClient.PollRemoteRelayNowAsync();
+            if (!response.Ok)
+            {
+                ShowRelayError(response.Error?.Message ?? "Relay poll failed.");
+                return;
+            }
+
+            RemoteRelayStatusSnapshot? snapshot = LocalServiceIpcClient.DeserializePayload<RemoteRelayStatusSnapshot>(response);
+            if (snapshot is not null)
+            {
+                RenderRelaySnapshot(snapshot, fillInputs: false, fallbackShopId: null);
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowRelayError($"Relay poll failed: {ex.Message}");
+        }
+    }
+
+    private async void DisableRelayButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (MessageBox.Show(
+                "Disable 4G/5G remote relay on this PC? Local Wi-Fi printing continues unaffected.",
+                "Disable 4G/5G Relay",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        try
+        {
+            IpcResponse response = await _ipcClient.DisableRemoteRelayAsync();
+            RemoteRelayStatusSnapshot? snapshot = LocalServiceIpcClient.DeserializePayload<RemoteRelayStatusSnapshot>(response);
+            if (snapshot is not null)
+            {
+                RenderRelaySnapshot(snapshot, fillInputs: false, fallbackShopId: null);
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowRelayError($"Could not disable relay: {ex.Message}");
+        }
+    }
+
+    private void CopyRelayQrButton_Click(object sender, RoutedEventArgs e)
+    {
+        string url = RelayQrUrlBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return;
+        }
+
+        try
+        {
+            Clipboard.SetText(url);
+            RelayMessageText.Foreground = new SolidColorBrush(Color.FromRgb(15, 81, 50));
+            RelayMessageText.Text = "Copied customer 4G/5G QR link to clipboard.";
+        }
+        catch (Exception ex)
+        {
+            ShowRelayError($"Could not copy link ({ex.Message}).");
+        }
+    }
+
+    private void OpenRelayQrButton_Click(object sender, RoutedEventArgs e)
+    {
+        string url = RelayQrUrlBox.Text.Trim();
+        if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) ||
+            !string.Equals(uri.Scheme, "https", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = uri.AbsoluteUri,
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception ex)
+        {
+            ShowRelayError($"Could not open browser ({ex.Message}).");
+        }
+    }
+
+    private void RenderRelaySnapshot(RemoteRelayStatusSnapshot snapshot, bool fillInputs, string? fallbackShopId)
+    {
+        RelayShopIdText.Text = string.IsNullOrWhiteSpace(snapshot.ShopId) ? "—" : snapshot.ShopId;
+        RelayReceivedCountText.Text = snapshot.ReceivedCount.ToString(CultureInfo.InvariantCulture);
+        RelayIntervalText.Text = snapshot.Enabled ? $"{snapshot.PollIntervalSeconds}s" : "—";
+        RelayLastPollText.Text = string.IsNullOrWhiteSpace(snapshot.LastPollAtIso)
+            ? "—"
+            : snapshot.LastPollAtIso.Length >= 19
+                ? snapshot.LastPollAtIso[..19].Replace('T', ' ') + " UTC"
+                : snapshot.LastPollAtIso;
+        RelayQrUrlBox.Text = snapshot.CustomerQrUrl ?? string.Empty;
+
+        if (!snapshot.Enabled)
+        {
+            RelayBadge.Background = new SolidColorBrush(Color.FromRgb(233, 236, 239));
+            RelayBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(73, 80, 87));
+            RelayBadgeText.Text = "Disabled";
+            RelayMessageText.Foreground = new SolidColorBrush(Color.FromRgb(73, 80, 87));
+        }
+        else if (snapshot.State == "error")
+        {
+            RelayBadge.Background = new SolidColorBrush(Color.FromRgb(255, 243, 205));
+            RelayBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(146, 64, 14));
+            RelayBadgeText.Text = "Relay Error";
+            RelayMessageText.Foreground = new SolidColorBrush(Color.FromRgb(146, 64, 14));
+        }
+        else
+        {
+            RelayBadge.Background = new SolidColorBrush(Color.FromRgb(209, 231, 221));
+            RelayBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(15, 81, 50));
+            RelayBadgeText.Text = snapshot.State == "connected" ? "Connected" : "Enabled";
+            RelayMessageText.Foreground = new SolidColorBrush(Color.FromRgb(15, 81, 50));
+        }
+
+        RelayMessageText.Text = snapshot.Message;
+        PollRelayNowButton.IsEnabled = snapshot.Enabled;
+        DisableRelayButton.IsEnabled = snapshot.Enabled;
+        bool hasQr = !string.IsNullOrWhiteSpace(snapshot.CustomerQrUrl);
+        CopyRelayQrButton.IsEnabled = hasQr;
+        OpenRelayQrButton.IsEnabled = hasQr;
+
+        if (fillInputs)
+        {
+            if (!string.IsNullOrWhiteSpace(snapshot.RelayBaseUrl) && string.IsNullOrWhiteSpace(RelayBaseUrlBox.Text))
+            {
+                RelayBaseUrlBox.Text = snapshot.RelayBaseUrl;
+            }
+            string? candidateShopId = !string.IsNullOrWhiteSpace(snapshot.ShopId) ? snapshot.ShopId : fallbackShopId;
+            if (!string.IsNullOrWhiteSpace(candidateShopId) && string.IsNullOrWhiteSpace(RelayShopIdInputBox.Text))
+            {
+                RelayShopIdInputBox.Text = candidateShopId;
+            }
+        }
+    }
+
+    private void ShowRelayError(string message)
+    {
+        RelayMessageText.Foreground = new SolidColorBrush(Color.FromRgb(180, 35, 24));
+        RelayMessageText.Text = message;
     }
 
     private async void CheckUpdatesButton_Click(object sender, RoutedEventArgs e)

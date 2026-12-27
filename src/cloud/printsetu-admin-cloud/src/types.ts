@@ -47,6 +47,8 @@ export interface ManagedShop {
   lastLicenseToken?: string;
   loginId?: string;
   loginEnabled?: boolean;
+  relayEnabled?: boolean;
+  relayUpdatedAtIso?: string;
 }
 
 export type ShopEffectiveStatus = 'active' | 'expiring_soon' | 'grace_period' | 'expired' | 'suspended';
@@ -110,4 +112,34 @@ export interface MobilePairingCodeResponse {
   code: string;
   expiresAtIso: string;
   ttlSeconds: number;
+}
+
+export interface ShopRelayStatusResponse {
+  shopId: string;
+  configured: boolean;
+  enabled: boolean;
+  hasPcKey: boolean;
+  relayUrl: string;
+  customerQrUrl: string;
+  updatedAtIso: string | null;
+  updatedBy: string | null;
+}
+
+export interface EnableShopRelayResponse {
+  ok: boolean;
+  shopId: string;
+  enabled: boolean;
+  hasPcKey: boolean;
+  relayUrl: string;
+  customerQrUrl: string;
+  shopToken: string;
+  updatedAtIso: string;
+}
+
+export interface DisableShopRelayResponse {
+  ok: boolean;
+  shopId: string;
+  enabled: boolean;
+  purgedEnvelopes: number;
+  updatedAtIso: string;
 }

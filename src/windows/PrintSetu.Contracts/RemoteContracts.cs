@@ -33,3 +33,29 @@ public sealed record RemoteAccessStatusResponse(
     bool RequiresOptionalCloud,
     bool ExternalNetworkVerified,
     string Message);
+
+/// <summary>
+/// One-click request from PrintSetu.Desktop to generate/reuse a local ECDH P-256 keypair,
+/// register the public key with the relay using the shop's PRLY_ token, and start polling.
+/// </summary>
+public sealed record EnableRemoteRelayRequest(
+    string ShopId,
+    string ShopToken,
+    string? RelayBaseUrl = null,
+    int PollIntervalSeconds = 15);
+
+/// <summary>
+/// Detailed local 4G/5G remote relay status exposed over Named Pipe IPC (never exposes private key or token).
+/// </summary>
+public sealed record RemoteRelayStatusSnapshot(
+    bool Enabled,
+    string State,
+    string? RelayBaseUrl,
+    string? ShopId,
+    string? PublicKeySpkiBase64,
+    string? CustomerQrUrl,
+    int PollIntervalSeconds,
+    int ReceivedCount,
+    string? LastPollAtIso,
+    string? LastError,
+    string Message);
