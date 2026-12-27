@@ -35,6 +35,9 @@ _ = await licenseStore.LoadAndGetSnapshotAsync();
 using PcSyncStore pcSyncStore = new(settingsStore.DataDirectory);
 _ = await pcSyncStore.LoadAsync();
 
+PrintSetu.LocalService.Remote.RelayConfigStore relayConfigStore = new(settingsStore.DataDirectory);
+_ = await relayConfigStore.LoadAsync();
+
 // Allow explicit config overrides for isolated test hosts (must still pass loopback validation).
 string? overrideHost = builder.Configuration["PrintSetu:BindHost"];
 string? overridePort = builder.Configuration["PrintSetu:BindPort"];
@@ -90,7 +93,14 @@ builder.Services.AddHttpClient<PrintSetu.LocalService.Cloud.CloudDashboardSyncCl
     client.Timeout = TimeSpan.FromSeconds(12);
 });
 builder.Services.AddHostedService<PrintSetu.LocalService.Cloud.CloudDashboardSyncHostedService>();
-builder.Services.AddSingleton<PrintSetu.LocalService.Remote.IRemoteRelayClient, PrintSetu.LocalService.Remote.DisabledRemoteRelayClient>();
+builder.Services.AddSingleton(relayConfigStore);
+builder.Services.AddHttpClient<PrintSetu.LocalService.Remote.HttpRemoteRelayClient>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
+builder.Services.AddSingleton<PrintSetu.LocalService.Remote.IRemoteRelayClient>(sp =>
+    sp.GetRequiredService<PrintSetu.LocalService.Remote.HttpRemoteRelayClient>());
+builder.Services.AddHostedService<PrintSetu.LocalService.Remote.RemoteRelayHostedService>();
 builder.Services.AddSingleton<PrintSetu.LocalService.Cloud.ICloudSyncAdapter, PrintSetu.LocalService.Cloud.DisabledCloudSyncAdapter>();
 builder.Services.AddSingleton<IPrintProvider>(_ => PrintProviderFactory.CreateDefault());
 builder.Services.AddSingleton<SqlitePragmaInterceptor>();

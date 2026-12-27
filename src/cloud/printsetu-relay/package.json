@@ -1,14 +1,17 @@
 {
   "name": "printsetu-relay",
   "private": true,
-  "version": "0.2.1",
+  "version": "0.2.3",
   "type": "module",
-  "description": "Optional zero-knowledge E2EE 4G/5G remote print envelope relay for PrintSetu Enterprise shops.",
+  "description": "Zero-knowledge E2EE 4G/5G remote print envelope relay for PrintSetu shops (Firestore-backed on Cloud Run).",
   "engines": {
     "node": ">=22.0.0"
   },
   "scripts": {
     "start": "node relay.js",
     "test": "node --test relay.test.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.4.0"
   }
 }
