@@ -507,6 +507,11 @@ export function createRelayServer(options = {}) {
         if (!shop || !shop.enabled) {
           return sendJson(req, res, 404, { error: 'Remote relay is not enabled for this shop.' });
         }
+        if (!isValidP256SpkiBase64(shop.publicKeySpkiBase64)) {
+          return sendJson(req, res, 409, {
+            error: 'Remote relay is enabled, waiting for the shop Windows PC to register its encryption key.',
+          });
+        }
         return sendJson(req, res, 200, {
           shopId: keyMatch[1],
           format: EXPECTED_FORMAT,
@@ -527,6 +532,11 @@ export function createRelayServer(options = {}) {
         const shop = await store.getShop(shopId);
         if (!shop || !shop.enabled) {
           return sendJson(req, res, 404, { error: 'Remote relay is not enabled for this shop.' });
+        }
+        if (!isValidP256SpkiBase64(shop.publicKeySpkiBase64)) {
+          return sendJson(req, res, 409, {
+            error: 'Remote relay is waiting for the shop Windows PC to register its encryption key.',
+          });
         }
         const currentCount = await store.countEnvelopes(shopId);
         if (currentCount >= maxPerShop) {
@@ -576,6 +586,42 @@ export function createRelayServer(options = {}) {
         }
         const deleted = await store.deleteEnvelope(shopId, envelopeId);
         return sendJson(req, res, 200, { ok: true, deleted, envelopeId });
+      }
+
+      // Windows PrintSetu.LocalService registers/rotates its own ECDH P-256 public key (token-authenticated)
+      const registerKeyMatch = url.pathname.match(/^\/api\/v1\/shop\/([a-zA-Z0-9_-]+)\/register-key$/);
+      if (method === 'POST' && registerKeyMatch) {
+        const shopId = registerKeyMatch[1];
+        const shop = await store.getShop(shopId);
+        if (!shop || !shop.enabled) {
+          return sendJson(req, res, 404, { error: 'Shop relay not found or disabled.' });
+        }
+        const token = extractBearer(req);
+        if (!token || !safeEqualHex(hashToken(token), shop.tokenHash)) {
+          return sendJson(req, res, 401, { error: 'Unauthorized shop relay token.' });
+        }
+        const body = await readJson(req);
+        const pubKey = String(body.publicKeySpkiBase64 || '').trim();
+        if (!isValidP256SpkiBase64(pubKey)) {
+          return sendJson(req, res, 400, {
+            error: 'publicKeySpkiBase64 must be a valid base64-encoded ECDH P-256 SPKI public key.',
+          });
+        }
+        const updatedAtIso = new Date().toISOString();
+        await store.upsertShop({
+          shopId: shop.shopId || shopId,
+          tokenHash: shop.tokenHash,
+          publicKeySpkiBase64: pubKey,
+          enabled: true,
+          updatedAtIso,
+          updatedBy: 'shop-pc',
+        });
+        return sendJson(req, res, 200, {
+          ok: true,
+          shopId,
+          publicKeySpkiBase64: pubKey,
+          updatedAtIso,
+        });
       }
 
       return sendJson(req, res, 404, { error: 'Not found.' });

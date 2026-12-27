@@ -51,6 +51,8 @@ const MOBILE_TOKEN_PREFIX = 'PSADM_';
 const PAIRING_IP_WINDOW_MS = 15 * 60 * 1000;
 const PAIRING_IP_MAX_ATTEMPTS = 10;
 const MOBILE_LAST_SEEN_THROTTLE_MS = 60_000;
+const DEFAULT_RELAY_URL = (process.env.RELAY_PUBLIC_URL || 'https://printsetu-relay-556215778605.asia-east1.run.app').replace(/\/+$/, '');
+const CUSTOMER_QR_URL = `${(process.env.CUSTOMER_QR_URL || 'https://erskgaur2008-arch.github.io/PrintSetu').replace(/\/+$/, '')}/`;
 
 const ALLOWED_SHOP_ORIGINS = new Set([
   'https://erskgaur2008-arch.github.io',
@@ -186,6 +188,22 @@ const PC_ONLINE_WINDOW_MS = 120_000;
 
 async function revokeShopSyncTokens(shopId) {
   const snap = await db.collection('shop_sync_tokens').where('shopId', '==', shopId).get();
+  if (snap.empty) return 0;
+  let deleted = 0;
+  for (let i = 0; i < snap.docs.length; i += 400) {
+    const batch = db.batch();
+    const slice = snap.docs.slice(i, i + 400);
+    for (const doc of slice) {
+      batch.delete(doc.ref);
+      deleted += 1;
+    }
+    await batch.commit();
+  }
+  return deleted;
+}
+
+async function purgeShopRelayEnvelopes(shopId) {
+  const snap = await db.collection('relay_envelopes').where('shopId', '==', shopId).get();
   if (snap.empty) return 0;
   let deleted = 0;
   for (let i = 0; i < snap.docs.length; i += 400) {
@@ -545,6 +563,12 @@ function normalizeShopInput(body, ownerId, existing = null) {
   }
   if (typeof existing?.loginEnabled === 'boolean') {
     shop.loginEnabled = existing.loginEnabled;
+  }
+  if (typeof existing?.relayEnabled === 'boolean') {
+    shop.relayEnabled = existing.relayEnabled;
+  }
+  if (existing?.relayUpdatedAtIso) {
+    shop.relayUpdatedAtIso = sanitizeStr(existing.relayUpdatedAtIso, 40);
   }
   return { shop };
 }
@@ -1590,6 +1614,158 @@ app.post('/api/v1/admin/shops/:shopId/license', requireAuth, async (req, res) =>
   }
 });
 
+// Get 4G/5G E2EE remote relay status for a shop (never returns tokenHash)
+app.get('/api/v1/admin/shops/:shopId/relay', requireGoogleSuperAdmin, async (req, res) => {
+  try {
+    const uid = req.user.uid;
+    const shopId = sanitizeStr(req.params.shopId, 80);
+    if (!ID_RE.test(shopId)) return res.status(400).json({ error: 'Invalid shop ID.' });
+
+    const shopSnap = await db.collection('shops').doc(shopId).get();
+    if (!shopSnap.exists) return res.status(404).json({ error: 'Shop not found.' });
+    if (shopSnap.data()?.ownerId !== uid) return res.status(403).json({ error: 'Forbidden.' });
+
+    const relaySnap = await db.collection('relay_shops').doc(shopId).get();
+    const relay = relaySnap.exists ? relaySnap.data() || {} : null;
+    const hasPcKey = Boolean(relay?.publicKeySpkiBase64 && String(relay.publicKeySpkiBase64).length > 40);
+    return res.json({
+      shopId,
+      configured: Boolean(relay),
+      enabled: Boolean(relay?.enabled),
+      hasPcKey,
+      relayUrl: DEFAULT_RELAY_URL,
+      customerQrUrl: `${CUSTOMER_QR_URL}?relay=${encodeURIComponent(shopId)}`,
+      updatedAtIso: relay?.updatedAtIso || null,
+      updatedBy: relay?.updatedBy || null,
+    });
+  } catch (err) {
+    console.error('GET shop relay error:', err);
+    return res.status(500).json({ error: 'Could not load relay status.' });
+  }
+});
+
+// One-click enable (or rotate token for) a shop's 4G/5G E2EE remote relay.
+// Returns the plaintext PRLY_ token ONCE; only its SHA-256 hash is stored in Firestore.
+app.post('/api/v1/admin/shops/:shopId/relay/enable', requireGoogleSuperAdmin, async (req, res) => {
+  try {
+    const uid = req.user.uid;
+    const shopId = sanitizeStr(req.params.shopId, 80);
+    if (!ID_RE.test(shopId)) return res.status(400).json({ error: 'Invalid shop ID.' });
+
+    const shopRef = db.collection('shops').doc(shopId);
+    const shopSnap = await shopRef.get();
+    if (!shopSnap.exists) return res.status(404).json({ error: 'Shop not found.' });
+    if (shopSnap.data()?.ownerId !== uid) return res.status(403).json({ error: 'Forbidden.' });
+
+    const relayRef = db.collection('relay_shops').doc(shopId);
+    const prevRelaySnap = await relayRef.get();
+    const prevRelay = prevRelaySnap.exists ? prevRelaySnap.data() || {} : null;
+    const resetPcKey = Boolean(req.body?.resetPcKey);
+    const publicKeySpkiBase64 = resetPcKey ? '' : sanitizeStr(prevRelay?.publicKeySpkiBase64 || '', 512);
+
+    const shopToken = `PRLY_${crypto.randomBytes(24).toString('base64url')}`;
+    const updatedAtIso = new Date().toISOString();
+
+    await Promise.all([
+      relayRef.set({
+        shopId,
+        tokenHash: hashSessionToken(shopToken),
+        publicKeySpkiBase64,
+        enabled: true,
+        updatedAtIso,
+        updatedBy: req.user.email || SUPER_ADMIN_EMAIL,
+      }),
+      shopRef.set(
+        {
+          relayEnabled: true,
+          relayUpdatedAtIso: updatedAtIso,
+          updatedAt: updatedAtIso,
+        },
+        { merge: true },
+      ),
+    ]);
+
+    await writeAudit(
+      uid,
+      prevRelay ? 'relay.token_rotated' : 'relay.enabled',
+      shopSnap.data().name,
+      prevRelay
+        ? `Rotated 4G/5G relay token${resetPcKey ? ' and cleared PC key' : ''}.`
+        : 'Enabled 4G/5G E2EE remote relay (waiting for Windows PC key registration).',
+    );
+
+    return res.json({
+      ok: true,
+      shopId,
+      enabled: true,
+      hasPcKey: publicKeySpkiBase64.length > 40,
+      relayUrl: DEFAULT_RELAY_URL,
+      customerQrUrl: `${CUSTOMER_QR_URL}?relay=${encodeURIComponent(shopId)}`,
+      shopToken,
+      updatedAtIso,
+    });
+  } catch (err) {
+    console.error('enable shop relay error:', err);
+    return res.status(500).json({ error: 'Could not enable 4G/5G remote relay.' });
+  }
+});
+
+// Disable a shop's 4G/5G E2EE remote relay and purge any queued ciphertext envelopes
+app.post('/api/v1/admin/shops/:shopId/relay/disable', requireGoogleSuperAdmin, async (req, res) => {
+  try {
+    const uid = req.user.uid;
+    const shopId = sanitizeStr(req.params.shopId, 80);
+    if (!ID_RE.test(shopId)) return res.status(400).json({ error: 'Invalid shop ID.' });
+
+    const shopRef = db.collection('shops').doc(shopId);
+    const shopSnap = await shopRef.get();
+    if (!shopSnap.exists) return res.status(404).json({ error: 'Shop not found.' });
+    if (shopSnap.data()?.ownerId !== uid) return res.status(403).json({ error: 'Forbidden.' });
+
+    const updatedAtIso = new Date().toISOString();
+    const relayRef = db.collection('relay_shops').doc(shopId);
+    const relaySnap = await relayRef.get();
+
+    const tasks = [
+      shopRef.set(
+        {
+          relayEnabled: false,
+          relayUpdatedAtIso: updatedAtIso,
+          updatedAt: updatedAtIso,
+        },
+        { merge: true },
+      ),
+      purgeShopRelayEnvelopes(shopId),
+    ];
+
+    if (relaySnap.exists) {
+      tasks.push(
+        relayRef.set(
+          {
+            enabled: false,
+            updatedAtIso,
+            updatedBy: req.user.email || SUPER_ADMIN_EMAIL,
+          },
+          { merge: true },
+        ),
+      );
+    }
+
+    const [, purgedEnvelopes] = await Promise.all(tasks);
+    await writeAudit(
+      uid,
+      'relay.disabled',
+      shopSnap.data().name,
+      `Disabled 4G/5G relay (${purgedEnvelopes} queued envelope(s) purged).`,
+    );
+
+    return res.json({ ok: true, shopId, enabled: false, purgedEnvelopes, updatedAtIso });
+  } catch (err) {
+    console.error('disable shop relay error:', err);
+    return res.status(500).json({ error: 'Could not disable 4G/5G remote relay.' });
+  }
+});
+
 // Delete shop
 app.delete('/api/v1/admin/shops/:shopId', requireAuth, async (req, res) => {
   try {
@@ -1607,6 +1783,8 @@ app.delete('/api/v1/admin/shops/:shopId', requireAuth, async (req, res) => {
     await db.collection('shop_status_public').doc(shopId).delete();
     await db.collection('shop_credentials').doc(shopId).delete();
     await db.collection('shop_sync_snapshots').doc(shopId).delete();
+    await db.collection('relay_shops').doc(shopId).delete();
+    await purgeShopRelayEnvelopes(shopId);
     await revokeShopSessions(shopId);
     await revokeShopSyncTokens(shopId);
     await writeAudit(uid, 'shop.deleted', shopName, `Removed shop ${shopId}`);

@@ -473,7 +473,101 @@
         </ScrollViewer>
       </TabItem>
 
-      <!-- Tab 5: In-App Updates -->
+      <!-- Tab 5: 4G/5G E2EE Remote Relay -->
+      <TabItem Header="  4G/5G Relay  " FontWeight="SemiBold">
+        <ScrollViewer Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="14" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Status Card -->
+            <Border Grid.Row="0" Background="White" BorderBrush="#DDE2E7" BorderThickness="1" CornerRadius="6" Padding="16">
+              <StackPanel>
+                <DockPanel Margin="0,0,0,10">
+                  <TextBlock DockPanel.Dock="Left" Text="4G/5G Encrypted Remote Relay" FontSize="16" FontWeight="SemiBold" Foreground="#17212B" VerticalAlignment="Center" />
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Border x:Name="RelayBadge" CornerRadius="12" Padding="12,4" Background="#E9ECEF" Margin="0,0,10,0">
+                      <TextBlock x:Name="RelayBadgeText" Text="Disabled" FontSize="12" FontWeight="SemiBold" Foreground="#495057" />
+                    </Border>
+                    <Button x:Name="PollRelayNowButton" Content="Poll Now" Padding="10,4" FontSize="12" Margin="0,0,6,0" IsEnabled="False" Click="PollRelayNowButton_Click" />
+                    <Button x:Name="DisableRelayButton" Content="Disable" Padding="10,4" FontSize="12" IsEnabled="False" Click="DisableRelayButton_Click" />
+                  </StackPanel>
+                </DockPanel>
+
+                <TextBlock Text="Lets customers send end-to-end encrypted files over 4G/5G without port forwarding. Files are encrypted in the customer's browser and decrypted only on this PC into remote-inbox/."
+                           FontSize="12" FontWeight="Normal" Foreground="#5A6774" TextWrapping="Wrap" Margin="0,0,0,10" />
+
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="150" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="140" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                  </Grid.RowDefinitions>
+
+                  <TextBlock Grid.Row="0" Grid.Column="0" Text="Shop ID" Foreground="#5A6774" FontWeight="Normal" Margin="0,3" />
+                  <TextBlock x:Name="RelayShopIdText" Grid.Row="0" Grid.Column="1" Text="—" FontWeight="Medium" Margin="0,3" />
+                  <TextBlock Grid.Row="0" Grid.Column="2" Text="Jobs Received" Foreground="#5A6774" FontWeight="Normal" Margin="0,3" />
+                  <TextBlock x:Name="RelayReceivedCountText" Grid.Row="0" Grid.Column="3" Text="0" FontWeight="Medium" Margin="0,3" />
+
+                  <TextBlock Grid.Row="1" Grid.Column="0" Text="Last Poll" Foreground="#5A6774" FontWeight="Normal" Margin="0,3" />
+                  <TextBlock x:Name="RelayLastPollText" Grid.Row="1" Grid.Column="1" Text="—" FontWeight="Normal" Margin="0,3" />
+                  <TextBlock Grid.Row="1" Grid.Column="2" Text="Poll Interval" Foreground="#5A6774" FontWeight="Normal" Margin="0,3" />
+                  <TextBlock x:Name="RelayIntervalText" Grid.Row="1" Grid.Column="3" Text="—" FontWeight="Normal" Margin="0,3" />
+
+                  <TextBlock Grid.Row="2" Grid.Column="0" Text="Customer QR Link" Foreground="#5A6774" FontWeight="Normal" Margin="0,3" />
+                  <TextBox x:Name="RelayQrUrlBox" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" IsReadOnly="True"
+                           FontFamily="Consolas" FontSize="11" FontWeight="Normal" Background="#F8F9FA"
+                           BorderBrush="#E5E8EB" Padding="6,4" Margin="0,3" />
+                </Grid>
+
+                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                  <Button x:Name="CopyRelayQrButton" Content="Copy Customer 4G/5G Link" Padding="10,4" FontSize="12" Margin="0,0,8,0" IsEnabled="False" Click="CopyRelayQrButton_Click" />
+                  <Button x:Name="OpenRelayQrButton" Content="Open Customer Link" Padding="10,4" FontSize="12" IsEnabled="False" Click="OpenRelayQrButton_Click" />
+                </StackPanel>
+
+                <TextBlock x:Name="RelayMessageText" Margin="0,10,0,0" FontSize="12" FontWeight="Normal" Foreground="#495057" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+
+            <!-- One-Click Setup Card -->
+            <Border Grid.Row="2" Background="White" BorderBrush="#DDE2E7" BorderThickness="1" CornerRadius="6" Padding="16">
+              <StackPanel MaxWidth="560" HorizontalAlignment="Left">
+                <TextBlock Text="One-Click Enable 4G/5G Relay" FontSize="15" FontWeight="SemiBold" Foreground="#17212B" />
+                <TextBlock Text="Generate a Shop Token in Super Admin (Shops → 4G/5G), paste it below, and click Enable. PrintSetu automatically creates your ECDH P-256 keypair locally, registers only the public key, and starts encrypted polling."
+                           FontSize="12" FontWeight="Normal" Foreground="#5A6774" TextWrapping="Wrap" Margin="0,2,0,12" />
+
+                <TextBlock Text="Relay Server URL" FontWeight="Normal" Foreground="#495057" Margin="0,2,0,2" />
+                <TextBox x:Name="RelayBaseUrlBox" FontWeight="Normal" Padding="8,6" Margin="0,0,0,10"
+                         Text="https://printsetu-relay-556215778605.asia-east1.run.app" />
+
+                <TextBlock Text="Shop ID (from Super Admin)" FontWeight="Normal" Foreground="#495057" Margin="0,2,0,2" />
+                <TextBox x:Name="RelayShopIdInputBox" FontWeight="Normal" Padding="8,6" Margin="0,0,0,10" />
+
+                <TextBlock Text="One-Time Shop Relay Token (PRLY_...)" FontWeight="Normal" Foreground="#495057" Margin="0,2,0,2" />
+                <PasswordBox x:Name="RelayShopTokenBox" FontWeight="Normal" Padding="8,6" Margin="0,0,0,10" />
+
+                <TextBlock Text="Poll Interval (seconds, 5–300)" FontWeight="Normal" Foreground="#495057" Margin="0,2,0,2" />
+                <TextBox x:Name="RelayPollIntervalBox" FontWeight="Normal" Padding="8,6" Width="120" HorizontalAlignment="Left" Text="15" Margin="0,0,0,12" />
+
+                <Button x:Name="EnableRelayButton" Content="Enable 4G/5G Relay" Padding="14,8"
+                        Background="#0F5C52" Foreground="White" FontWeight="SemiBold"
+                        BorderThickness="0" Click="EnableRelayButton_Click" />
+              </StackPanel>
+            </Border>
+          </Grid>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- Tab 6: In-App Updates -->
       <TabItem x:Name="UpdatesTabItem" Header="  Updates  " FontWeight="SemiBold">
         <ScrollViewer Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
           <Border Background="White" BorderBrush="#DDE2E7" BorderThickness="1" CornerRadius="6" Padding="18">
