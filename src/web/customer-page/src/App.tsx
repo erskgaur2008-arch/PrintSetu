@@ -13,8 +13,10 @@ import { DocumentScanPanel, type DocumentScanOptions } from './DocumentScanPanel
 import { FileCompressorTool } from './FileCompressorTool';
 import { IdCardTool } from './IdCardTool';
 import { PassportPhotoTool } from './PassportPhotoTool';
+import { RemoteRelayPanel } from './RemoteRelayPanel';
 import { SignatureTool } from './SignatureTool';
 import { IS_STATIC_PREVIEW } from './previewMode';
+import { getRelayParamsFromSearch } from './remoteRelay';
 import { BUILT_IN_PHOTO_PRESETS, canvasToPngFile, type PassportPhotoPreset } from './sheetLayout';
 import {
   countSelectedPages,
@@ -439,7 +441,14 @@ export function App() {
         {counterLabel && <span className="counter-chip">{counterLabel}</span>}
       </header>
 
-      {IS_STATIC_PREVIEW && (
+      {(() => {
+        const relayCtx = getRelayParamsFromSearch(window.location.search);
+        return relayCtx ? (
+          <RemoteRelayPanel shopId={relayCtx.shopId} relayUrl={relayCtx.relayUrl} />
+        ) : null;
+      })()}
+
+      {IS_STATIC_PREVIEW && !getRelayParamsFromSearch(window.location.search) && (
         <div className="alert alert-warning" role="status" style={{ fontSize: 13 }}>
           <strong>Public Static Preview (GitHub Pages):</strong> No shop PC is connected yet, so files stay in
           your browser and quotes/orders are simulated. Live printing works on shop Wi-Fi or via an outbound{' '}
