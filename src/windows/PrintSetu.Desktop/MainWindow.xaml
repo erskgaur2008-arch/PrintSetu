@@ -489,12 +489,19 @@
             <Border Grid.Row="2" Background="White" BorderBrush="#DDE2E7" BorderThickness="1" CornerRadius="6" Padding="16">
               <StackPanel>
                 <TextBlock Text="Received Files" FontSize="15" FontWeight="SemiBold" Foreground="#17212B" />
-                <TextBlock Text="Select a file, check the print options, then click Print. The customer's choices are filled in for you. Delete the file once printed."
+                <TextBlock Text="To print one file, select it, check the options and click Print. To print several, tick them and click Print Ticked: each uses the customer's copies, colour and sides, all pages, with the printer, paper, orientation and size chosen below."
                            FontSize="12" FontWeight="Normal" Foreground="#5A6774" TextWrapping="Wrap" Margin="0,2,0,8" />
                 <DataGrid x:Name="InboxGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
                           HeadersVisibility="Column" MinHeight="90" MaxHeight="220" FontWeight="Normal"
                           SelectionChanged="InboxGrid_SelectionChanged">
                   <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="Tick" Width="45">
+                      <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                          <CheckBox IsChecked="{Binding Ticked, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center" Click="InboxTick_Click" />
+                        </DataTemplate>
+                      </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
                     <DataGridTextColumn Header="Received" Binding="{Binding Received}" Width="130" />
                     <DataGridTextColumn Header="File" Binding="{Binding FileName}" Width="*" />
                     <DataGridTextColumn Header="Copies" Binding="{Binding Copies}" Width="60" />
@@ -539,6 +546,8 @@
                 </WrapPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                   <Button x:Name="PrintInboxFileButton" Content="Print" Padding="18,4" Margin="0,0,8,0" Background="#0F5C52" Foreground="White" BorderThickness="0" IsEnabled="False" Click="PrintInboxFileButton_Click" />
+                  <Button x:Name="PrintTickedButton" Content="Print Ticked" Padding="14,4" Margin="0,0,8,0" IsEnabled="False" Click="PrintTickedButton_Click" />
+                  <Button x:Name="SetDefaultPrinterButton" Content="Set as Default Printer" Padding="10,4" Margin="0,0,8,0" Click="SetDefaultPrinterButton_Click" />
                   <Button x:Name="RefreshPrintersButton" Content="Refresh Printers" Padding="10,4" Margin="0,0,8,0" Click="RefreshPrintersButton_Click" />
                   <Button x:Name="OpenInboxFileButton" Content="Open" Padding="14,4" Margin="0,0,8,0" IsEnabled="False" Click="OpenInboxFileButton_Click" />
                   <Button x:Name="DeleteInboxFileButton" Content="Delete" Padding="14,4" IsEnabled="False" Click="DeleteInboxFileButton_Click" />
