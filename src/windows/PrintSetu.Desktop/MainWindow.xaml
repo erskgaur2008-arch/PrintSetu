@@ -489,7 +489,7 @@
             <Border Grid.Row="2" Background="White" BorderBrush="#DDE2E7" BorderThickness="1" CornerRadius="6" Padding="16">
               <StackPanel>
                 <TextBlock Text="Received Files" FontSize="15" FontWeight="SemiBold" Foreground="#17212B" />
-                <TextBlock Text="Select a file, click Open, then press Ctrl+P and set the copies, colour and sides shown here. Delete it once printed."
+                <TextBlock Text="Select a file, check the print options, then click Print. The customer's choices are filled in for you. Delete the file once printed."
                            FontSize="12" FontWeight="Normal" Foreground="#5A6774" TextWrapping="Wrap" Margin="0,2,0,8" />
                 <DataGrid x:Name="InboxGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
                           HeadersVisibility="Column" MinHeight="90" MaxHeight="220" FontWeight="Normal"
@@ -503,7 +503,43 @@
                     <DataGridTextColumn Header="Note" Binding="{Binding Notes}" Width="*" />
                   </DataGrid.Columns>
                 </DataGrid>
+                <WrapPanel Margin="0,10,0,0">
+                  <StackPanel Width="260" Margin="0,0,10,8">
+                    <TextBlock Text="Printer" FontSize="12" Foreground="#495057" Margin="0,0,0,2" />
+                    <ComboBox x:Name="PrinterBox" DisplayMemberPath="DisplayName" SelectionChanged="PrinterBox_SelectionChanged" />
+                  </StackPanel>
+                  <StackPanel Width="60" Margin="0,0,10,8">
+                    <TextBlock Text="Copies" FontSize="12" Foreground="#495057" Margin="0,0,0,2" />
+                    <TextBox x:Name="CopiesBox" Text="1" Padding="4,2" />
+                  </StackPanel>
+                  <StackPanel Width="120" Margin="0,0,10,8">
+                    <TextBlock Text="Colour" FontSize="12" Foreground="#495057" Margin="0,0,0,2" />
+                    <ComboBox x:Name="ColourBox" SelectedIndex="0"><ComboBoxItem Content="Black &amp; white" Tag="bw" /><ComboBoxItem Content="Colour" Tag="colour" /></ComboBox>
+                  </StackPanel>
+                  <StackPanel Width="150" Margin="0,0,10,8">
+                    <TextBlock Text="Sides" FontSize="12" Foreground="#495057" Margin="0,0,0,2" />
+                    <ComboBox x:Name="SidesBox" SelectedIndex="0"><ComboBoxItem Content="Single-sided" Tag="simplex" /><ComboBoxItem Content="Double (long edge)" Tag="duplex" /><ComboBoxItem Content="Double (short edge)" Tag="duplex_short" /></ComboBox>
+                  </StackPanel>
+                  <StackPanel Width="110" Margin="0,0,10,8">
+                    <TextBlock Text="Paper" FontSize="12" Foreground="#495057" Margin="0,0,0,2" />
+                    <ComboBox x:Name="PaperBox" />
+                  </StackPanel>
+                  <StackPanel Width="100" Margin="0,0,10,8">
+                    <TextBlock Text="Orientation" FontSize="12" Foreground="#495057" Margin="0,0,0,2" />
+                    <ComboBox x:Name="OrientationBox" SelectedIndex="0"><ComboBoxItem Content="Portrait" Tag="portrait" /><ComboBoxItem Content="Landscape" Tag="landscape" /></ComboBox>
+                  </StackPanel>
+                  <StackPanel Width="130" Margin="0,0,10,8">
+                    <TextBlock Text="Size" FontSize="12" Foreground="#495057" Margin="0,0,0,2" />
+                    <ComboBox x:Name="ScalingBox" SelectedIndex="0"><ComboBoxItem Content="Fit to page" Tag="fit" /><ComboBoxItem Content="Actual size" Tag="actual" /><ComboBoxItem Content="Shrink if too big" Tag="shrink" /></ComboBox>
+                  </StackPanel>
+                  <StackPanel Width="120" Margin="0,0,10,8">
+                    <TextBlock Text="Pages (e.g. 1-3,5)" FontSize="12" Foreground="#495057" Margin="0,0,0,2" />
+                    <TextBox x:Name="PagesBox" Text="all" Padding="4,2" />
+                  </StackPanel>
+                </WrapPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                  <Button x:Name="PrintInboxFileButton" Content="Print" Padding="18,4" Margin="0,0,8,0" Background="#0F5C52" Foreground="White" BorderThickness="0" IsEnabled="False" Click="PrintInboxFileButton_Click" />
+                  <Button x:Name="RefreshPrintersButton" Content="Refresh Printers" Padding="10,4" Margin="0,0,8,0" Click="RefreshPrintersButton_Click" />
                   <Button x:Name="OpenInboxFileButton" Content="Open" Padding="14,4" Margin="0,0,8,0" IsEnabled="False" Click="OpenInboxFileButton_Click" />
                   <Button x:Name="DeleteInboxFileButton" Content="Delete" Padding="14,4" IsEnabled="False" Click="DeleteInboxFileButton_Click" />
                 </StackPanel>
