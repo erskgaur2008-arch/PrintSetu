@@ -104,6 +104,22 @@ public sealed class LocalServiceIpcClient
     public Task<IpcResponse> PollRemoteRelayNowAsync(CancellationToken cancellationToken = default) =>
         SendAsync(IpcCommands.PollRemoteRelayNow, payloadJson: null, cancellationToken, timeoutOverride: TimeSpan.FromSeconds(20));
 
+    public Task<IpcResponse> ListRemoteInboxAsync(CancellationToken cancellationToken = default) =>
+        SendAsync(IpcCommands.ListRemoteInbox, payloadJson: null, cancellationToken);
+
+    public Task<IpcResponse> GetRemoteInboxFileAsync(string id, CancellationToken cancellationToken = default) =>
+        SendAsync(
+            IpcCommands.GetRemoteInboxFile,
+            JsonSerializer.Serialize(new RemoteInboxFileRequest(id), JsonOptions),
+            cancellationToken,
+            timeoutOverride: TimeSpan.FromSeconds(20));
+
+    public Task<IpcResponse> DeleteRemoteInboxFileAsync(string id, CancellationToken cancellationToken = default) =>
+        SendAsync(
+            IpcCommands.DeleteRemoteInboxFile,
+            JsonSerializer.Serialize(new RemoteInboxFileRequest(id), JsonOptions),
+            cancellationToken);
+
     public static T? DeserializePayload<T>(IpcResponse response)
     {
         if (!response.Ok || string.IsNullOrWhiteSpace(response.PayloadJson))
@@ -123,17 +139,8 @@ public sealed class LocalServiceIpcClient
         using CancellationTokenSource timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(timeoutOverride ?? _timeout);
 
-        PipeOptions options = OperatingSystem.IsWindows()
-            ? PipeOptions.Asynchronous
-            : PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly;
-
-        await using NamedPipeClientStream client = new(
-            serverName: ".",
-            pipeName: _pipeName,
-            direction: PipeDirection.InOut,
-            options: options);
-
-        await client.ConnectAsync(timeoutCts.Token).ConfigureAwait(false);
+        await using NamedPipeClientStream client =
+            await LocalPipeConnector.ConnectAsync(_pipeName, timeoutCts.Token).ConfigureAwait(false);
 
         IpcRequest request = new(
             ProtocolVersion: IpcCommands.CurrentProtocolVersion,

@@ -50,4 +50,7 @@ public static class IpcCommands
     public const string EnableRemoteRelay = "enable_remote_relay";
     public const string DisableRemoteRelay = "disable_remote_relay";
     public const string PollRemoteRelayNow = "poll_remote_relay_now";
+    public const string ListRemoteInbox = "list_remote_inbox";
+    public const string GetRemoteInboxFile = "get_remote_inbox_file";
+    public const string DeleteRemoteInboxFile = "delete_remote_inbox_file";
 }

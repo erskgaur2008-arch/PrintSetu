@@ -94,6 +94,7 @@ builder.Services.AddHttpClient<PrintSetu.LocalService.Cloud.CloudDashboardSyncCl
 });
 builder.Services.AddHostedService<PrintSetu.LocalService.Cloud.CloudDashboardSyncHostedService>();
 builder.Services.AddSingleton(relayConfigStore);
+builder.Services.AddSingleton(new PrintSetu.LocalService.Remote.RemoteInboxStore(relayConfigStore.InboxDirectory));
 builder.Services.AddHttpClient<PrintSetu.LocalService.Remote.HttpRemoteRelayClient>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(15);

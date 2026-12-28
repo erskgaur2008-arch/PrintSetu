@@ -59,3 +59,18 @@ public sealed record RemoteRelayStatusSnapshot(
     string? LastPollAtIso,
     string? LastError,
     string Message);
+
+/// <summary>A file received over the relay and waiting in the shop PC's inbox.</summary>
+public sealed record RemoteInboxItem(
+    string Id,
+    string FileName,
+    long SizeBytes,
+    int Copies,
+    string ColorMode,
+    string Duplex,
+    string? Notes,
+    string ReceivedAtUtc);
+
+public sealed record RemoteInboxFileRequest(string Id);
+
+public sealed record RemoteInboxFileContent(string Id, string FileName, string FileBase64);

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <UseWPF>true</UseWPF>
     <RootNamespace>PrintSetu.Desktop</RootNamespace>
     <AssemblyName>PrintSetu.Desktop</AssemblyName>
@@ -16,5 +16,7 @@
   <ItemGroup>
     <ProjectReference Include="..\PrintSetu.Contracts\PrintSetu.Contracts.csproj" />
     <ProjectReference Include="..\PrintSetu.Core\PrintSetu.Core.csproj" />
+    <ProjectReference Include="..\PrintSetu.Printing\PrintSetu.Printing.csproj" />
+    <ProjectReference Include="..\PrintSetu.Printing.Windows\PrintSetu.Printing.Windows.csproj" />
   </ItemGroup>
 </Project>
