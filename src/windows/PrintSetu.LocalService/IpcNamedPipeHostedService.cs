@@ -7,7 +7,8 @@ namespace PrintSetu.LocalService;
 
 /// <summary>
 /// Hosts the local Named Pipe IPC listener used by PrintSetu.Desktop.
-/// On Windows, applies explicit ACLs restricting access to the current user and local Administrators.
+/// On Windows, applies explicit ACLs restricting access to the service account and local Administrators (full control),
+/// plus interactively signed-in users (read/write only) so the unelevated desktop app can connect.
 /// </summary>
 public sealed partial class IpcNamedPipeHostedService : BackgroundService
 {
@@ -152,6 +153,15 @@ public sealed partial class IpcNamedPipeHostedService : BackgroundService
             security.AddAccessRule(new PipeAccessRule(
                 admins,
                 PipeAccessRights.FullControl,
+                AccessControlType.Allow));
+
+            // The service runs under its own virtual account, and UAC strips the Administrators
+            // group from unelevated processes, so the desktop app needs its own rule.
+            // CreateNewInstance is deliberately withheld: it would let a user process serve this pipe.
+            SecurityIdentifier interactive = new(WellKnownSidType.InteractiveSid, null);
+            security.AddAccessRule(new PipeAccessRule(
+                interactive,
+                PipeAccessRights.ReadWrite | PipeAccessRights.Synchronize,
                 AccessControlType.Allow));
 
             return NamedPipeServerStreamAcl.Create(

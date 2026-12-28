@@ -123,17 +123,8 @@ public sealed class LocalServiceIpcClient
         using CancellationTokenSource timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(timeoutOverride ?? _timeout);
 
-        PipeOptions options = OperatingSystem.IsWindows()
-            ? PipeOptions.Asynchronous
-            : PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly;
-
-        await using NamedPipeClientStream client = new(
-            serverName: ".",
-            pipeName: _pipeName,
-            direction: PipeDirection.InOut,
-            options: options);
-
-        await client.ConnectAsync(timeoutCts.Token).ConfigureAwait(false);
+        await using NamedPipeClientStream client =
+            await LocalPipeConnector.ConnectAsync(_pipeName, timeoutCts.Token).ConfigureAwait(false);
 
         IpcRequest request = new(
             ProtocolVersion: IpcCommands.CurrentProtocolVersion,
