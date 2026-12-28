@@ -105,7 +105,7 @@ public partial class MainWindow
             PrinterBox.ItemsSource = printers;
             PrinterBox.SelectedItem = printers.FirstOrDefault(p => p.SystemName == current)
                 ?? printers.FirstOrDefault(p => p.IsDefault)
-                ?? printers.FirstOrDefault();
+                ?? (printers.Count > 0 ? printers[0] : null);
             if (printers.Count == 0)
             {
                 InboxMessageText.Text = "No printers found. Add a printer in Windows, then click Refresh Printers.";
@@ -124,7 +124,7 @@ public partial class MainWindow
         PaperBox.ItemsSource = papers;
         PaperBox.SelectedItem = papers.FirstOrDefault(p => p == current)
             ?? papers.FirstOrDefault(p => VendorPrinterProfileResolver.NormalizePaperSize(p) == "A4")
-            ?? papers.FirstOrDefault();
+            ?? (papers.Count > 0 ? papers[0] : null);
     }
 
     private static string SelectedTag(ComboBox box) => (string)((ComboBoxItem)box.SelectedItem).Tag;
