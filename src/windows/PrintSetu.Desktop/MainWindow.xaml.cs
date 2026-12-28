@@ -130,6 +130,8 @@ public partial class MainWindow : Window
                 RenderRelaySnapshot(relaySnapshot, fillInputs: loadSettingsIntoForm, fallbackShopId: syncSnapshot?.ShopId ?? licenseSnapshot?.ShopId);
             }
 
+            await RefreshInboxAsync();
+
             FooterText.Text = $"Last refreshed at {DateTime.Now:HH:mm:ss} • Named Pipe IPC only — zero unauthenticated LAN exposure.";
         }
         catch (Exception ex)

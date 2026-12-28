@@ -29,6 +29,7 @@ public sealed partial class IpcCommandDispatcher
     private readonly PcSyncStore? _pcSyncStore;
     private readonly CloudDashboardSyncClient? _pcSyncClient;
     private readonly HttpRemoteRelayClient? _remoteRelayClient;
+    private readonly RemoteInboxStore? _remoteInbox;
 
     public IpcCommandDispatcher(
         LocalServiceState state,
@@ -39,7 +40,8 @@ public sealed partial class IpcCommandDispatcher
         ILogger<IpcCommandDispatcher> logger,
         PcSyncStore? pcSyncStore = null,
         CloudDashboardSyncClient? pcSyncClient = null,
-        IRemoteRelayClient? remoteRelayClient = null)
+        IRemoteRelayClient? remoteRelayClient = null,
+        RemoteInboxStore? remoteInbox = null)
     {
         _state = state;
         _diagnostics = diagnostics;
@@ -50,6 +52,7 @@ public sealed partial class IpcCommandDispatcher
         _pcSyncStore = pcSyncStore;
         _pcSyncClient = pcSyncClient;
         _remoteRelayClient = remoteRelayClient as HttpRemoteRelayClient;
+        _remoteInbox = remoteInbox;
     }
 
     public async Task<IpcResponse> HandleRawLineAsync(string rawLine, CancellationToken cancellationToken)
@@ -130,6 +133,11 @@ public sealed partial class IpcCommandDispatcher
                     : ErrorResponse(request.RequestId, "relay_unavailable", "Remote relay client is not configured."),
                 IpcCommands.PollRemoteRelayNow => await HandlePollRemoteRelayNowAsync(request, cancellationToken)
                     .ConfigureAwait(false),
+                IpcCommands.ListRemoteInbox => _remoteInbox is not null
+                    ? OkResponse(request.RequestId, _remoteInbox.List())
+                    : ErrorResponse(request.RequestId, "inbox_unavailable", "Received files are not configured."),
+                IpcCommands.GetRemoteInboxFile => HandleRemoteInboxFile(request, delete: false),
+                IpcCommands.DeleteRemoteInboxFile => HandleRemoteInboxFile(request, delete: true),
                 _ => ErrorResponse(request.RequestId, "unknown_command", $"Unknown IPC command '{request.Command}'."),
             };
         }
@@ -396,6 +404,43 @@ public sealed partial class IpcCommandDispatcher
 
     public static string SerializeResponse(IpcResponse response) =>
         JsonSerializer.Serialize(response, JsonOptions);
+
+    private IpcResponse HandleRemoteInboxFile(IpcRequest request, bool delete)
+    {
+        if (_remoteInbox is null)
+        {
+            return ErrorResponse(request.RequestId, "inbox_unavailable", "Received files are not configured.");
+        }
+
+        RemoteInboxFileRequest? req = null;
+        try
+        {
+            req = string.IsNullOrWhiteSpace(request.PayloadJson)
+                ? null
+                : JsonSerializer.Deserialize<RemoteInboxFileRequest>(request.PayloadJson, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            // Reported as invalid_payload below.
+        }
+
+        if (req is null || string.IsNullOrWhiteSpace(req.Id))
+        {
+            return ErrorResponse(request.RequestId, "invalid_payload", "A received file id is required.");
+        }
+
+        if (delete)
+        {
+            return _remoteInbox.Delete(req.Id)
+                ? OkResponse(request.RequestId, _remoteInbox.List())
+                : ErrorResponse(request.RequestId, "not_found", "That received file no longer exists.");
+        }
+
+        RemoteInboxFileContent? content = _remoteInbox.Read(req.Id);
+        return content is not null
+            ? OkResponse(request.RequestId, content)
+            : ErrorResponse(request.RequestId, "not_found", "The file is missing or is not a valid PDF or image.");
+    }
 
     private static IpcResponse OkResponse<T>(string requestId, T payload) =>
         new(

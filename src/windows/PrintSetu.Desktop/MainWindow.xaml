@@ -474,14 +474,42 @@
       </TabItem>
 
       <!-- Tab 5: 4G/5G E2EE Remote Relay -->
-      <TabItem Header="  4G/5G Relay  " FontWeight="SemiBold">
+      <TabItem x:Name="RelayTabItem" Header="  4G/5G Relay  " FontWeight="SemiBold">
         <ScrollViewer Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
           <Grid>
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto" />
               <RowDefinition Height="14" />
               <RowDefinition Height="Auto" />
+              <RowDefinition Height="14" />
+              <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
+
+            <!-- Received Files Card -->
+            <Border Grid.Row="2" Background="White" BorderBrush="#DDE2E7" BorderThickness="1" CornerRadius="6" Padding="16">
+              <StackPanel>
+                <TextBlock Text="Received Files" FontSize="15" FontWeight="SemiBold" Foreground="#17212B" />
+                <TextBlock Text="Select a file, click Open, then press Ctrl+P and set the copies, colour and sides shown here. Delete it once printed."
+                           FontSize="12" FontWeight="Normal" Foreground="#5A6774" TextWrapping="Wrap" Margin="0,2,0,8" />
+                <DataGrid x:Name="InboxGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
+                          HeadersVisibility="Column" MinHeight="90" MaxHeight="220" FontWeight="Normal"
+                          SelectionChanged="InboxGrid_SelectionChanged">
+                  <DataGrid.Columns>
+                    <DataGridTextColumn Header="Received" Binding="{Binding Received}" Width="130" />
+                    <DataGridTextColumn Header="File" Binding="{Binding FileName}" Width="*" />
+                    <DataGridTextColumn Header="Copies" Binding="{Binding Copies}" Width="60" />
+                    <DataGridTextColumn Header="Colour" Binding="{Binding Colour}" Width="90" />
+                    <DataGridTextColumn Header="Sides" Binding="{Binding Sides}" Width="100" />
+                    <DataGridTextColumn Header="Note" Binding="{Binding Notes}" Width="*" />
+                  </DataGrid.Columns>
+                </DataGrid>
+                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                  <Button x:Name="OpenInboxFileButton" Content="Open" Padding="14,4" Margin="0,0,8,0" IsEnabled="False" Click="OpenInboxFileButton_Click" />
+                  <Button x:Name="DeleteInboxFileButton" Content="Delete" Padding="14,4" IsEnabled="False" Click="DeleteInboxFileButton_Click" />
+                </StackPanel>
+                <TextBlock x:Name="InboxMessageText" Margin="0,8,0,0" FontSize="12" FontWeight="Normal" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
 
             <!-- Status Card -->
             <Border Grid.Row="0" Background="White" BorderBrush="#DDE2E7" BorderThickness="1" CornerRadius="6" Padding="16">
@@ -497,7 +525,7 @@
                   </StackPanel>
                 </DockPanel>
 
-                <TextBlock Text="Lets customers send end-to-end encrypted files over 4G/5G without port forwarding. Files are encrypted in the customer's browser and decrypted only on this PC into remote-inbox/."
+                <TextBlock Text="Lets customers send end-to-end encrypted files over 4G/5G without port forwarding. Files are encrypted in the customer's browser and decrypted only on this PC. They appear under Received Files below."
                            FontSize="12" FontWeight="Normal" Foreground="#5A6774" TextWrapping="Wrap" Margin="0,0,0,10" />
 
                 <Grid>
@@ -539,7 +567,7 @@
             </Border>
 
             <!-- One-Click Setup Card -->
-            <Border Grid.Row="2" Background="White" BorderBrush="#DDE2E7" BorderThickness="1" CornerRadius="6" Padding="16">
+            <Border Grid.Row="4" Background="White" BorderBrush="#DDE2E7" BorderThickness="1" CornerRadius="6" Padding="16">
               <StackPanel MaxWidth="560" HorizontalAlignment="Left">
                 <TextBlock Text="One-Click Enable 4G/5G Relay" FontSize="15" FontWeight="SemiBold" Foreground="#17212B" />
                 <TextBlock Text="Generate a Shop Token in Super Admin (Shops → 4G/5G), paste it below, and click Enable. PrintSetu automatically creates your ECDH P-256 keypair locally, registers only the public key, and starts encrypted polling."
