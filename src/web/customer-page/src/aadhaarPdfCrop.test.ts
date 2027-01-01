@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_AADHAAR_RATIOS,
+  detectAadhaarCardsFromRgba,
+} from './aadhaarPdfCrop';
+
+function makeSyntheticEAadhaar(width = 1224, height = 1584, options: {
+  includeBorders?: boolean;
+  includeCutLine?: boolean;
+  includeRedBand?: boolean;
+  includeDecoyDashRow?: boolean;
+} = {}): Uint8ClampedArray {
+  const {
+    includeBorders = true,
+    includeCutLine = true,
+    includeRedBand = true,
+    includeDecoyDashRow = true,
+  } = options;
+  const data = new Uint8ClampedArray(width * height * 4);
+  data.fill(255); // white background
+
+  const setPx = (x: number, y: number, r: number, g: number, b: number) => {
+    if (x < 0 || y < 0 || x >= width || y >= height) return;
+    const i = (y * width + x) * 4;
+    data[i] = r;
+    data[i + 1] = g;
+    data[i + 2] = b;
+    data[i + 3] = 255;
+  };
+
+  const outerLeft = Math.round(width * DEFAULT_AADHAAR_RATIOS.outerLeft);
+  const innerLeft = Math.round(width * DEFAULT_AADHAAR_RATIOS.innerLeft);
+  const innerRight = Math.round(width * DEFAULT_AADHAAR_RATIOS.innerRight);
+  const outerRight = Math.round(width * DEFAULT_AADHAAR_RATIOS.outerRight);
+  const topY = Math.round(height * 0.136);
+  const cutY = Math.round(height * DEFAULT_AADHAAR_RATIOS.cutLineY);
+  const bottomY = Math.round(height * DEFAULT_AADHAAR_RATIOS.outerBottomY);
+
+  if (includeBorders) {
+    for (const vx of [outerLeft, innerLeft, innerRight, outerRight]) {
+      for (let y = topY; y <= bottomY; y++) {
+        setPx(vx, y, 30, 30, 30);
+        setPx(vx + 1, y, 30, 30, 30);
+      }
+    }
+    for (let x = outerLeft; x <= outerRight; x++) {
+      setPx(x, topY, 30, 30, 30);
+      setPx(x, bottomY, 30, 30, 30);
+      setPx(x, bottomY - 1, 30, 30, 30);
+    }
+    // Decoy vertical border from upper-letter Information box (must NOT shift back.x)
+    const decoyV = Math.round(width * 0.538);
+    for (let y = topY; y <= Math.round(height * 0.68); y++) {
+      setPx(decoyV, y, 40, 40, 40);
+    }
+  }
+
+  if (includeCutLine) {
+    for (let x = outerLeft; x <= outerRight; x++) {
+      if (Math.floor((x - outerLeft) / 6) % 2 === 0) {
+        setPx(x, cutY, 40, 40, 40);
+      }
+    }
+  }
+
+  if (includeDecoyDashRow) {
+    // Simulated dense text row slightly below cutY (should NOT beat the real cut line!)
+    const decoyY = Math.round(height * 0.748);
+    for (let x = outerLeft + 20; x <= outerRight - 20; x++) {
+      if (Math.floor(x / 5) % 4 === 0) {
+        setPx(x, decoyY, 50, 50, 50);
+      }
+    }
+  }
+
+  if (includeRedBand) {
+    const redY = Math.round(height * 0.9091);
+    for (let y = redY - 2; y <= redY + 2; y++) {
+      for (let x = outerLeft + 4; x <= innerLeft - 4; x++) setPx(x, y, 220, 30, 30);
+      for (let x = innerRight + 4; x <= outerRight - 4; x++) setPx(x, y, 220, 30, 30);
+    }
+  }
+
+  return data;
+}
+
+describe('aadhaarPdfCrop detector', () => {
+  it('detects exact Front and Back e-Aadhaar cards from borders + dashed cut line despite decoy text row', () => {
+    const data = makeSyntheticEAadhaar(1224, 1584);
+    const res = detectAadhaarCardsFromRgba(data, 1224, 1584);
+    expect(res).not.toBeNull();
+    expect(res!.method).toBe('borders_and_cutline');
+    expect(Math.abs(res!.cutLineY - 1144)).toBeLessThanOrEqual(4);
+    expect(Math.abs(res!.outerBottomY - 1468)).toBeLessThanOrEqual(4);
+    expect(res!.front.width).toBeGreaterThan(490);
+    expect(res!.front.width).toBeLessThan(510);
+    expect(res!.back.width).toBeGreaterThan(490);
+    expect(res!.back.width).toBeLessThan(510);
+    // Both cards closely match ISO ID-1 aspect ratio (1.5858)
+    const frontAspect = res!.front.width / res!.front.height;
+    const backAspect = res!.back.width / res!.back.height;
+    expect(frontAspect).toBeGreaterThan(1.48);
+    expect(frontAspect).toBeLessThan(1.66);
+    expect(backAspect).toBeGreaterThan(1.48);
+    expect(backAspect).toBeLessThan(1.66);
+    expect(res!.confidence).toBeGreaterThan(0.9);
+  });
+
+  it('falls back cleanly to UIDAI red bottom band when outer borders are missing', () => {
+    const data = makeSyntheticEAadhaar(1224, 1584, {
+      includeBorders: false,
+      includeCutLine: false,
+      includeDecoyDashRow: false,
+      includeRedBand: true,
+    });
+    const res = detectAadhaarCardsFromRgba(data, 1224, 1584);
+    expect(res).not.toBeNull();
+    expect(res!.method).toBe('red_band_fallback');
+    expect(res!.front.height).toBeGreaterThan(280);
+    expect(res!.back.height).toBeGreaterThan(280);
+  });
+
+  it('returns null for blank/non-Aadhaar pages', () => {
+    const blank = new Uint8ClampedArray(800 * 1100 * 4).fill(255);
+    expect(detectAadhaarCardsFromRgba(blank, 800, 1100)).toBeNull();
+  });
+});
