@@ -275,10 +275,6 @@ export function SignatureTool() {
 
   return (
     <div className="tool-panel">
-      <p className="muted">
-        Auto-crop a handwritten signature, remove paper shadows, deepen ink, and compress to exact KB (<strong>SSC, UPSC, IBPS, PAN</strong>) — 100% private in your browser.
-      </p>
-
       {error && (
         <div className="alert alert-error" role="alert">
           {error}
@@ -354,7 +350,7 @@ export function SignatureTool() {
             onChange={(e) => void handleFile(e.target.files?.[0] ?? null)}
           />
           <span className="upload-title">Tap to upload signature photo</span>
-          <span className="upload-hint">Auto-crops ink, cleans shadows &amp; compresses to 10–50 KB</span>
+          <span className="upload-hint">JPG, PNG, or WebP</span>
         </label>
       )}
 

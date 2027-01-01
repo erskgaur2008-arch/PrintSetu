@@ -651,7 +651,7 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
             onChange={(e) => void loadSide(side, e.target.files?.[0] ?? null)}
           />
           <span className="upload-title">+ Upload {side === 'front' ? 'Front' : 'Back'}</span>
-          <span className="upload-hint">Auto-detect + edge snap</span>
+          <span className="upload-hint">JPG or PNG</span>
         </label>
       ) : (
         <div className="id-slot-filled">
@@ -712,11 +712,6 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
 
   return (
     <div className="tool-panel">
-      <p className="muted">
-        Automatically crops, rotates, and straightens card photos. Prints starting from the{' '}
-        <strong>top centre</strong> of an A4 sheet.
-      </p>
-
       {localError && (
         <div className="alert alert-error" role="alert">
           {localError}
@@ -742,9 +737,9 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <div>
-            <div style={{ fontWeight: 700, fontSize: 14 }}>Option 1: PDF Auto-Crop (e-Aadhaar / e-PAN / Voter ID e-EPIC)</div>
+            <div style={{ fontWeight: 700, fontSize: 14 }}>1. Import ID PDF</div>
             <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
-              Extracts Front &amp; Back from UIDAI e-Aadhaar, NSDL/Protean &amp; UTIITSL e-PAN, ECI e-EPIC Voter ID, or 2-page ID PDFs — privately in your browser (never uploaded).
+              e-Aadhaar, e-PAN, Voter ID (e-EPIC)
             </div>
           </div>
           <label
@@ -766,12 +761,11 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
         </div>
 
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }} role="group" aria-label="PDF document type">
-          <span className="muted" style={{ fontSize: 12, marginRight: 2 }}>Document:</span>
           {([
             { id: 'auto', label: 'Auto-Detect' },
             { id: 'aadhaar', label: 'e-Aadhaar' },
             { id: 'epan', label: 'e-PAN' },
-            { id: 'evoter', label: 'Voter ID / e-EPIC' },
+            { id: 'evoter', label: 'Voter ID' },
           ] as const).map((opt) => (
             <button
               key={opt.id}
@@ -797,7 +791,7 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
               type="password"
               value={pdfPassword}
               onChange={(e) => setPdfPassword(e.target.value)}
-              placeholder="e-Aadhaar: ABCD1996 • e-PAN: DDMMYYYY"
+              placeholder="Enter PDF password"
               aria-label="ID PDF password"
               style={{ flex: 1, minWidth: 200, padding: '6px 10px', borderRadius: 6, border: '1px solid #cbd5e1' }}
               required
@@ -831,15 +825,10 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
           gap: 10,
         }}
       >
-        <div>
-          <div style={{ fontWeight: 700, fontSize: 14 }}>Option 2: Photo / Image Upload (Front &amp; Back — JPG / PNG)</div>
-          <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
-            Auto-detects, crops &amp; straightens tilted landscape or portrait card photos on any background (Aadhaar, PAN, Voter ID, DL). You can also tweak any corner manually.
-          </div>
-        </div>
+        <div style={{ fontWeight: 700, fontSize: 14 }}>2. Upload Card Photos</div>
         <div className="field-grid">
-          {renderSlot('front', '1. Front Side', front, frontBase, frontInputRef)}
-          {renderSlot('back', '2. Back Side', back, backBase, backInputRef)}
+          {renderSlot('front', 'Front Side', front, frontBase, frontInputRef)}
+          {renderSlot('back', 'Back Side', back, backBase, backInputRef)}
         </div>
       </div>
 
@@ -1055,7 +1044,7 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
             checked={enhanceScan}
             onChange={(e) => setEnhanceScan(e.target.checked)}
           />
-          <span>Auto-brighten &amp; clarify card (keeps faces clear)</span>
+          <span>Auto-brighten &amp; clarify</span>
         </label>
         {grayscale && (
           <label className="check-row">
@@ -1065,12 +1054,12 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
               checked={whiteBgScan}
               onChange={(e) => setWhiteBgScan(e.target.checked)}
             />
-            <span>High-contrast white background (best for text-only cards)</span>
+            <span>High-contrast white background</span>
           </label>
         )}
         <label className="check-row">
           <input type="checkbox" checked={showBorder} onChange={(e) => setShowBorder(e.target.checked)} />
-          <span>Draw subtle border around front &amp; back card boxes</span>
+          <span>Show card border</span>
         </label>
       </div>
 
@@ -1081,8 +1070,7 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
           aria-label={`A4 ID card front and back layout preview (${cardOrientation}, ${verticalAlign === 'top' ? 'top centre' : 'middle'})`}
         />
         <div className="preview-caption tabular">
-          A4 Sheet • {cardOrientation === 'portrait' ? 'Portrait Side-by-Side' : 'Landscape Stacked'} •{' '}
-          {verticalAlign === 'top' ? 'Top Centre (12 mm margin)' : 'Middle'} • {cardSizeLabel} (300 DPI)
+          A4 • {verticalAlign === 'top' ? 'Top Centre' : 'Middle'} • {cardSizeLabel}
         </div>
       </div>
 

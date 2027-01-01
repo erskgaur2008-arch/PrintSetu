@@ -450,12 +450,7 @@ export function App() {
 
       {IS_STATIC_PREVIEW && !getRelayParamsFromSearch(window.location.search) && (
         <div className="alert alert-warning" role="status" style={{ fontSize: 13 }}>
-          <strong>Public Static Preview (GitHub Pages):</strong> No shop PC is connected yet, so files stay in
-          your browser and quotes/orders are simulated. Live printing works on shop Wi-Fi or via an outbound{' '}
-          <code>wss://</code> relay.{' '}
-          <a href="./site/" style={{ color: 'inherit', fontWeight: 700, textDecoration: 'underline' }}>
-            Open Shop Website &amp; QR Standee →
-          </a>
+          <strong>Preview mode:</strong> No shop PC is connected. Files stay on your device.
         </div>
       )}
 
@@ -672,7 +667,7 @@ export function App() {
                 disabled={busy}
               />
               <span className="upload-title">Tap to choose PDF or photo</span>
-              <span className="upload-hint">PDF, JPG, JPEG, or PNG • Max 25 MB • No login required</span>
+              <span className="upload-hint">PDF, JPG, or PNG • Max 25 MB</span>
               {uploadProgress !== null && (
                 <div className="progress-track" aria-label={`Upload progress ${uploadProgress}%`}>
                   <div className="progress-fill" style={{ width: `${uploadProgress}%` }} />
@@ -882,7 +877,7 @@ export function App() {
                   </span>
                 </div>
                 <span className="estimate-note">
-                  Estimate only — the shop print server calculates the final authoritative quote.
+                  Final total confirmed at quote step.
                 </span>
               </div>
 
@@ -1041,8 +1036,8 @@ export function App() {
 
       <footer className="privacy-footer">
         {IS_STATIC_PREVIEW
-          ? 'No registration required. In this public static preview, selected files never leave your browser and no jobs are sent to a printer.'
-          : 'No registration required. Files are processed locally at the shop and automatically deleted after completion per shop retention policy.'}
+          ? 'Files stay on your device in preview mode.'
+          : 'Files are deleted after printing.'}
       </footer>
     </main>
   );
