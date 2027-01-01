@@ -2,10 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildDefaultAadhaarResult,
   buildDefaultEPanResult,
+  buildDefaultEVoterResult,
   cropCanvasToDataUrl,
   detectIdCardsFromPdfRgba,
   PdfPasswordRequiredError,
   renderPdfFirstPageToCanvas,
+  renderPdfPageToCanvas,
   type PdfDocumentMode,
 } from './aadhaarPdfCrop';
 import { autoEnhanceCanvas, detectIdCardQuad, type CardOrientation } from './idCardDetector';
@@ -491,11 +493,63 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
       if (!ctx) throw new Error('Could not read rendered PDF page.');
       const rgba = ctx.getImageData(0, 0, rendered.width, rendered.height).data;
       const detected = detectIdCardsFromPdfRgba(rgba, rendered.width, rendered.height, mode);
+
+      // Handle 2-page ID PDFs (e.g. Voter Card / DigiLocker PDF: Page 1 = Front, Page 2 = Back)
+      if (!detected && rendered.pageCount >= 2) {
+        const page2 = await renderPdfPageToCanvas(file, 2, password);
+        const frontDataUrl = rendered.canvas.toDataURL('image/png');
+        const backDataUrl = page2.canvas.toDataURL('image/png');
+        const [frontImg, backImg] = await Promise.all([
+          loadImageElement(frontDataUrl),
+          loadImageElement(backDataUrl),
+        ]);
+        const frontDetect = detectForCanvas(imageToCanvas(frontImg, 0, 1200), 'auto');
+        const backDetect = detectForCanvas(imageToCanvas(backImg, 0, 1200), 'auto');
+
+        setPendingPdf(null);
+        setPdfPassword('');
+        setEditingSide(null);
+        setEnhanceScan(false);
+        setWhiteBgScan(false);
+        setAdjustments(DEFAULT_IMAGE_ADJUSTMENTS);
+
+        setFront((prev) => {
+          if (prev.url?.startsWith('blob:')) URL.revokeObjectURL(prev.url);
+          return {
+            url: null,
+            img: frontImg,
+            name: `${file.name} (Page 1 - Front)`,
+            rotationDeg: 0,
+            quad: frontDetect.quad,
+            detectStatus: frontDetect.status,
+            detectMethod: frontDetect.method,
+            detectMessage: frontDetect.message,
+          };
+        });
+        setBack((prev) => {
+          if (prev.url?.startsWith('blob:')) URL.revokeObjectURL(prev.url);
+          return {
+            url: null,
+            img: backImg,
+            name: `${file.name} (Page 2 - Back)`,
+            rotationDeg: 0,
+            quad: backDetect.quad,
+            detectStatus: backDetect.status,
+            detectMethod: backDetect.method,
+            detectMessage: backDetect.message,
+          };
+        });
+        setPdfStatus(`Imported 2-page PDF "${file.name}" (Page 1 → Front, Page 2 → Back).`);
+        return;
+      }
+
       const result =
         detected ??
         (mode === 'epan'
           ? buildDefaultEPanResult(rendered.width, rendered.height)
-          : buildDefaultAadhaarResult(rendered.width, rendered.height));
+          : mode === 'evoter'
+            ? buildDefaultEVoterResult(rendered.width, rendered.height)
+            : buildDefaultAadhaarResult(rendered.width, rendered.height));
 
       const frontUrl = cropCanvasToDataUrl(rendered.canvas, result.front);
       const backUrl = cropCanvasToDataUrl(rendered.canvas, result.back);
@@ -513,7 +567,12 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
       setWhiteBgScan(false);
       setAdjustments(DEFAULT_IMAGE_ADJUSTMENTS);
 
-      const docLabel = result.documentType === 'epan' ? 'e-PAN' : 'e-Aadhaar';
+      const docLabel =
+        result.documentType === 'epan'
+          ? 'e-PAN'
+          : result.documentType === 'evoter'
+            ? 'e-EPIC Voter ID'
+            : 'e-Aadhaar';
       const methodNote = detected
         ? detected.method === 'borders_and_cutline'
           ? 'Auto-cropped from e-Aadhaar PDF cut-line'
@@ -521,7 +580,11 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
             ? 'Auto-cropped via Aadhaar red strip (verify edges)'
             : detected.method === 'epan_tinted_cards'
               ? 'Auto-cropped from e-PAN card tint'
-              : 'Auto-cropped from e-PAN card borders'
+              : detected.method === 'epan_card_boxes'
+                ? 'Auto-cropped from e-PAN card borders'
+                : detected.method === 'evoter_card_boxes'
+                  ? 'Auto-cropped from e-EPIC Voter ID borders'
+                  : 'Auto-cropped from e-EPIC Voter ID card tint'
         : `Default ${docLabel} box applied — tweak with Adjust Corners if needed`;
 
       setFront((prev) => {
@@ -679,9 +742,9 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <div>
-            <div style={{ fontWeight: 700, fontSize: 14 }}>e-Aadhaar / e-PAN PDF Auto-Crop (Front + Back)</div>
+            <div style={{ fontWeight: 700, fontSize: 14 }}>e-Aadhaar / e-PAN / Voter ID (e-EPIC) PDF Auto-Crop</div>
             <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
-              Extracts Front &amp; Back from UIDAI e-Aadhaar, NSDL/Protean e-PAN, UTIITSL &amp; Instant e-PAN PDFs — privately in your browser (never uploaded).
+              Extracts Front &amp; Back from UIDAI e-Aadhaar, NSDL/Protean &amp; UTIITSL e-PAN, ECI e-EPIC Voter ID, or 2-page ID PDFs — privately in your browser (never uploaded).
             </div>
           </div>
           <label
@@ -708,6 +771,7 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
             { id: 'auto', label: 'Auto-Detect' },
             { id: 'aadhaar', label: 'e-Aadhaar' },
             { id: 'epan', label: 'e-PAN' },
+            { id: 'evoter', label: 'Voter ID / e-EPIC' },
           ] as const).map((opt) => (
             <button
               key={opt.id}
