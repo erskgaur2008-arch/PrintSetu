@@ -78,9 +78,9 @@ jobs:
           New-Item -ItemType Directory -Force -Path artifacts | Out-Null
           Push-Location build/windows
           try {
-            wix build PrintSetu.wxs -arch x64 -ext WixToolset.Util.wixext -d ProductVersion=0.2.3.0 -o ../../artifacts/PrintSetu-Setup-unsigned.msi
+            wix build PrintSetu.wxs -arch x64 -ext WixToolset.Util.wixext -d ProductVersion=0.2.5.0 -o ../../artifacts/PrintSetu-Setup-unsigned.msi
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            wix build PrintSetu.wxs -arch x64 -ext WixToolset.Util.wixext -d ProductVersion=0.2.4.0 -o ../../artifacts/PrintSetu-Setup-upgrade-test.msi
+            wix build PrintSetu.wxs -arch x64 -ext WixToolset.Util.wixext -d ProductVersion=0.2.6.0 -o ../../artifacts/PrintSetu-Setup-upgrade-test.msi
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           } finally {
             Pop-Location
