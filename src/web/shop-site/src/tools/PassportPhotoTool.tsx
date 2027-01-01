@@ -281,10 +281,6 @@ export function PassportPhotoTool({
 
   return (
     <div className="tool-panel">
-      <p className="muted">
-        Upload one clear photo and arrange print-ready 300-DPI copies automatically — passport, stamp, PAN, joint, wallet, 4R–8R, or custom size.
-      </p>
-
       {localError && (
         <div className="alert alert-error" role="alert">
           {localError}
@@ -301,7 +297,7 @@ export function PassportPhotoTool({
             onChange={(e) => void handleFileChange(e.target.files?.[0] ?? null)}
           />
           <span className="upload-title">Tap to choose photo</span>
-          <span className="upload-hint">JPG, JPEG, or PNG • AI cutout runs privately on your phone</span>
+          <span className="upload-hint">JPG or PNG</span>
         </label>
       ) : (
         <>
@@ -312,8 +308,7 @@ export function PassportPhotoTool({
               aria-label={`Photo print ${sheetSize} sheet preview showing ${effectiveCopies} photos`}
             />
             <div className="preview-caption tabular">
-              {sheetSpec.label} • {effectiveCopies} of {fullLayout.maxPhotoCount} photos • {layout.sheetWidthPx} ×{' '}
-              {layout.sheetHeightPx} px (300 DPI)
+              {sheetSpec.label} • {effectiveCopies} of {fullLayout.maxPhotoCount} photos
             </div>
           </div>
 

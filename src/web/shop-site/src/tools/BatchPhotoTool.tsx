@@ -249,10 +249,6 @@ export function BatchPhotoTool() {
 
   return (
     <div className="tool-panel">
-      <p className="muted">
-        Add <strong>Name &amp; Date of Click (DOP)</strong> to one or multiple exam/form photos at once, resize, and optionally compress to target KB — 100% private in your browser.
-      </p>
-
       {error && (
         <div className="alert alert-error" role="alert">
           {error}
@@ -278,7 +274,7 @@ export function BatchPhotoTool() {
         <span className="upload-title">
           {items.length === 0 ? 'Tap to select 1–20 photos' : '+ Add more photos'}
         </span>
-        <span className="upload-hint">JPG, PNG, or WebP • Bulk stamp Name &amp; Date of Photo</span>
+        <span className="upload-hint">JPG, PNG, or WebP</span>
       </label>
 
       <div className="control-card">

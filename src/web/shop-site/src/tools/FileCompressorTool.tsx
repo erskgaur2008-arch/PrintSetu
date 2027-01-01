@@ -248,10 +248,6 @@ export function FileCompressorTool() {
 
   return (
     <div className="tool-panel">
-      <p className="muted">
-        Compress <strong>JPG, JPEG, PNG, WebP, BMP, and scanned PDFs</strong> to your exact target KB locally — ideal for government forms, exam portals, and email attachments.
-      </p>
-
       {error && (
         <div className="alert alert-error" role="alert">
           {error}
@@ -270,9 +266,9 @@ export function FileCompressorTool() {
           }}
         />
         <span className="upload-title">
-          {entries.length === 0 ? 'Tap to choose files (JPG / PNG / WebP / PDF)' : '+ Add more files'}
+          {entries.length === 0 ? 'Tap to choose files' : '+ Add more files'}
         </span>
-        <span className="upload-hint">Up to 20 files at once • 100% private in-browser</span>
+        <span className="upload-hint">JPG, PNG, WebP, BMP, or PDF • Max 20 files</span>
       </label>
 
       <div className="control-card">
