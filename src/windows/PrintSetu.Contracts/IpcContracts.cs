@@ -46,4 +46,7 @@ public static class IpcCommands
     public const string LinkPcSync = "link_pc_sync";
     public const string SyncPcNow = "sync_pc_now";
     public const string UnlinkPcSync = "unlink_pc_sync";
+    public const string GetRemoteRelayStatus = "get_remote_relay_status";
+    public const string EnableRemoteRelay = "enable_remote_relay";
+    public const string DisableRemoteRelay = "disable_remote_relay";
 }

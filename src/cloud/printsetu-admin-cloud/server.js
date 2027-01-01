@@ -1558,6 +1558,155 @@ app.post('/api/v1/admin/shops/:shopId/credentials/revoke-sessions', requireGoogl
   }
 });
 
+// ─── One-Click 4G/5G E2EE Remote Relay Management (shared Firestore) ─────────
+const RELAY_PUBLIC_URL = process.env.PRINTSETU_RELAY_URL || 'https://printsetu-relay-556215778605.asia-east1.run.app';
+const CUSTOMER_QR_BASE_URL = 'https://erskgaur2008-arch.github.io/PrintSetu/';
+const RELAY_ID_RE = /^[a-zA-Z0-9_-]{3,80}$/;
+
+function resolveRelayShopId(shopDocId, shopData) {
+  const slug = sanitizeStr(shopData?.slug, 80);
+  if (slug && RELAY_ID_RE.test(slug)) return slug;
+  return shopDocId;
+}
+
+function sha256Hex(raw) {
+  return crypto.createHash('sha256').update(String(raw)).digest('hex');
+}
+
+app.get('/api/v1/admin/relay/shops', requireGoogleSuperAdmin, async (req, res) => {
+  try {
+    const uid = req.user.uid;
+    const shopsSnap = await db.collection('shops').where('ownerId', '==', uid).get();
+    const relaySnap = await db.collection('relay_shops').get();
+    const relayById = new Map();
+    for (const doc of relaySnap.docs) {
+      relayById.set(doc.id, doc.data());
+    }
+    const items = shopsSnap.docs.map((doc) => {
+      const s = doc.data();
+      const relayShopId = resolveRelayShopId(doc.id, s);
+      const r = relayById.get(relayShopId);
+      const enabled = Boolean(r?.enabled);
+      const hasPublicKey = Boolean(r?.publicKeySpkiBase64);
+      return {
+        shopId: doc.id,
+        relayShopId,
+        enabled,
+        hasPublicKey,
+        updatedAtIso: r?.updatedAtIso || null,
+        updatedBy: r?.updatedBy || null,
+        relayUrl: RELAY_PUBLIC_URL,
+        customerRelayUrl: `${CUSTOMER_QR_BASE_URL}?relay=${encodeURIComponent(relayShopId)}`,
+      };
+    });
+    return res.json({ relayUrl: RELAY_PUBLIC_URL, shops: items });
+  } catch (err) {
+    console.error('list relay shops error:', err);
+    return res.status(500).json({ error: 'Could not load 4G/5G relay status.' });
+  }
+});
+
+app.post('/api/v1/admin/shops/:shopId/relay/enable', requireGoogleSuperAdmin, async (req, res) => {
+  try {
+    const uid = req.user.uid;
+    const shopId = sanitizeStr(req.params.shopId, 80);
+    if (!ID_RE.test(shopId)) return res.status(400).json({ error: 'Invalid shop ID.' });
+
+    const shopSnap = await db.collection('shops').doc(shopId).get();
+    if (!shopSnap.exists) return res.status(404).json({ error: 'Shop not found.' });
+    const shop = shopSnap.data();
+    if (shop?.ownerId !== uid) return res.status(403).json({ error: 'Forbidden.' });
+
+    const relayShopId = resolveRelayShopId(shopId, shop);
+    if (!RELAY_ID_RE.test(relayShopId)) {
+      return res.status(400).json({ error: 'Shop slug/ID must be 3-80 URL-safe characters for 4G/5G relay.' });
+    }
+
+    const relayRef = db.collection('relay_shops').doc(relayShopId);
+    const existingSnap = await relayRef.get();
+    const existing = existingSnap.exists ? existingSnap.data() : null;
+    if (existing?.managedShopId && existing.managedShopId !== shopId) {
+      return res.status(409).json({ error: `Relay ID '${relayShopId}' is already assigned to another shop.` });
+    }
+
+    const relayToken = `PRLY_${crypto.randomBytes(24).toString('base64url')}`;
+    const updatedAtIso = new Date().toISOString();
+    const preservedPubKey = typeof existing?.publicKeySpkiBase64 === 'string' ? existing.publicKeySpkiBase64 : '';
+
+    await relayRef.set({
+      shopId: relayShopId,
+      managedShopId: shopId,
+      tokenHash: sha256Hex(relayToken),
+      publicKeySpkiBase64: preservedPubKey,
+      enabled: true,
+      updatedAtIso,
+      updatedBy: req.user.email || SUPER_ADMIN_EMAIL,
+    });
+
+    const customerRelayUrl = `${CUSTOMER_QR_BASE_URL}?relay=${encodeURIComponent(relayShopId)}`;
+    await writeAudit(
+      uid,
+      existing?.enabled ? 'relay.token_rotated' : 'relay.enabled',
+      shop.name,
+      `4G/5G E2EE relay enabled (relayShopId: ${relayShopId})`,
+    );
+
+    return res.json({
+      ok: true,
+      shopId,
+      relayShopId,
+      enabled: true,
+      hasPublicKey: Boolean(preservedPubKey),
+      relayUrl: RELAY_PUBLIC_URL,
+      customerRelayUrl,
+      relayToken,
+      updatedAtIso,
+    });
+  } catch (err) {
+    console.error('enable relay error:', err);
+    return res.status(500).json({ error: 'Could not enable 4G/5G relay.' });
+  }
+});
+
+app.post('/api/v1/admin/shops/:shopId/relay/disable', requireGoogleSuperAdmin, async (req, res) => {
+  try {
+    const uid = req.user.uid;
+    const shopId = sanitizeStr(req.params.shopId, 80);
+    if (!ID_RE.test(shopId)) return res.status(400).json({ error: 'Invalid shop ID.' });
+
+    const shopSnap = await db.collection('shops').doc(shopId).get();
+    if (!shopSnap.exists) return res.status(404).json({ error: 'Shop not found.' });
+    const shop = shopSnap.data();
+    if (shop?.ownerId !== uid) return res.status(403).json({ error: 'Forbidden.' });
+
+    const relayShopId = resolveRelayShopId(shopId, shop);
+    const relayRef = db.collection('relay_shops').doc(relayShopId);
+    const existingSnap = await relayRef.get();
+    const updatedAtIso = new Date().toISOString();
+
+    if (existingSnap.exists) {
+      await relayRef.update({
+        enabled: false,
+        updatedAtIso,
+        updatedBy: req.user.email || SUPER_ADMIN_EMAIL,
+      });
+    }
+
+    const envSnap = await db.collection('relay_envelopes').where('shopId', '==', relayShopId).get();
+    if (!envSnap.empty) {
+      const batch = db.batch();
+      for (const doc of envSnap.docs) batch.delete(doc.ref);
+      await batch.commit();
+    }
+
+    await writeAudit(uid, 'relay.disabled', shop.name, `Disabled 4G/5G E2EE relay (purged ${envSnap.size} queued envelope(s)).`);
+    return res.json({ ok: true, shopId, relayShopId, enabled: false, purgedEnvelopes: envSnap.size });
+  } catch (err) {
+    console.error('disable relay error:', err);
+    return res.status(500).json({ error: 'Could not disable 4G/5G relay.' });
+  }
+});
+
 // Record issued offline license metadata (stores token, NEVER private key)
 app.post('/api/v1/admin/shops/:shopId/license', requireAuth, async (req, res) => {
   try {

@@ -160,3 +160,32 @@ export async function revokeMobileDevice(
   });
 }
 
+export async function listRelayShops(
+  auth: Auth,
+): Promise<{ relayUrl: string; shops: import('./types').RelayShopStatus[] }> {
+  return requestJson('/api/v1/admin/relay/shops', {
+    method: 'GET',
+    headers: await authHeaders(auth),
+  });
+}
+
+export async function enableShopRelay(
+  auth: Auth,
+  shopId: string,
+): Promise<import('./types').RelayEnableResponse> {
+  return requestJson(`/api/v1/admin/shops/${encodeURIComponent(shopId)}/relay/enable`, {
+    method: 'POST',
+    headers: await authHeaders(auth),
+  });
+}
+
+export async function disableShopRelay(
+  auth: Auth,
+  shopId: string,
+): Promise<{ ok: boolean; shopId: string; relayShopId: string; enabled: boolean; purgedEnvelopes: number }> {
+  return requestJson(`/api/v1/admin/shops/${encodeURIComponent(shopId)}/relay/disable`, {
+    method: 'POST',
+    headers: await authHeaders(auth),
+  });
+}
+

@@ -2,6 +2,7 @@ using System.Text.Json;
 using PrintSetu.Contracts;
 using PrintSetu.Core;
 using PrintSetu.LocalService.Cloud;
+using PrintSetu.LocalService.Remote;
 using PrintSetu.LocalService.Security;
 
 namespace PrintSetu.LocalService;
@@ -27,6 +28,7 @@ public sealed partial class IpcCommandDispatcher
     private readonly ILogger<IpcCommandDispatcher> _logger;
     private readonly PcSyncStore? _pcSyncStore;
     private readonly CloudDashboardSyncClient? _pcSyncClient;
+    private readonly HttpRemoteRelayClient? _remoteRelayClient;
 
     public IpcCommandDispatcher(
         LocalServiceState state,
@@ -36,7 +38,8 @@ public sealed partial class IpcCommandDispatcher
         CloudLicenseStatusClient cloudLicenseClient,
         ILogger<IpcCommandDispatcher> logger,
         PcSyncStore? pcSyncStore = null,
-        CloudDashboardSyncClient? pcSyncClient = null)
+        CloudDashboardSyncClient? pcSyncClient = null,
+        HttpRemoteRelayClient? remoteRelayClient = null)
     {
         _state = state;
         _diagnostics = diagnostics;
@@ -46,6 +49,7 @@ public sealed partial class IpcCommandDispatcher
         _logger = logger;
         _pcSyncStore = pcSyncStore;
         _pcSyncClient = pcSyncClient;
+        _remoteRelayClient = remoteRelayClient;
     }
 
     public async Task<IpcResponse> HandleRawLineAsync(string rawLine, CancellationToken cancellationToken)
@@ -116,6 +120,14 @@ public sealed partial class IpcCommandDispatcher
                 IpcCommands.UnlinkPcSync => _pcSyncClient is not null
                     ? OkResponse(request.RequestId, await _pcSyncClient.UnlinkAsync(cancellationToken).ConfigureAwait(false))
                     : ErrorResponse(request.RequestId, "sync_unavailable", "PC sync client is not configured."),
+                IpcCommands.GetRemoteRelayStatus => _remoteRelayClient is not null
+                    ? OkResponse(request.RequestId, _remoteRelayClient.GetStatus())
+                    : ErrorResponse(request.RequestId, "relay_unavailable", "Remote relay client is not configured."),
+                IpcCommands.EnableRemoteRelay => await HandleEnableRemoteRelayAsync(request, cancellationToken)
+                    .ConfigureAwait(false),
+                IpcCommands.DisableRemoteRelay => _remoteRelayClient is not null
+                    ? OkResponse(request.RequestId, await _remoteRelayClient.DisableAsync(cancellationToken).ConfigureAwait(false))
+                    : ErrorResponse(request.RequestId, "relay_unavailable", "Remote relay client is not configured."),
                 _ => ErrorResponse(request.RequestId, "unknown_command", $"Unknown IPC command '{request.Command}'."),
             };
         }
@@ -323,6 +335,44 @@ public sealed partial class IpcCommandDispatcher
 
         _ = await _pcSyncClient.PushSnapshotAsync(cancellationToken).ConfigureAwait(false);
         return OkResponse(request.RequestId, _pcSyncStore.GetStatusSnapshot());
+    }
+
+    private async Task<IpcResponse> HandleEnableRemoteRelayAsync(IpcRequest request, CancellationToken cancellationToken)
+    {
+        if (_remoteRelayClient is null)
+        {
+            return ErrorResponse(request.RequestId, "relay_unavailable", "Remote relay client is not configured.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.PayloadJson))
+        {
+            return ErrorResponse(request.RequestId, "missing_payload", "Relay enable request payload is required.");
+        }
+
+        EnableRemoteRelayRequest? req;
+        try
+        {
+            req = JsonSerializer.Deserialize<EnableRemoteRelayRequest>(request.PayloadJson, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            return ErrorResponse(request.RequestId, "invalid_json", "Relay enable payload could not be parsed.");
+        }
+
+        if (req is null)
+        {
+            return ErrorResponse(request.RequestId, "missing_payload", "Relay enable request payload is required.");
+        }
+
+        var (ok, status, error) = await _remoteRelayClient.EnableAndRegisterKeyAsync(req, cancellationToken)
+            .ConfigureAwait(false);
+        return ok
+            ? OkResponse(request.RequestId, status)
+            : new IpcResponse(
+                IpcCommands.CurrentProtocolVersion,
+                request.RequestId,
+                Ok: false,
+                Error: error ?? new ApiError("relay_enable_failed", "Could not enable 4G/5G relay."));
     }
 
     public static string SerializeResponse(IpcResponse response) =>

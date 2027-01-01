@@ -128,6 +128,54 @@ public sealed class HttpRemoteRelayClientTests : IDisposable
         Assert.True(client.GetStatus().ExternalNetworkVerified);
     }
 
+    [Fact]
+    public async Task EnableAndRegisterKeyAsync_GeneratesLocalKeypairUploadsPublicKeyAndCanDisable()
+    {
+        RelayConfigStore store = new(_tempDir);
+        string? registeredBody = null;
+        using HttpClient http = new(new FakeHandler(req =>
+        {
+            string path = req.RequestUri!.AbsolutePath;
+            if (req.Method == HttpMethod.Post && path == "/api/v1/shop/my-shop/register-key")
+            {
+                Assert.Equal("Bearer", req.Headers.Authorization?.Scheme);
+                registeredBody = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new { ok = true, shopId = "my-shop", enabled = true }),
+                };
+            }
+
+            if (req.Method == HttpMethod.Get && path == "/api/v1/shop/my-shop/envelopes")
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new { shopId = "my-shop", count = 0, envelopes = Array.Empty<object>() }),
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }));
+
+        HttpRemoteRelayClient client = new(http, store);
+        var (ok, status, err) = await client.EnableAndRegisterKeyAsync(new EnableRemoteRelayRequest(
+            "https://relay.printsetu.example",
+            "my-shop",
+            "PRLY_one_click_token_1234567890_xyz"));
+
+        Assert.True(ok);
+        Assert.Null(err);
+        Assert.True(status.Enabled);
+        Assert.Equal("connected", status.State);
+        Assert.NotNull(registeredBody);
+        Assert.Contains("publicKeySpkiBase64", registeredBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("privateKey", registeredBody, StringComparison.OrdinalIgnoreCase);
+
+        RemoteAccessStatusResponse disabled = await client.DisableAsync();
+        Assert.False(disabled.Enabled);
+        Assert.Equal("disabled", disabled.State);
+    }
+
     private sealed class FakeHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>

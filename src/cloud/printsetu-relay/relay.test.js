@@ -245,3 +245,46 @@ test('relay rejects expired timestamps, wrong shopId, and oversized ciphertext',
     server.close();
   }
 });
+
+test('shop PC can register its own ECDH P-256 public key using its scoped PRLY token', async () => {
+  const shopToken = `PRLY_${crypto.randomBytes(24).toString('base64url')}`;
+  const shopKeys = makeP256KeyPair();
+  const store = (await import('./relay.js')).createMemoryStore();
+  await store.upsertShop({
+    shopId: 'shop-oneclick',
+    tokenHash: (await import('./relay.js')).hashToken(shopToken),
+    publicKeySpkiBase64: '',
+    enabled: true,
+    updatedAtIso: new Date().toISOString(),
+    updatedBy: 'erskgaur2008@gmail.com',
+  });
+  const { server, baseUrl } = await startTestServer({ store });
+  try {
+    // Public key discovery returns 404 until PC uploads its key
+    const before = await fetch(`${baseUrl}/api/v1/public/shops/shop-oneclick/key`);
+    assert.equal(before.status, 404);
+
+    // Reject wrong token
+    const badAuth = await fetch(`${baseUrl}/api/v1/shop/shop-oneclick/register-key`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer PRLY_wrong_token_1234567890' },
+      body: JSON.stringify({ publicKeySpkiBase64: shopKeys.publicKeySpkiBase64 }),
+    });
+    assert.equal(badAuth.status, 401);
+
+    // Register valid PC public key
+    const ok = await fetch(`${baseUrl}/api/v1/shop/shop-oneclick/register-key`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${shopToken}` },
+      body: JSON.stringify({ publicKeySpkiBase64: shopKeys.publicKeySpkiBase64 }),
+    });
+    assert.equal(ok.status, 200);
+
+    // Now customer key discovery works!
+    const after = await fetch(`${baseUrl}/api/v1/public/shops/shop-oneclick/key`);
+    assert.equal(after.status, 200);
+    assert.equal((await after.json()).publicKeySpkiBase64, shopKeys.publicKeySpkiBase64);
+  } finally {
+    server.close();
+  }
+});

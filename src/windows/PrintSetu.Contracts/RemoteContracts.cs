@@ -33,3 +33,9 @@ public sealed record RemoteAccessStatusResponse(
     bool RequiresOptionalCloud,
     bool ExternalNetworkVerified,
     string Message);
+
+public sealed record EnableRemoteRelayRequest(
+    string RelayBaseUrl,
+    string ShopId,
+    string ShopToken,
+    int PollIntervalSeconds = 15);

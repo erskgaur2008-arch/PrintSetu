@@ -111,3 +111,26 @@ export interface MobilePairingCodeResponse {
   expiresAtIso: string;
   ttlSeconds: number;
 }
+
+export interface RelayShopStatus {
+  shopId: string;
+  relayShopId: string;
+  enabled: boolean;
+  hasPublicKey: boolean;
+  updatedAtIso: string | null;
+  updatedBy: string | null;
+  relayUrl: string;
+  customerRelayUrl: string;
+}
+
+export interface RelayEnableResponse {
+  ok: boolean;
+  shopId: string;
+  relayShopId: string;
+  enabled: boolean;
+  hasPublicKey: boolean;
+  relayUrl: string;
+  customerRelayUrl: string;
+  relayToken: string;
+  updatedAtIso: string;
+}

@@ -96,6 +96,95 @@ public sealed class HttpRemoteRelayClient : IRemoteRelayClient
         }
     }
 
+    public async Task<(bool Ok, RemoteAccessStatusResponse Status, ApiError? Error)> EnableAndRegisterKeyAsync(
+        EnableRemoteRelayRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (request is null || string.IsNullOrWhiteSpace(request.ShopId) || string.IsNullOrWhiteSpace(request.ShopToken))
+        {
+            return (false, GetStatus(), new ApiError("invalid_request", "Relay Shop ID and token are required."));
+        }
+
+        string baseUrl;
+        try
+        {
+            baseUrl = RelayConfigStore.NormalizeAndValidateBaseUrl(request.RelayBaseUrl);
+        }
+        catch (ArgumentException ex)
+        {
+            return (false, GetStatus(), new ApiError("invalid_url", ex.Message));
+        }
+
+        string shopId = request.ShopId.Trim();
+        string shopToken = request.ShopToken.Trim();
+        if (shopToken.Length < 24)
+        {
+            return (false, GetStatus(), new ApiError("invalid_token", "Relay token must be at least 24 characters."));
+        }
+
+        RemoteRelayConfig existing = _configStore.Current;
+        string privKeyB64 = existing.PrivateKeyPkcs8Base64 ?? string.Empty;
+        string pubKeyB64 = existing.PublicKeySpkiBase64 ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(privKeyB64) || string.IsNullOrWhiteSpace(pubKeyB64))
+        {
+            (privKeyB64, pubKeyB64) = RelayConfigStore.GenerateKeyPair();
+        }
+
+        try
+        {
+            using HttpRequestMessage regReq = new(
+                HttpMethod.Post,
+                $"{baseUrl}/api/v1/shop/{Uri.EscapeDataString(shopId)}/register-key");
+            regReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", shopToken);
+            regReq.Content = JsonContent.Create(new { publicKeySpkiBase64 = pubKeyB64 }, options: JsonOptions);
+
+            using HttpResponseMessage resp = await _httpClient.SendAsync(regReq, cancellationToken).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                string errMsg = $"Relay rejected key registration (HTTP {(int)resp.StatusCode}).";
+                SetStatus("error", errMsg);
+                return (false, GetStatus(), new ApiError("relay_register_failed", errMsg));
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+
+            SetStatus("error", ex.Message);
+            return (false, GetStatus(), new ApiError("relay_unreachable", ex.Message));
+        }
+
+        RemoteRelayConfig saved = new(
+            Enabled: true,
+            RelayBaseUrl: baseUrl,
+            ShopId: shopId,
+            ShopToken: shopToken,
+            PrivateKeyPkcs8Base64: privKeyB64,
+            PublicKeySpkiBase64: pubKeyB64,
+            PollIntervalSeconds: Math.Clamp(request.PollIntervalSeconds, 5, 300));
+        await _configStore.SaveAsync(saved, cancellationToken).ConfigureAwait(false);
+
+        _ = await PollOnceAsync(cancellationToken).ConfigureAwait(false);
+        return (true, GetStatus(), null);
+    }
+
+    public async Task<RemoteAccessStatusResponse> DisableAsync(CancellationToken cancellationToken = default)
+    {
+        RemoteRelayConfig current = _configStore.Current;
+        RemoteRelayConfig disabled = current with { Enabled = false };
+        await _configStore.SaveAsync(disabled, cancellationToken).ConfigureAwait(false);
+        lock (_statusGate)
+        {
+            _state = "disabled";
+            _lastError = null;
+        }
+
+        return GetStatus();
+    }
+
     public async Task<RemotePollResult> PollOnceAsync(CancellationToken cancellationToken = default)
     {
         RemoteRelayConfig cfg = _configStore.Current;

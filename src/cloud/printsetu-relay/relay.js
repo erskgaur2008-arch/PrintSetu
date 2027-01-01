@@ -507,11 +507,49 @@ export function createRelayServer(options = {}) {
         if (!shop || !shop.enabled) {
           return sendJson(req, res, 404, { error: 'Remote relay is not enabled for this shop.' });
         }
+        if (!shop.publicKeySpkiBase64) {
+          return sendJson(req, res, 404, { error: 'Shop PC has not finished 4G/5G key setup yet.' });
+        }
         return sendJson(req, res, 200, {
           shopId: keyMatch[1],
           format: EXPECTED_FORMAT,
           publicKeySpkiBase64: shop.publicKeySpkiBase64,
           maxCiphertextBytes: Math.floor((maxCiphertextB64Len * 3) / 4),
+        });
+      }
+
+      // Windows PC uploads its locally generated ECDH P-256 PUBLIC key using its scoped PRLY_ token
+      // (private key never leaves the shop PC).
+      const registerKeyMatch = url.pathname.match(/^\/api\/v1\/shop\/([a-zA-Z0-9_-]+)\/register-key$/);
+      if (method === 'POST' && registerKeyMatch) {
+        const shopId = registerKeyMatch[1];
+        const shop = await store.getShop(shopId);
+        if (!shop || !shop.enabled) {
+          return sendJson(req, res, 404, { error: 'Shop relay is not enabled.' });
+        }
+        const token = extractBearer(req);
+        if (!token || !safeEqualHex(hashToken(token), shop.tokenHash)) {
+          return sendJson(req, res, 401, { error: 'Unauthorized shop relay token.' });
+        }
+        const body = await readJson(req);
+        const pubKey = String(body.publicKeySpkiBase64 || '').trim();
+        if (!isValidP256SpkiBase64(pubKey)) {
+          return sendJson(req, res, 400, { error: 'publicKeySpkiBase64 must be a valid ECDH P-256 SPKI public key.' });
+        }
+        const updatedAtIso = new Date().toISOString();
+        await store.upsertShop({
+          ...shop,
+          shopId,
+          publicKeySpkiBase64: pubKey,
+          enabled: true,
+          updatedAtIso,
+          updatedBy: 'shop-pc',
+        });
+        return sendJson(req, res, 200, {
+          ok: true,
+          shopId,
+          enabled: true,
+          keyRegisteredAtIso: updatedAtIso,
         });
       }
 
@@ -525,8 +563,8 @@ export function createRelayServer(options = {}) {
         }
         const shopId = submitMatch[1];
         const shop = await store.getShop(shopId);
-        if (!shop || !shop.enabled) {
-          return sendJson(req, res, 404, { error: 'Remote relay is not enabled for this shop.' });
+        if (!shop || !shop.enabled || !shop.publicKeySpkiBase64) {
+          return sendJson(req, res, 404, { error: 'Remote relay is not ready for this shop.' });
         }
         const currentCount = await store.countEnvelopes(shopId);
         if (currentCount >= maxPerShop) {

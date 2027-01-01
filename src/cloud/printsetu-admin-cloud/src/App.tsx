@@ -17,9 +17,12 @@ import {
   createMobilePairingCode,
   createShop,
   deleteShop,
+  disableShopRelay,
+  enableShopRelay,
   extendShop,
   importBackupToCloud,
   listMobileDevices,
+  listRelayShops,
   recordShopLicense,
   revokeMobileDevice,
   revokeShopSessions,
@@ -53,6 +56,7 @@ import {
   type AuditEntry,
   type ManagedShop,
   type PairedMobileDevice,
+  type RelayShopStatus,
   type ShopEffectiveStatus,
   type SubscriptionLicensePayload,
   type SubscriptionPlan,
@@ -288,6 +292,13 @@ export function App() {
   const [phoneLoading, setPhoneLoading] = useState(false);
   const [phoneError, setPhoneError] = useState<string | null>(null);
 
+  // 4G/5G E2EE Remote Relay modal
+  const [relayMap, setRelayMap] = useState<Record<string, RelayShopStatus>>({});
+  const [relayModalShop, setRelayModalShop] = useState<ManagedShop | null>(null);
+  const [relayLoading, setRelayLoading] = useState(false);
+  const [relayError, setRelayError] = useState<string | null>(null);
+  const [relayTokenOnce, setRelayTokenOnce] = useState<string | null>(null);
+
   useEffect(() => {
     if (!showPhoneModal || !pairingExpiresMs) {
       setPairingSecondsLeft(0);
@@ -301,6 +312,24 @@ export function App() {
     const id = window.setInterval(tick, 1000);
     return () => window.clearInterval(id);
   }, [showPhoneModal, pairingExpiresMs]);
+
+  useEffect(() => {
+    if (!runtime || !user) return;
+    let active = true;
+    listRelayShops(runtime.auth)
+      .then((res) => {
+        if (!active) return;
+        const next: Record<string, RelayShopStatus> = {};
+        for (const item of res.shops) next[item.shopId] = item;
+        setRelayMap(next);
+      })
+      .catch(() => {
+        // Non-fatal: relay status refreshes when modal is opened.
+      });
+    return () => {
+      active = false;
+    };
+  }, [runtime, user, shops.length]);
 
   const standaloneUrl = useMemo(() => {
     const u = new URL(window.location.href);
@@ -934,6 +963,80 @@ export function App() {
     }
   };
 
+  const refreshRelayStatuses = async (rt: FirebaseRuntime) => {
+    const res = await listRelayShops(rt.auth);
+    const next: Record<string, RelayShopStatus> = {};
+    for (const item of res.shops) next[item.shopId] = item;
+    setRelayMap(next);
+  };
+
+  const openRelayModal = async (shop: ManagedShop) => {
+    setRelayModalShop(shop);
+    setRelayError(null);
+    setRelayTokenOnce(null);
+    const rt = await ensureSignedIn();
+    if (!rt) return;
+    setRelayLoading(true);
+    try {
+      await refreshRelayStatuses(rt);
+    } catch (err) {
+      setRelayError(err instanceof Error ? err.message : 'Could not load 4G/5G relay status.');
+    } finally {
+      setRelayLoading(false);
+    }
+  };
+
+  const handleEnableRelay = async (shop: ManagedShop) => {
+    const rt = await ensureSignedIn();
+    if (!rt) return;
+    setRelayLoading(true);
+    setRelayError(null);
+    try {
+      const res = await enableShopRelay(rt.auth, shop.id);
+      setRelayTokenOnce(res.relayToken);
+      setRelayMap((prev) => ({
+        ...prev,
+        [shop.id]: {
+          shopId: shop.id,
+          relayShopId: res.relayShopId,
+          enabled: res.enabled,
+          hasPublicKey: res.hasPublicKey,
+          updatedAtIso: res.updatedAtIso,
+          updatedBy: user?.email || SUPER_ADMIN_EMAIL,
+          relayUrl: res.relayUrl,
+          customerRelayUrl: res.customerRelayUrl,
+        },
+      }));
+      notify('ok', `4G/5G E2EE relay enabled for ${shop.name}! Copy the token once for the shop PC.`);
+    } catch (err) {
+      setRelayError(err instanceof Error ? err.message : 'Could not enable 4G/5G relay.');
+    } finally {
+      setRelayLoading(false);
+    }
+  };
+
+  const handleDisableRelay = async (shop: ManagedShop) => {
+    if (!window.confirm(`Disable 4G/5G remote relay for "${shop.name}" and purge any queued encrypted files?`)) return;
+    const rt = await ensureSignedIn();
+    if (!rt) return;
+    setRelayLoading(true);
+    setRelayError(null);
+    try {
+      const res = await disableShopRelay(rt.auth, shop.id);
+      setRelayTokenOnce(null);
+      setRelayMap((prev) => {
+        const cur = prev[shop.id];
+        if (!cur) return prev;
+        return { ...prev, [shop.id]: { ...cur, enabled: false } };
+      });
+      notify('ok', `Disabled 4G/5G relay for ${shop.name} (purged ${res.purgedEnvelopes} queued item(s)).`);
+    } catch (err) {
+      setRelayError(err instanceof Error ? err.message : 'Could not disable 4G/5G relay.');
+    } finally {
+      setRelayLoading(false);
+    }
+  };
+
   // ---------- Signed-Out Executive Auth Gate ----------
   if (!user) {
     return (
@@ -1465,6 +1568,25 @@ export function App() {
                                 <button type="button" className="mini-btn primary" disabled={busy} onClick={() => openCredModal(shop)}>
                                   Login
                                 </button>
+                                {(() => {
+                                  const rs = relayMap[shop.id];
+                                  const label = rs?.enabled
+                                    ? rs.hasPublicKey
+                                      ? '4G/5G Live'
+                                      : '4G/5G Setup'
+                                    : '4G/5G Off';
+                                  return (
+                                    <button
+                                      type="button"
+                                      className={`mini-btn ${rs?.enabled && rs.hasPublicKey ? 'primary' : ''}`}
+                                      disabled={busy}
+                                      onClick={() => void openRelayModal(shop)}
+                                      title="Enable or manage 4G/5G E2EE remote relay for this shop"
+                                    >
+                                      {label}
+                                    </button>
+                                  );
+                                })()}
                                 {(() => {
                                   const msg = buildRenewalReminderMessage(shop, plan);
                                   const waUrl = buildWhatsAppUrl(shop.phone, msg);
@@ -2170,6 +2292,122 @@ export function App() {
           </div>
         </div>
       )}
+
+      {relayModalShop && (() => {
+        const rs = relayMap[relayModalShop.id];
+        const statusText = rs?.enabled
+          ? rs.hasPublicKey
+            ? 'Live — Shop PC key registered'
+            : 'Enabled — Waiting for Shop PC to click Enable'
+          : 'Disabled';
+        const pillClass = rs?.enabled ? (rs.hasPublicKey ? 'pill-active' : 'pill-expiring_soon') : 'pill-suspended';
+        const relayShopId = rs?.relayShopId || relayModalShop.slug || relayModalShop.id;
+        const customerUrl =
+          rs?.customerRelayUrl ||
+          `https://erskgaur2008-arch.github.io/PrintSetu/?relay=${encodeURIComponent(relayShopId)}`;
+        return (
+          <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="relay-modal-title">
+            <div className="card modal-card" style={{ maxWidth: 580 }}>
+              <div className="modal-head">
+                <div>
+                  <h2 id="relay-modal-title" className="card-title">
+                    4G/5G E2EE Relay — {relayModalShop.name}
+                  </h2>
+                  <p className="muted">
+                    One-click zero-knowledge remote printing. The shop PC generates its own encryption key locally — private keys never touch the cloud.
+                  </p>
+                </div>
+                <button type="button" className="btn btn-secondary" onClick={() => setRelayModalShop(null)}>
+                  Close
+                </button>
+              </div>
+
+              {relayError && (
+                <div className="alert alert-err" role="alert">
+                  {relayError}
+                </div>
+              )}
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                  <span className={`pill ${pillClass}`}>{statusText}</span>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={relayLoading}
+                      onClick={() => void handleEnableRelay(relayModalShop)}
+                    >
+                      {relayLoading ? 'Working…' : rs?.enabled ? 'Rotate Relay Token' : 'Enable 4G/5G Relay'}
+                    </button>
+                    {rs?.enabled && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        disabled={relayLoading}
+                        onClick={() => void handleDisableRelay(relayModalShop)}
+                      >
+                        Disable Relay
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {relayTokenOnce && (
+                  <div className="alert alert-ok" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div className="sub" style={{ fontWeight: 700 }}>
+                      One-time Shop PC Relay Token (shown once — stored only as SHA-256 hash)
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                      <code className="mono" style={{ fontSize: 13, wordBreak: 'break-all', fontWeight: 700 }}>
+                        {relayTokenOnce}
+                      </code>
+                      <button
+                        type="button"
+                        className="mini-btn primary"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(relayTokenOnce)
+                            .then(() => notify('ok', 'Copied relay token.'))
+                            .catch(() => notify('err', 'Could not copy automatically.'));
+                        }}
+                      >
+                        Copy Token
+                      </button>
+                    </div>
+                    <div className="sub">
+                      On the shop&apos;s Windows PC, open <strong>PrintSetu Desktop → Cloud Sync → 4G/5G E2EE Relay</strong>, enter Shop ID <code>{relayShopId}</code> and this token, then click <strong>Enable 4G/5G Relay</strong>.
+                    </div>
+                  </div>
+                )}
+
+                <div className="form-grid" style={{ gridTemplateColumns: '1fr', gap: 8 }}>
+                  <label className="field">
+                    <span>Relay Shop ID</span>
+                    <input className="input mono" readOnly value={relayShopId} />
+                  </label>
+                  <label className="field">
+                    <span>Customer 4G/5G Upload Link (QR Code)</span>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <input className="input mono" readOnly value={customerUrl} style={{ flex: 1 }} />
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(customerUrl)
+                            .then(() => notify('ok', 'Copied customer 4G/5G link.'))
+                            .catch(() => notify('err', 'Could not copy link.'));
+                        }}
+                      >
+                        Copy Link
+                      </button>
+                    </div>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

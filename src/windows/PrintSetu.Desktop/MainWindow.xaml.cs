@@ -123,6 +123,13 @@ public partial class MainWindow : Window
                 RenderSyncSnapshot(syncSnapshot, fillInputs: loadSettingsIntoForm);
             }
 
+            IpcResponse relayResponse = await _ipcClient.GetRemoteRelayStatusAsync();
+            RemoteAccessStatusResponse? relayStatus = LocalServiceIpcClient.DeserializePayload<RemoteAccessStatusResponse>(relayResponse);
+            if (relayStatus is not null)
+            {
+                RenderRelayStatus(relayStatus);
+            }
+
             FooterText.Text = $"Last refreshed at {DateTime.Now:HH:mm:ss} • Named Pipe IPC only — zero unauthenticated LAN exposure.";
         }
         catch (Exception ex)
@@ -579,6 +586,108 @@ public partial class MainWindow : Window
     {
         SyncMessageText.Foreground = new SolidColorBrush(Color.FromRgb(180, 35, 24));
         SyncMessageText.Text = message;
+    }
+
+    private async void EnableRelayButton_Click(object sender, RoutedEventArgs e)
+    {
+        string baseUrl = RelayBaseUrlBox.Text.Trim();
+        string shopId = RelayShopIdBox.Text.Trim();
+        string token = RelayTokenBox.Password.Trim();
+
+        if (string.IsNullOrWhiteSpace(shopId) || string.IsNullOrWhiteSpace(token))
+        {
+            RelayStatusText.Foreground = new SolidColorBrush(Color.FromRgb(180, 35, 24));
+            RelayStatusText.Text = "Enter both the Relay Shop ID and one-time PRLY_ token from your Admin Console.";
+            return;
+        }
+
+        EnableRelayButton.IsEnabled = false;
+        RelayStatusText.Foreground = new SolidColorBrush(Color.FromRgb(73, 80, 87));
+        RelayStatusText.Text = "Generating local ECDH P-256 keypair and enabling 4G/5G relay…";
+        try
+        {
+            IpcResponse response = await _ipcClient.EnableRemoteRelayAsync(
+                new EnableRemoteRelayRequest(baseUrl, shopId, token));
+            if (response.Ok)
+            {
+                RelayTokenBox.Clear();
+                RemoteAccessStatusResponse? status = LocalServiceIpcClient.DeserializePayload<RemoteAccessStatusResponse>(response);
+                if (status is not null)
+                {
+                    RenderRelayStatus(status);
+                }
+            }
+            else
+            {
+                RelayStatusText.Foreground = new SolidColorBrush(Color.FromRgb(180, 35, 24));
+                RelayStatusText.Text = response.Error?.Message ?? "Could not enable 4G/5G relay.";
+            }
+        }
+        catch (Exception ex)
+        {
+            RelayStatusText.Foreground = new SolidColorBrush(Color.FromRgb(180, 35, 24));
+            RelayStatusText.Text = $"Could not enable 4G/5G relay: {ex.Message}";
+        }
+        finally
+        {
+            EnableRelayButton.IsEnabled = true;
+        }
+    }
+
+    private async void DisableRelayButton_Click(object sender, RoutedEventArgs e)
+    {
+        MessageBoxResult confirm = MessageBox.Show(
+            "Disable 4G/5G E2EE remote relay on this PC? Local Wi-Fi QR printing will keep working normally.",
+            "PrintSetu Remote Relay",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+        if (confirm != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        try
+        {
+            IpcResponse response = await _ipcClient.DisableRemoteRelayAsync();
+            RemoteAccessStatusResponse? status = LocalServiceIpcClient.DeserializePayload<RemoteAccessStatusResponse>(response);
+            if (status is not null)
+            {
+                RenderRelayStatus(status);
+            }
+        }
+        catch (Exception ex)
+        {
+            RelayStatusText.Foreground = new SolidColorBrush(Color.FromRgb(180, 35, 24));
+            RelayStatusText.Text = $"Could not disable 4G/5G relay: {ex.Message}";
+        }
+    }
+
+    private void RenderRelayStatus(RemoteAccessStatusResponse status)
+    {
+        if (!status.Enabled)
+        {
+            RelayBadge.Background = new SolidColorBrush(Color.FromRgb(233, 236, 239));
+            RelayBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(73, 80, 87));
+            RelayBadgeText.Text = "Disabled";
+            RelayStatusText.Foreground = new SolidColorBrush(Color.FromRgb(73, 80, 87));
+        }
+        else if (string.Equals(status.State, "error", StringComparison.OrdinalIgnoreCase))
+        {
+            RelayBadge.Background = new SolidColorBrush(Color.FromRgb(255, 243, 205));
+            RelayBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(146, 64, 14));
+            RelayBadgeText.Text = "Relay Warning";
+            RelayStatusText.Foreground = new SolidColorBrush(Color.FromRgb(146, 64, 14));
+        }
+        else
+        {
+            RelayBadge.Background = new SolidColorBrush(Color.FromRgb(209, 231, 221));
+            RelayBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(15, 81, 50));
+            RelayBadgeText.Text = "Enabled";
+            RelayStatusText.Foreground = new SolidColorBrush(Color.FromRgb(15, 81, 50));
+        }
+
+        RelayStatusText.Text = status.Message;
+        DisableRelayButton.IsEnabled = status.Enabled;
     }
 
     private void ShowSettingsError(string message)

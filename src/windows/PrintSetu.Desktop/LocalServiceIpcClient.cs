@@ -86,6 +86,21 @@ public sealed class LocalServiceIpcClient
     public Task<IpcResponse> UnlinkPcSyncAsync(CancellationToken cancellationToken = default) =>
         SendAsync(IpcCommands.UnlinkPcSync, payloadJson: null, cancellationToken, timeoutOverride: TimeSpan.FromSeconds(15));
 
+    public Task<IpcResponse> GetRemoteRelayStatusAsync(CancellationToken cancellationToken = default) =>
+        SendAsync(IpcCommands.GetRemoteRelayStatus, payloadJson: null, cancellationToken);
+
+    public Task<IpcResponse> EnableRemoteRelayAsync(
+        EnableRemoteRelayRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendAsync(
+            IpcCommands.EnableRemoteRelay,
+            JsonSerializer.Serialize(request, JsonOptions),
+            cancellationToken,
+            timeoutOverride: TimeSpan.FromSeconds(20));
+
+    public Task<IpcResponse> DisableRemoteRelayAsync(CancellationToken cancellationToken = default) =>
+        SendAsync(IpcCommands.DisableRemoteRelay, payloadJson: null, cancellationToken, timeoutOverride: TimeSpan.FromSeconds(15));
+
     public static T? DeserializePayload<T>(IpcResponse response)
     {
         if (!response.Ok || string.IsNullOrWhiteSpace(response.PayloadJson))
