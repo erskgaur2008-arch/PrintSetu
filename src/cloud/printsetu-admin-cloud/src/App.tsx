@@ -229,6 +229,35 @@ function NavIcon({ id }: { id: TabId }) {
   }
 }
 
+function PrintSetuLogo({ size = 34 }: { size?: number }) {
+  return (
+    <svg viewBox="0 0 128 128" width={size} height={size} aria-hidden="true" style={{ display: 'block', flexShrink: 0, borderRadius: 9 }}>
+      <rect width="128" height="128" rx="28" fill="#0F5C52" />
+      <path d="M43 28h29l13 13v22c-6.6-2.8-13.7-4.3-21-4.3s-14.4 1.5-21 4.3V28z" fill="#FFFFFF" />
+      <path d="M26 76c11.2-7.8 24.4-12 38-12s26.8 4.2 38 12v22H84c0-11-9-20-20-20s-20 9-20 20H26V76z" fill="#FFFFFF" />
+      <circle cx="64" cy="91" r="6.5" fill="#C87A28" />
+    </svg>
+  );
+}
+
+function SmallIcon({ d, size = 15 }: { d: string; size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={d} />
+    </svg>
+  );
+}
+
 export function App() {
   const backupInputRef = useRef<HTMLInputElement | null>(null);
   const keyInputRef = useRef<HTMLInputElement | null>(null);
@@ -1047,7 +1076,7 @@ export function App() {
         <div className="auth-split">
           <div className="auth-main">
             <div className="auth-brand">
-              <img src="./favicon.svg" alt="PrintSetu" width={34} height={34} style={{ borderRadius: 9 }} />
+              <PrintSetuLogo size={34} />
               <span>
                 Print<span>Setu</span>
               </span>
@@ -1153,11 +1182,27 @@ export function App() {
   return (
     <div className="console-layout">
       <aside className="sidebar" aria-label="Primary sidebar navigation">
-        <div className="sidebar-brand">
-          <img src="./favicon.svg" alt="PrintSetu" width={34} height={34} style={{ borderRadius: 9, flexShrink: 0 }} />
-          <div>
-            <div className="sidebar-brand-title">PrintSetu</div>
-            <div className="sidebar-brand-role">Super Admin</div>
+        <div className="sidebar-top-row">
+          <div className="sidebar-brand">
+            <PrintSetuLogo size={34} />
+            <div>
+              <div className="sidebar-brand-title">PrintSetu</div>
+              <div className="sidebar-brand-role">Super Admin</div>
+            </div>
+          </div>
+          <div className="mobile-admin-actions">
+            <div className="admin-avatar admin-avatar-sm" title={user.email ?? 'Super Admin'}>
+              {getInitials(user.displayName ?? user.email ?? 'Admin')}
+            </div>
+            <button
+              type="button"
+              className="mobile-signout-btn"
+              onClick={() => void handleSignOutClick()}
+              aria-label="Sign out"
+              title="Sign out"
+            >
+              <SmallIcon d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" size={16} />
+            </button>
           </div>
         </div>
 
@@ -1203,7 +1248,8 @@ export function App() {
           </div>
           <div className="topbar-actions">
             <button type="button" className="btn btn-secondary" onClick={() => void openPhoneModal()}>
-              Connect Phone
+              <SmallIcon d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM12 18h.01" size={14} />
+              <span>Phone</span>
             </button>
             {shops.length > 0 && (
               <button
@@ -1217,11 +1263,13 @@ export function App() {
                   )
                 }
               >
-                Export CSV
+                <SmallIcon d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" size={14} />
+                <span>CSV</span>
               </button>
             )}
             <button type="button" className="btn btn-primary" disabled={busy} onClick={openNewShopForm}>
-              + Add Shop
+              <SmallIcon d="M12 5v14M5 12h14" size={14} />
+              <span>Add Shop</span>
             </button>
           </div>
         </header>
@@ -1236,32 +1284,47 @@ export function App() {
           {/* KPI Strip (visible on Overview and Shops) */}
           {(tab === 'overview' || tab === 'shops') && (
             <section className="kpi-grid" aria-label="Subscription KPIs">
-              <div className="kpi-card">
-                <span className="kpi-label">Total Shops</span>
-                <span className="kpi-value tabular">{stats.total}</span>
-                <span className="kpi-meta">{plans.length} configured plans</span>
-              </div>
-              <div className="kpi-card kpi-ok">
-                <span className="kpi-label">Active</span>
-                <span className="kpi-value tabular">{stats.active}</span>
-                <span className="kpi-meta">Healthy &gt; 7 days left</span>
-              </div>
-              <div className="kpi-card kpi-warn">
-                <span className="kpi-label">Expiring ≤ 7d</span>
-                <span className="kpi-value tabular">{stats.expiringSoon}</span>
-                <span className="kpi-meta">Follow up for renewal</span>
-              </div>
-              <div className="kpi-card kpi-danger">
-                <span className="kpi-label">Needs Attention</span>
-                <span className="kpi-value tabular">{stats.grace + stats.expired + stats.suspended}</span>
-                <span className="kpi-meta">
-                  {stats.grace} grace • {stats.expired} expired • {stats.suspended} susp.
-                </span>
-              </div>
               <div className="kpi-card kpi-accent">
-                <span className="kpi-label">Estimated MRR</span>
+                <div className="kpi-head">
+                  <span className="kpi-label">Estimated MRR</span>
+                  <span className="kpi-icon"><SmallIcon d="M6 4h12M6 9h12M6 13l8.5 8M6 13h3a4 4 0 0 0 0-8" size={15} /></span>
+                </div>
                 <span className="kpi-value tabular">{formatInr(stats.estimatedMrrInr)}</span>
                 <span className="kpi-meta">Active &amp; expiring plans</span>
+              </div>
+              <div className="kpi-card">
+                <div className="kpi-head">
+                  <span className="kpi-label">Total Shops</span>
+                  <span className="kpi-icon"><SmallIcon d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" size={14} /></span>
+                </div>
+                <span className="kpi-value tabular">{stats.total}</span>
+                <span className="kpi-meta">{plans.length} plans</span>
+              </div>
+              <div className="kpi-card kpi-ok">
+                <div className="kpi-head">
+                  <span className="kpi-label">Active</span>
+                  <span className="kpi-icon"><SmallIcon d="M22 11.08V12a10 10 0 1 1-5.93-9.14M22 4L12 14.01l-3-3" size={14} /></span>
+                </div>
+                <span className="kpi-value tabular">{stats.active}</span>
+                <span className="kpi-meta">&gt; 7 days left</span>
+              </div>
+              <div className="kpi-card kpi-warn">
+                <div className="kpi-head">
+                  <span className="kpi-label">Expiring ≤ 7d</span>
+                  <span className="kpi-icon"><SmallIcon d="M12 6v6l4 2M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z" size={14} /></span>
+                </div>
+                <span className="kpi-value tabular">{stats.expiringSoon}</span>
+                <span className="kpi-meta">Follow up soon</span>
+              </div>
+              <div className="kpi-card kpi-danger">
+                <div className="kpi-head">
+                  <span className="kpi-label">Needs Attention</span>
+                  <span className="kpi-icon"><SmallIcon d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0zM12 9v4M12 17h.01" size={14} /></span>
+                </div>
+                <span className="kpi-value tabular">{stats.grace + stats.expired + stats.suspended}</span>
+                <span className="kpi-meta">
+                  {stats.grace} grace • {stats.expired} exp. • {stats.suspended} susp.
+                </span>
               </div>
             </section>
           )}
@@ -1274,20 +1337,23 @@ export function App() {
                   <div className="card-head">
                     <div>
                       <h2 className="card-title">Shops Needing Attention</h2>
-                      <p className="muted">Expiring soon, grace period, expired, or suspended shops.</p>
+                      <p className="muted">Expiring, grace period, expired, or suspended.</p>
                     </div>
-                    <button type="button" className="btn btn-secondary" onClick={() => setTab('shops')}>
-                      Manage All Shops →
+                    <button type="button" className="btn btn-secondary btn-compact" onClick={() => setTab('shops')}>
+                      Manage All →
                     </button>
                   </div>
 
                   {attentionShops.length === 0 ? (
                     <div className="empty-state">
+                      <span className="empty-icon">
+                        <SmallIcon d="M22 11.08V12a10 10 0 1 1-5.93-9.14M22 4L12 14.01l-3-3" size={20} />
+                      </span>
                       <strong>{shops.length === 0 ? 'Add your first print shop' : 'All shops are healthy'}</strong>
                       <p className="muted">
                         {shops.length === 0
                           ? 'Create a shop record to assign a plan, expiry date, and portal login.'
-                          : 'Zero shops are expiring soon, expired, in grace period, or suspended.'}
+                          : 'No renewals, grace periods, or suspensions need action.'}
                       </p>
                       {shops.length === 0 && (
                         <button type="button" className="btn btn-primary" onClick={openNewShopForm}>
@@ -1376,11 +1442,11 @@ export function App() {
                 <section className="card">
                   <div className="card-head">
                     <div>
-                      <h2 className="card-title">Recent Admin Activity</h2>
-                      <p className="muted">Latest shop, login, renewal, and license audit events.</p>
+                      <h2 className="card-title">Recent Activity</h2>
+                      <p className="muted">Latest shop, login, and license events.</p>
                     </div>
-                    <button type="button" className="btn btn-secondary" onClick={() => setTab('backup')}>
-                      Full Audit Log
+                    <button type="button" className="btn btn-secondary btn-compact" onClick={() => setTab('backup')}>
+                      Audit Log →
                     </button>
                   </div>
 
@@ -1390,14 +1456,19 @@ export function App() {
                     <ul className="activity-list">
                       {auditLog.slice(0, 6).map((entry) => (
                         <li key={entry.id} className="activity-item">
-                          <div>
-                            <strong>{entry.target}</strong>{' '}
-                            <span className="login-chip">{entry.action}</span>
-                            <div className="sub" style={{ marginTop: 2 }}>{entry.details}</div>
+                          <span className="activity-dot" aria-hidden="true" />
+                          <div className="activity-content">
+                            <div className="activity-top">
+                              <strong>{entry.target}</strong>
+                              <span className="mono activity-time">
+                                {formatIstTimestamp(entry.timestampIso)}
+                              </span>
+                            </div>
+                            <div className="activity-meta">
+                              <span className="login-chip">{entry.action}</span>
+                              <span className="sub">{entry.details}</span>
+                            </div>
                           </div>
-                          <span className="mono sub" style={{ whiteSpace: 'nowrap' }}>
-                            {formatIstTimestamp(entry.timestampIso)}
-                          </span>
                         </li>
                       ))}
                     </ul>
@@ -1416,7 +1487,7 @@ export function App() {
                         <div className="mix-row-head">
                           <span>{plan.name}</span>
                           <span className="tabular sub">
-                            {count} shop{count === 1 ? '' : 's'} ({pct}%)
+                            {count} • {pct}%
                           </span>
                         </div>
                         <div className="mix-track">
@@ -1432,23 +1503,27 @@ export function App() {
                   <div className="card-head">
                     <h2 className="card-title">Quick Shortcuts</h2>
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    <button type="button" className="btn btn-primary" onClick={openNewShopForm}>
-                      + Add New Print Shop
+                  <div className="shortcut-grid">
+                    <button type="button" className="shortcut-tile primary" onClick={openNewShopForm}>
+                      <SmallIcon d="M12 5v14M5 12h14" size={16} />
+                      <span>Add Shop</span>
                     </button>
-                    <button type="button" className="btn btn-secondary" onClick={() => void openPhoneModal()}>
-                      Connect Android App
+                    <button type="button" className="shortcut-tile" onClick={() => void openPhoneModal()}>
+                      <SmallIcon d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM12 18h.01" size={16} />
+                      <span>Connect App</span>
                     </button>
-                    <button type="button" className="btn btn-secondary" onClick={() => setTab('plans')}>
-                      Edit Pricing Plans
+                    <button type="button" className="shortcut-tile" onClick={() => setTab('plans')}>
+                      <SmallIcon d="M2 5h20v14H2zM2 10h20" size={16} />
+                      <span>Edit Plans</span>
                     </button>
                     <a
                       href={`${SHOP_PORTAL_URL}?view=login`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="btn btn-secondary"
+                      className="shortcut-tile"
                     >
-                      Open Shop Login Portal ↗
+                      <SmallIcon d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3" size={16} />
+                      <span>Shop Portal</span>
                     </a>
                   </div>
                 </section>
