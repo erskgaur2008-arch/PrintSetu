@@ -742,7 +742,7 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <div>
-            <div style={{ fontWeight: 700, fontSize: 14 }}>e-Aadhaar / e-PAN / Voter ID (e-EPIC) PDF Auto-Crop</div>
+            <div style={{ fontWeight: 700, fontSize: 14 }}>Option 1: PDF Auto-Crop (e-Aadhaar / e-PAN / Voter ID e-EPIC)</div>
             <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
               Extracts Front &amp; Back from UIDAI e-Aadhaar, NSDL/Protean &amp; UTIITSL e-PAN, ECI e-EPIC Voter ID, or 2-page ID PDFs — privately in your browser (never uploaded).
             </div>
@@ -820,9 +820,27 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
         )}
       </div>
 
-      <div className="field-grid">
-        {renderSlot('front', '1. Front Side', front, frontBase, frontInputRef)}
-        {renderSlot('back', '2. Back Side', back, backBase, backInputRef)}
+      <div
+        style={{
+          border: '1px solid var(--border, #e2e8f0)',
+          borderRadius: 10,
+          padding: '12px 14px',
+          marginBottom: 12,
+          background: 'var(--surface-soft, #f8fafc)',
+          display: 'grid',
+          gap: 10,
+        }}
+      >
+        <div>
+          <div style={{ fontWeight: 700, fontSize: 14 }}>Option 2: Photo / Image Upload (Front &amp; Back — JPG / PNG)</div>
+          <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
+            Auto-detects, crops &amp; straightens tilted landscape or portrait card photos on any background (Aadhaar, PAN, Voter ID, DL). You can also tweak any corner manually.
+          </div>
+        </div>
+        <div className="field-grid">
+          {renderSlot('front', '1. Front Side', front, frontBase, frontInputRef)}
+          {renderSlot('back', '2. Back Side', back, backBase, backInputRef)}
+        </div>
       </div>
 
       {editingSide && activeEditState && activeEditBase && activeEditState.quad && (
