@@ -11,6 +11,7 @@ import { ScanModeTool } from '../tools/ScanModeTool';
 import { SignatureTool } from '../tools/SignatureTool';
 import { BUILT_IN_PHOTO_PRESETS } from '../tools/sheetLayout';
 import type { ShopSiteConfig } from '../types';
+import { filterPhysicalPrinters } from './printerFilter';
 import {
   CLOUD_API_BASE,
   formatInrFromPaise,
@@ -287,6 +288,7 @@ export function ShopDashboard({
   };
 
   const sync = session.mode === 'cloud' ? cloudData?.sync ?? null : localSync;
+  const visiblePrinters = filterPhysicalPrinters(sync?.printers ?? []);
   const pcLinked = session.mode === 'live' ? true : Boolean(cloudData?.pcLinked);
   const pcOnline = session.mode === 'live' ? !refreshError && Boolean(localSync) : Boolean(cloudData?.pcOnline);
   const lastSeenText =
@@ -561,9 +563,9 @@ export function ShopDashboard({
           <section className="sheet">
             <div className="dash-card-head">
               <h2 className="section-title" style={{ margin: 0 }}>Connected Printers</h2>
-              <span className="muted">{sync?.printers.length ?? 0} detected</span>
+              <span className="muted">{visiblePrinters.length} detected</span>
             </div>
-            {sync && sync.printers.length > 0 ? (
+            {visiblePrinters.length > 0 ? (
               <div className="dash-table-wrap">
                 <table className="dash-table">
                   <thead>
@@ -575,7 +577,7 @@ export function ShopDashboard({
                     </tr>
                   </thead>
                   <tbody>
-                    {sync.printers.map((p) => (
+                    {visiblePrinters.map((p) => (
                       <tr key={p.name}>
                         <td><strong>{p.name}</strong></td>
                         <td>
@@ -602,7 +604,7 @@ export function ShopDashboard({
                 </table>
               </div>
             ) : (
-              <p className="muted">No printers synced yet. Printers detected on your Windows PC appear here automatically.</p>
+              <p className="muted">No physical printers synced yet. Real printers connected to your Windows PC appear here automatically.</p>
             )}
           </section>
 

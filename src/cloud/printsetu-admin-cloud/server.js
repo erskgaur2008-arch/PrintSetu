@@ -332,6 +332,54 @@ function clampInt(value, min, max, fallback) {
   return Math.max(min, Math.min(max, Math.round(n)));
 }
 
+const EXACT_VIRTUAL_PRINTER_NAMES = new Set([
+  'fax',
+  'microsoft print to pdf',
+  'microsoft xps document writer',
+  'onenote',
+  'onenote (desktop)',
+  'send to onenote',
+  'root print queue',
+]);
+
+const VIRTUAL_PRINTER_SUBSTRINGS = [
+  'microsoft print to pdf',
+  'microsoft xps document writer',
+  'microsoft shared fax',
+  'send to onenote',
+  'onenote for windows',
+  'onenote (desktop)',
+  'adobe pdf',
+  'foxit reader pdf',
+  'foxit pdf editor printer',
+  'foxit phantompdf',
+  'pdfcreator',
+  'cutepdf',
+  'dopdf',
+  'bullzip pdf',
+  'nitro pdf',
+  'primopdf',
+  'wps pdf',
+  'pdf24',
+  'save as pdf',
+  'pc-fax',
+  'pc fax',
+  'fax printer',
+  'shared fax',
+  'anydesk printer',
+  'teamviewer',
+  'snagit',
+  'journal note writer',
+];
+
+function isVirtualPrinterName(name) {
+  const n = String(name ?? '').trim().toLowerCase();
+  if (!n) return true;
+  if (EXACT_VIRTUAL_PRINTER_NAMES.has(n)) return true;
+  if (VIRTUAL_PRINTER_SUBSTRINGS.some((s) => n.includes(s))) return true;
+  return n.endsWith(' fax') || n.startsWith('fax ') || n.startsWith('send to onenote') || n.startsWith('onenote');
+}
+
 function slugify(value) {
   const s = String(value ?? '')
     .toLowerCase()
@@ -982,7 +1030,7 @@ app.post('/api/v1/shop/sync/push', async (req, res) => {
           name: sanitizeStr(p?.name, 100),
           status: sanitizeStr(p?.status || 'unknown', 40),
           isDefault: Boolean(p?.isDefault),
-        })).filter((p) => p.name)
+        })).filter((p) => p.name && !isVirtualPrinterName(p.name))
       : [];
 
     const recentJobs = Array.isArray(body.recentJobs)
@@ -1040,7 +1088,15 @@ app.get('/api/v1/shop/dashboard', async (req, res) => {
       db.collection('shop_sync_tokens').where('shopId', '==', shop.id).limit(1).get(),
     ]);
 
-    const sync = snapshotSnap.exists ? snapshotSnap.data() : null;
+    const rawSync = snapshotSnap.exists ? snapshotSnap.data() : null;
+    const sync = rawSync
+      ? {
+          ...rawSync,
+          printers: Array.isArray(rawSync.printers)
+            ? rawSync.printers.filter((p) => p?.name && !isVirtualPrinterName(p.name))
+            : [],
+        }
+      : null;
     const syncedAtMs = Number(sync?.syncedAtMs || 0);
     const pcOnline = syncedAtMs > 0 && nowMs - syncedAtMs <= PC_ONLINE_WINDOW_MS;
     const lastSeenSecondsAgo = syncedAtMs > 0 ? Math.max(0, Math.floor((nowMs - syncedAtMs) / 1000)) : null;

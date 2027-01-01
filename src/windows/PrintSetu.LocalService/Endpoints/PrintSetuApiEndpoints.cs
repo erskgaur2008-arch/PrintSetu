@@ -327,7 +327,8 @@ public static class PrintSetuApiEndpoints
                 return err!;
             }
 
-            IReadOnlyList<PrinterInfo> printers = await printerProvider.DiscoverPrintersAsync(ct);
+            IReadOnlyList<PrinterInfo> printers = VirtualPrinterFilter.FilterPhysicalPrinters(
+                await printerProvider.DiscoverPrintersAsync(ct));
             return Results.Ok(printers);
         });
 
