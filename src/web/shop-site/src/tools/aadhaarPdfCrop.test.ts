@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_AADHAAR_RATIOS,
   DEFAULT_EPAN_RATIOS,
+  DEFAULT_EVOTER_RATIOS,
   detectAadhaarCardsFromRgba,
   detectEPanCardsFromRgba,
+  detectEVoterCardsFromRgba,
   detectIdCardsFromPdfRgba,
 } from './aadhaarPdfCrop';
 
@@ -193,6 +195,88 @@ describe('aadhaarPdfCrop detector', () => {
     expect(res!.back.width).toBeGreaterThan(480);
   });
 
+  it('detects bordered top-row ECI e-EPIC Voter ID Front and Back cards accurately', () => {
+    const width = 1200;
+    const height = 1697;
+    const data = new Uint8ClampedArray(width * height * 4);
+    data.fill(255);
+    const setPx = (x: number, y: number, r: number, g: number, b: number) => {
+      if (x < 0 || y < 0 || x >= width || y >= height) return;
+      const i = (y * width + x) * 4;
+      data[i] = r;
+      data[i + 1] = g;
+      data[i + 2] = b;
+      data[i + 3] = 255;
+    };
+    const ol = Math.round(width * DEFAULT_EVOTER_RATIOS.outerLeft);
+    const il = Math.round(width * DEFAULT_EVOTER_RATIOS.innerLeft);
+    const ir = Math.round(width * DEFAULT_EVOTER_RATIOS.innerRight);
+    const or = Math.round(width * DEFAULT_EVOTER_RATIOS.outerRight);
+    const topY = Math.round(height * DEFAULT_EVOTER_RATIOS.topY);
+    const botY = Math.round(height * DEFAULT_EVOTER_RATIOS.bottomY);
+    for (const [x0, x1] of [[ol, il], [ir, or]]) {
+      for (let x = x0; x <= x1; x++) {
+        setPx(x, topY, 45, 45, 45);
+        setPx(x, topY + 1, 45, 45, 45);
+        setPx(x, botY, 45, 45, 45);
+        setPx(x, botY - 1, 45, 45, 45);
+      }
+      for (let y = topY; y <= botY; y++) {
+        setPx(x0, y, 45, 45, 45);
+        setPx(x0 + 1, y, 45, 45, 45);
+        setPx(x1, y, 45, 45, 45);
+        setPx(x1 - 1, y, 45, 45, 45);
+      }
+    }
+
+    const res = detectEVoterCardsFromRgba(data, width, height);
+    expect(res).not.toBeNull();
+    expect(res!.documentType).toBe('evoter');
+    expect(res!.method).toBe('evoter_card_boxes');
+    expect(res!.cutLineY).toBeLessThan(height * 0.45);
+    expect(res!.front.width / res!.front.height).toBeGreaterThan(1.42);
+    expect(res!.front.width / res!.front.height).toBeLessThan(1.75);
+    expect(res!.confidence).toBeGreaterThan(0.9);
+
+    const autoRes = detectIdCardsFromPdfRgba(data, width, height, 'auto');
+    expect(autoRes?.documentType).toBe('evoter');
+  });
+
+  it('detects pastel-tinted e-EPIC Voter ID Front and Back cards accurately', () => {
+    const width = 1200;
+    const height = 1697;
+    const data = new Uint8ClampedArray(width * height * 4);
+    data.fill(255);
+    const ol = Math.round(width * DEFAULT_EVOTER_RATIOS.outerLeft);
+    const il = Math.round(width * DEFAULT_EVOTER_RATIOS.innerLeft);
+    const ir = Math.round(width * DEFAULT_EVOTER_RATIOS.innerRight);
+    const or = Math.round(width * DEFAULT_EVOTER_RATIOS.outerRight);
+    const topY = Math.round(height * DEFAULT_EVOTER_RATIOS.topY);
+    const botY = Math.round(height * DEFAULT_EVOTER_RATIOS.bottomY);
+    for (let y = topY; y <= botY; y++) {
+      for (let x = ol; x <= il; x++) {
+        const i = (y * width + x) * 4;
+        data[i] = 248;
+        data[i + 1] = 232;
+        data[i + 2] = 212;
+        data[i + 3] = 255;
+      }
+      for (let x = ir; x <= or; x++) {
+        const i = (y * width + x) * 4;
+        data[i] = 248;
+        data[i + 1] = 232;
+        data[i + 2] = 212;
+        data[i + 3] = 255;
+      }
+    }
+
+    const res = detectEVoterCardsFromRgba(data, width, height);
+    expect(res).not.toBeNull();
+    expect(res!.documentType).toBe('evoter');
+    expect(res!.method).toBe('evoter_tinted_cards');
+    expect(res!.confidence).toBeGreaterThan(0.8);
+  });
+
   it('auto mode selects e-Aadhaar or e-PAN correctly', () => {
     const aadhaar = detectIdCardsFromPdfRgba(makeSyntheticEAadhaar(1224, 1584), 1224, 1584, 'auto');
     expect(aadhaar?.documentType).toBe('aadhaar');
@@ -205,5 +289,6 @@ describe('aadhaarPdfCrop detector', () => {
     const blank = new Uint8ClampedArray(800 * 1100 * 4).fill(255);
     expect(detectAadhaarCardsFromRgba(blank, 800, 1100)).toBeNull();
     expect(detectEPanCardsFromRgba(blank, 800, 1100)).toBeNull();
+    expect(detectEVoterCardsFromRgba(blank, 800, 1100)).toBeNull();
   });
 });

@@ -5,21 +5,24 @@ export interface CropRect {
   height: number;
 }
 
-export type PdfDocumentMode = 'auto' | 'aadhaar' | 'epan';
+export type PdfDocumentMode = 'auto' | 'aadhaar' | 'epan' | 'evoter';
 
 export type IdPdfDetectionMethod =
   | 'borders_and_cutline'
   | 'red_band_fallback'
   | 'epan_tinted_cards'
   | 'epan_card_boxes'
+  | 'evoter_card_boxes'
+  | 'evoter_tinted_cards'
   | 'default_aadhaar'
-  | 'default_epan';
+  | 'default_epan'
+  | 'default_evoter';
 
 export interface AadhaarDetectionResult {
   front: CropRect;
   back: CropRect;
   method: IdPdfDetectionMethod;
-  documentType: 'aadhaar' | 'epan';
+  documentType: 'aadhaar' | 'epan' | 'evoter';
   cutLineY: number;
   outerBottomY: number;
   confidence: number;
@@ -53,6 +56,16 @@ export const DEFAULT_EPAN_RATIOS = {
   outerRight: 0.94,
   topY: 0.675,
   bottomY: 0.865,
+} as const;
+
+// Standard A4 ECI e-EPIC Voter ID card top side-by-side fallback ratios.
+export const DEFAULT_EVOTER_RATIOS = {
+  outerLeft: 0.06,
+  innerLeft: 0.475,
+  innerRight: 0.525,
+  outerRight: 0.94,
+  topY: 0.105,
+  bottomY: 0.295,
 } as const;
 
 interface LineCluster {
@@ -542,8 +555,264 @@ export function detectEPanCardsFromRgba(
   return null;
 }
 
+function isVoterCardTintedPixel(data: Uint8ClampedArray, idx: number): boolean {
+  const r = data[idx];
+  const g = data[idx + 1];
+  const b = data[idx + 2];
+  // Pure white A4 background is ignored; soft peach, cream, blue, or mint e-EPIC security tints count.
+  if (r > 246 && g > 246 && b > 246) return false;
+  const maxC = Math.max(r, g, b);
+  const minC = Math.min(r, g, b);
+  const luma = (r + g + b) / 3;
+  return maxC - minC >= 7 || luma < 236;
+}
+
 /**
- * Auto-detects Front + Back ID cards from a rendered PDF page (e-Aadhaar or e-PAN).
+ * Automatically detects the Front and Back cut-out cards from an Indian Voter ID / e-EPIC PDF
+ * (voters.eci.gov.in / NVSP layouts).
+ * - Modern e-EPIC places Front + Back side-by-side in the TOP portion of the A4 page (y ~ 0.09..0.30).
+ * - Older state/portal layouts may place Front + Back side-by-side in the middle or bottom.
+ * Strategy 1: Side-by-side dark/grey bordered card rectangles matching ISO ID-1 ratio (~1.5858).
+ * Strategy 2: Side-by-side soft-tinted / watermarked card faces separated by a white center gutter.
+ */
+export function detectEVoterCardsFromRgba(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+): AadhaarDetectionResult | null {
+  if (width < 200 || height < 260 || data.length < width * height * 4) {
+    return null;
+  }
+
+  const sampleStepX = width > 2000 ? 2 : 1;
+  const leftStart = Math.floor(width * 0.03);
+  const leftEnd = Math.floor(width * 0.475);
+  const rightStart = Math.floor(width * 0.525);
+  const rightEnd = Math.floor(width * 0.97);
+  const midStart = Math.floor(width * 0.48);
+  const midEnd = Math.ceil(width * 0.52);
+
+  const leftSamples = Math.max(1, Math.floor((leftEnd - leftStart) / sampleStepX));
+  const rightSamples = Math.max(1, Math.floor((rightEnd - rightStart) / sampleStepX));
+  const midSamples = Math.max(1, Math.floor((midEnd - midStart) / sampleStepX));
+
+  // Strategy 1: Bordered card boxes (works on modern top-row e-EPIC and B&W/legacy layouts).
+  const maxGap = Math.max(4, Math.round(Math.min(width, height) * 0.005));
+  const hLines: Array<{ pos: number; count: number }> = [];
+  for (let y = Math.floor(height * 0.04); y < Math.floor(height * 0.96); y++) {
+    let leftDark = 0;
+    let rightDark = 0;
+    const rowOff = y * width;
+    for (let x = leftStart; x < leftEnd; x += sampleStepX) {
+      if (isDarkPixel(data, (rowOff + x) * 4, 175)) leftDark++;
+    }
+    for (let x = rightStart; x < rightEnd; x += sampleStepX) {
+      if (isDarkPixel(data, (rowOff + x) * 4, 175)) rightDark++;
+    }
+    if (leftDark / leftSamples >= 0.55 && rightDark / rightSamples >= 0.55) {
+      hLines.push({ pos: y, count: leftDark + rightDark });
+    }
+  }
+  const hClusters = clusterPositions(hLines, maxGap);
+
+  const approxCardW = width * 0.415;
+  let bestPair: { top: number; bottom: number; score: number } | null = null;
+  for (let i = 0; i < hClusters.length; i++) {
+    for (let j = i + 1; j < hClusters.length; j++) {
+      const top = hClusters[i].center;
+      const bottom = hClusters[j].center;
+      const h = bottom - top;
+      if (h < height * 0.12 || h > height * 0.34) continue;
+      const aspect = approxCardW / h;
+      const diff = Math.abs(aspect - ID1_ASPECT);
+      if (diff > 0.32) continue;
+
+      const vStep = Math.max(1, Math.floor(h / 100));
+      const hasVertical = (x0: number, x1: number) => {
+        for (let x = x0; x <= x1; x++) {
+          let dark = 0;
+          let tot = 0;
+          for (let y = top; y <= bottom; y += vStep) {
+            tot++;
+            if (isDarkPixel(data, (y * width + x) * 4, 180)) dark++;
+          }
+          if (dark / Math.max(1, tot) >= 0.65) return true;
+        }
+        return false;
+      };
+
+      const hasOuterLeft = hasVertical(Math.floor(width * 0.015), Math.floor(width * 0.16));
+      const hasOuterRight = hasVertical(Math.floor(width * 0.84), Math.floor(width * 0.985));
+      if (!hasOuterLeft || !hasOuterRight) continue;
+
+      // Check subtle inner gap vertical edges if present (boosts confidence).
+      const hasInnerLeft = hasVertical(Math.floor(width * 0.42), Math.floor(width * 0.50));
+      const hasInnerRight = hasVertical(Math.floor(width * 0.50), Math.floor(width * 0.58));
+
+      // Modern ECI e-EPIC places Front + Back at the TOP of the page (y < 0.45 * height).
+      const topHalfBonus = top < height * 0.45 ? 18 : 0;
+      const innerBonus = hasInnerLeft && hasInnerRight ? 15 : 0;
+      const score = (1 - diff / 0.32) * 100 + topHalfBonus + innerBonus;
+      if (!bestPair || score > bestPair.score) {
+        bestPair = { top, bottom, score };
+      }
+    }
+  }
+
+  if (bestPair) {
+    const outerLeft = Math.round(width * DEFAULT_EVOTER_RATIOS.outerLeft);
+    const innerLeft = Math.round(width * DEFAULT_EVOTER_RATIOS.innerLeft);
+    const innerRight = Math.round(width * DEFAULT_EVOTER_RATIOS.innerRight);
+    const outerRight = Math.round(width * DEFAULT_EVOTER_RATIOS.outerRight);
+    const insetX = Math.max(2, Math.round(width * 0.002));
+    const insetY = Math.max(2, Math.round(height * 0.002));
+    const h = bestPair.bottom - bestPair.top;
+
+    const findV = (x0: number, x1: number, fallback: number, fromRight = false): number => {
+      const start = fromRight ? x1 : x0;
+      const end = fromRight ? x0 - 1 : x1 + 1;
+      const step = fromRight ? -1 : 1;
+      for (let x = start; x !== end; x += step) {
+        let dark = 0;
+        let tot = 0;
+        for (let y = bestPair!.top; y <= bestPair!.bottom; y += 2) {
+          tot++;
+          if (isDarkPixel(data, (y * width + x) * 4, 180)) dark++;
+        }
+        if (dark / Math.max(1, tot) >= 0.65) return x;
+      }
+      return fallback;
+    };
+
+    const lEdge = findV(Math.floor(width * 0.015), Math.floor(width * 0.16), outerLeft, false);
+    const rEdge = findV(Math.floor(width * 0.84), Math.floor(width * 0.985), outerRight, true);
+    const mlEdge = findV(Math.floor(width * 0.42), Math.floor(width * 0.50), innerLeft, true);
+    const mrEdge = findV(Math.floor(width * 0.50), Math.floor(width * 0.58), innerRight, false);
+
+    return {
+      front: {
+        x: lEdge + insetX,
+        y: bestPair.top + insetY,
+        width: Math.max(1, mlEdge - lEdge - insetX * 2),
+        height: Math.max(1, h - insetY * 2),
+      },
+      back: {
+        x: mrEdge + insetX,
+        y: bestPair.top + insetY,
+        width: Math.max(1, rEdge - mrEdge - insetX * 2),
+        height: Math.max(1, h - insetY * 2),
+      },
+      method: 'evoter_card_boxes',
+      documentType: 'evoter',
+      cutLineY: bestPair.top,
+      outerBottomY: bestPair.bottom,
+      confidence: bestPair.top < height * 0.45 ? 0.93 : 0.86,
+    };
+  }
+
+  // Strategy 2: Side-by-side soft-tinted / watermarked e-EPIC card faces with white center gutter.
+  const bandRows: number[] = [];
+  for (let y = Math.floor(height * 0.05); y < Math.floor(height * 0.95); y++) {
+    let leftTint = 0;
+    let rightTint = 0;
+    let midTint = 0;
+    const rowOff = y * width;
+    for (let x = leftStart; x < leftEnd; x += sampleStepX) {
+      if (isVoterCardTintedPixel(data, (rowOff + x) * 4)) leftTint++;
+    }
+    for (let x = rightStart; x < rightEnd; x += sampleStepX) {
+      if (isVoterCardTintedPixel(data, (rowOff + x) * 4)) rightTint++;
+    }
+    for (let x = midStart; x < midEnd; x += sampleStepX) {
+      if (isVoterCardTintedPixel(data, (rowOff + x) * 4)) midTint++;
+    }
+    if (
+      leftTint / leftSamples >= 0.40 &&
+      rightTint / rightSamples >= 0.40 &&
+      midTint / midSamples <= 0.30
+    ) {
+      bandRows.push(y);
+    }
+  }
+
+  const bands: Array<{ top: number; bottom: number; height: number }> = [];
+  const maxRowGap = Math.max(6, Math.round(height * 0.01));
+  for (const y of bandRows) {
+    const last = bands[bands.length - 1];
+    if (!last || y > last.bottom + maxRowGap) {
+      bands.push({ top: y, bottom: y, height: 1 });
+    } else {
+      last.bottom = y;
+      last.height = last.bottom - last.top + 1;
+    }
+  }
+
+  const validBands = bands
+    .filter((b) => b.height >= height * 0.12 && b.height <= height * 0.34)
+    .sort((a, b) => {
+      const aScore = a.height + (a.top < height * 0.45 ? height * 0.12 : 0);
+      const bScore = b.height + (b.top < height * 0.45 ? height * 0.12 : 0);
+      return bScore - aScore;
+    });
+
+  for (const band of validBands) {
+    const colSpanY = Math.max(1, band.bottom - band.top + 1);
+    const findBounds = (x0: number, x1: number): [number, number] | null => {
+      let first = -1;
+      let last = -1;
+      for (let x = x0; x <= x1; x++) {
+        let tint = 0;
+        for (let y = band.top; y <= band.bottom; y += 2) {
+          if (isVoterCardTintedPixel(data, (y * width + x) * 4)) tint++;
+        }
+        if (tint / Math.max(1, colSpanY / 2) >= 0.42) {
+          if (first === -1) first = x;
+          last = x;
+        }
+      }
+      return first !== -1 && last > first + width * 0.22 ? [first, last] : null;
+    };
+
+    const leftBounds = findBounds(Math.floor(width * 0.015), Math.floor(width * 0.50));
+    const rightBounds = findBounds(Math.floor(width * 0.50), Math.floor(width * 0.985));
+    if (!leftBounds || !rightBounds) continue;
+
+    const frontW = leftBounds[1] - leftBounds[0] + 1;
+    const backW = rightBounds[1] - rightBounds[0] + 1;
+    const frontAspect = frontW / colSpanY;
+    const backAspect = backW / colSpanY;
+    if (frontAspect >= 1.28 && frontAspect <= 1.95 && backAspect >= 1.28 && backAspect <= 1.95) {
+      const insetX = Math.max(2, Math.round(width * 0.0015));
+      const insetY = Math.max(2, Math.round(height * 0.0015));
+      const aspectErr = (Math.abs(frontAspect - ID1_ASPECT) + Math.abs(backAspect - ID1_ASPECT)) / 2;
+      const confidence = Math.min(0.95, Math.max(0.75, 0.94 - aspectErr * 0.35));
+      return {
+        front: {
+          x: leftBounds[0] + insetX,
+          y: band.top + insetY,
+          width: Math.max(1, frontW - insetX * 2),
+          height: Math.max(1, colSpanY - insetY * 2),
+        },
+        back: {
+          x: rightBounds[0] + insetX,
+          y: band.top + insetY,
+          width: Math.max(1, backW - insetX * 2),
+          height: Math.max(1, colSpanY - insetY * 2),
+        },
+        method: 'evoter_tinted_cards',
+        documentType: 'evoter',
+        cutLineY: band.top,
+        outerBottomY: band.bottom,
+        confidence: Math.round(confidence * 100) / 100,
+      };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Auto-detects Front + Back ID cards from a rendered PDF page (e-Aadhaar, e-PAN, or e-EPIC Voter ID).
  */
 export function detectIdCardsFromPdfRgba(
   data: Uint8ClampedArray,
@@ -557,16 +826,26 @@ export function detectIdCardsFromPdfRgba(
   if (mode === 'epan') {
     return detectEPanCardsFromRgba(data, width, height);
   }
-  // Auto mode: high-confidence e-Aadhaar cut-line wins first, then e-PAN, then lower-confidence e-Aadhaar fallback.
+  if (mode === 'evoter') {
+    return detectEVoterCardsFromRgba(data, width, height);
+  }
+  // Auto mode:
+  // 1) High-confidence e-Aadhaar dashed cut-line (bottom of page)
   const aadhaar = detectAadhaarCardsFromRgba(data, width, height);
   if (aadhaar && aadhaar.method === 'borders_and_cutline' && aadhaar.confidence >= 0.85) {
     return aadhaar;
   }
+  // 2) Top-half side-by-side cards strongly indicate ECI e-EPIC Voter ID
+  const evoter = detectEVoterCardsFromRgba(data, width, height);
+  if (evoter && evoter.cutLineY < height * 0.45) {
+    return evoter;
+  }
+  // 3) e-PAN (bottom/middle tinted or bordered side-by-side cards)
   const epan = detectEPanCardsFromRgba(data, width, height);
   if (epan) {
     return epan;
   }
-  return aadhaar;
+  return evoter ?? aadhaar;
 }
 
 export function buildDefaultAadhaarResult(width: number, height: number): AadhaarDetectionResult {
@@ -629,6 +908,36 @@ export function buildDefaultEPanResult(width: number, height: number): AadhaarDe
   };
 }
 
+export function buildDefaultEVoterResult(width: number, height: number): AadhaarDetectionResult {
+  const outerLeft = Math.round(width * DEFAULT_EVOTER_RATIOS.outerLeft);
+  const innerLeft = Math.round(width * DEFAULT_EVOTER_RATIOS.innerLeft);
+  const innerRight = Math.round(width * DEFAULT_EVOTER_RATIOS.innerRight);
+  const outerRight = Math.round(width * DEFAULT_EVOTER_RATIOS.outerRight);
+  const topY = Math.round(height * DEFAULT_EVOTER_RATIOS.topY);
+  const bottomY = Math.round(height * DEFAULT_EVOTER_RATIOS.bottomY);
+  const insetX = Math.max(2, Math.round(width * 0.002));
+  const insetY = Math.max(2, Math.round(height * 0.002));
+  return {
+    front: {
+      x: outerLeft + insetX,
+      y: topY + insetY,
+      width: Math.max(1, innerLeft - outerLeft - insetX * 2),
+      height: Math.max(1, bottomY - topY - insetY * 2),
+    },
+    back: {
+      x: innerRight + insetX,
+      y: topY + insetY,
+      width: Math.max(1, outerRight - innerRight - insetX * 2),
+      height: Math.max(1, bottomY - topY - insetY * 2),
+    },
+    method: 'default_evoter',
+    documentType: 'evoter',
+    cutLineY: topY,
+    outerBottomY: bottomY,
+    confidence: 0.5,
+  };
+}
+
 export function cropCanvasToDataUrl(
   sourceCanvas: HTMLCanvasElement,
   rect: CropRect,
@@ -661,7 +970,7 @@ export class PdfPasswordRequiredError extends Error {
   constructor(reason: 'needed' | 'incorrect') {
     super(
       reason === 'incorrect'
-        ? 'Incorrect PDF password. e-Aadhaar: first 4 letters of name (UPPERCASE) + birth year (YYYY). e-PAN: DOB as DDMMYYYY.'
+        ? 'Incorrect PDF password. e-Aadhaar: ABCD1996 • e-PAN: DDMMYYYY • e-EPIC Voter ID: usually no password.'
         : 'This PDF is password-protected. Enter password (e-Aadhaar: ABCD1996, e-PAN: DDMMYYYY).',
     );
     this.reason = reason;
@@ -670,11 +979,12 @@ export class PdfPasswordRequiredError extends Error {
 }
 
 /**
- * Renders page 1 of a PDF entirely client-side using pdfjs-dist (Apache-2.0).
+ * Renders a specific page (1-indexed) of a PDF entirely client-side using pdfjs-dist (Apache-2.0).
  * Zero file bytes ever leave the user's browser.
  */
-export async function renderPdfFirstPageToCanvas(
+export async function renderPdfPageToCanvas(
   file: File,
+  pageNumber = 1,
   password?: string,
   targetWidthPx = 2200,
 ): Promise<PdfRenderOutcome> {
@@ -700,7 +1010,8 @@ export async function renderPdfFirstPageToCanvas(
   }
 
   try {
-    const page = await pdf.getPage(1);
+    const safePage = Math.max(1, Math.min(pdf.numPages, Math.round(pageNumber)));
+    const page = await pdf.getPage(safePage);
     const baseViewport = page.getViewport({ scale: 1 });
     const rawScale = targetWidthPx / Math.max(1, baseViewport.width);
     const scale = Math.max(1.5, Math.min(4, rawScale));
@@ -727,4 +1038,16 @@ export async function renderPdfFirstPageToCanvas(
     await pdf.cleanup();
     await loadingTask.destroy();
   }
+}
+
+/**
+ * Renders page 1 of a PDF entirely client-side using pdfjs-dist (Apache-2.0).
+ * Zero file bytes ever leave the user's browser.
+ */
+export async function renderPdfFirstPageToCanvas(
+  file: File,
+  password?: string,
+  targetWidthPx = 2200,
+): Promise<PdfRenderOutcome> {
+  return renderPdfPageToCanvas(file, 1, password, targetWidthPx);
 }
