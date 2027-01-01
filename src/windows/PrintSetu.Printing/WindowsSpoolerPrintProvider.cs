@@ -208,6 +208,12 @@ public sealed class WindowsSpoolerPrintProvider : IPrintProvider
                 }
 
                 string portName = raw.PortName ?? string.Empty;
+                string driverName = raw.DriverName ?? string.Empty;
+                if (VirtualPrinterFilter.IsVirtualPrinter(raw.PrinterName, driverName, portName))
+                {
+                    continue;
+                }
+
                 (PrinterAvailability availability, string statusText) = MapStatus(raw.Status);
                 bool isColour = QueryBooleanCapability(raw.PrinterName, portName, DcColorDevice);
                 bool supportsDuplex = QueryBooleanCapability(raw.PrinterName, portName, DcDuplex);

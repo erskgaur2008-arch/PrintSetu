@@ -242,7 +242,7 @@ public sealed class CloudDashboardSyncClient
         try
         {
             IReadOnlyList<PrinterInfo> discovered = await _printProvider.DiscoverPrintersAsync(cancellationToken).ConfigureAwait(false);
-            printers = discovered
+            printers = VirtualPrinterFilter.FilterPhysicalPrinters(discovered)
                 .Take(30)
                 .Select(p => new PcSyncPrinterDto(
                     string.IsNullOrWhiteSpace(p.DisplayName) ? p.SystemName : p.DisplayName,
