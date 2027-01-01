@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildDefaultAadhaarResult,
+  buildDefaultEPanResult,
   cropCanvasToDataUrl,
-  detectAadhaarCardsFromRgba,
+  detectIdCardsFromPdfRgba,
   PdfPasswordRequiredError,
   renderPdfFirstPageToCanvas,
+  type PdfDocumentMode,
 } from './aadhaarPdfCrop';
 import { autoEnhanceCanvas, detectIdCardQuad, type CardOrientation } from './idCardDetector';
 import {
@@ -113,6 +115,7 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
   const [pendingPdf, setPendingPdf] = useState<File | null>(null);
   const [pdfPassword, setPdfPassword] = useState('');
   const [pdfStatus, setPdfStatus] = useState<string | null>(null);
+  const [pdfDocMode, setPdfDocMode] = useState<PdfDocumentMode>('auto');
 
   const sizeSpec = CARD_SIZES[cardSizeKey];
   const cardWidthMm = cardOrientation === 'portrait' ? sizeSpec.shortMm : sizeSpec.longMm;
@@ -476,8 +479,9 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
     }
   };
 
-  const importAadhaarPdf = async (file: File | null, password?: string) => {
+  const importAadhaarPdf = async (file: File | null, password?: string, modeOverride?: PdfDocumentMode) => {
     if (!file) return;
+    const mode = modeOverride ?? pdfDocMode;
     setLocalError(null);
     setPdfStatus(null);
     setPdfBusy(true);
@@ -486,8 +490,12 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
       const ctx = rendered.canvas.getContext('2d');
       if (!ctx) throw new Error('Could not read rendered PDF page.');
       const rgba = ctx.getImageData(0, 0, rendered.width, rendered.height).data;
-      const detected = detectAadhaarCardsFromRgba(rgba, rendered.width, rendered.height);
-      const result = detected ?? buildDefaultAadhaarResult(rendered.width, rendered.height);
+      const detected = detectIdCardsFromPdfRgba(rgba, rendered.width, rendered.height, mode);
+      const result =
+        detected ??
+        (mode === 'epan'
+          ? buildDefaultEPanResult(rendered.width, rendered.height)
+          : buildDefaultAadhaarResult(rendered.width, rendered.height));
 
       const frontUrl = cropCanvasToDataUrl(rendered.canvas, result.front);
       const backUrl = cropCanvasToDataUrl(rendered.canvas, result.back);
@@ -500,27 +508,32 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
       setPdfPassword('');
       setEditingSide(null);
       setCardOrientation('landscape');
-      // Digital e-Aadhaar renders are already clean — disable auto-levels by default so QR stays razor-sharp.
+      // Digital PDF renders are already clean — disable auto-levels by default so QR codes stay razor-sharp.
       setEnhanceScan(false);
       setWhiteBgScan(false);
       setAdjustments(DEFAULT_IMAGE_ADJUSTMENTS);
 
+      const docLabel = result.documentType === 'epan' ? 'e-PAN' : 'e-Aadhaar';
       const methodNote = detected
         ? detected.method === 'borders_and_cutline'
           ? 'Auto-cropped from e-Aadhaar PDF cut-line'
-          : 'Auto-cropped via Aadhaar red strip (verify edges)'
-        : 'Default e-Aadhaar box applied — tweak with Adjust Corners if needed';
+          : detected.method === 'red_band_fallback'
+            ? 'Auto-cropped via Aadhaar red strip (verify edges)'
+            : detected.method === 'epan_tinted_cards'
+              ? 'Auto-cropped from e-PAN card tint'
+              : 'Auto-cropped from e-PAN card borders'
+        : `Default ${docLabel} box applied — tweak with Adjust Corners if needed`;
 
       setFront((prev) => {
         if (prev.url?.startsWith('blob:')) URL.revokeObjectURL(prev.url);
         return {
           url: null,
           img: frontImg,
-          name: `${file.name} (Front)`,
+          name: `${file.name} (${docLabel} Front)`,
           rotationDeg: 0,
           quad: null,
           detectStatus: 'auto',
-          detectMethod: detected?.method ?? 'default_aadhaar',
+          detectMethod: result.method,
           detectMessage: methodNote,
         };
       });
@@ -529,18 +542,18 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
         return {
           url: null,
           img: backImg,
-          name: `${file.name} (Back)`,
+          name: `${file.name} (${docLabel} Back)`,
           rotationDeg: 0,
           quad: null,
           detectStatus: 'auto',
-          detectMethod: detected?.method ?? 'default_aadhaar',
+          detectMethod: result.method,
           detectMessage: methodNote,
         };
       });
       setPdfStatus(
         detected
-          ? `Extracted Front & Back cards from "${file.name}" (${Math.round(result.confidence * 100)}% match).`
-          : `Could not detect outer borders — applied standard e-Aadhaar crop for "${file.name}".`,
+          ? `Extracted ${docLabel} Front & Back from "${file.name}" (${Math.round(result.confidence * 100)}% match).`
+          : `Could not detect outer borders — applied standard ${docLabel} crop for "${file.name}".`,
       );
     } catch (err: unknown) {
       if (err instanceof PdfPasswordRequiredError) {
@@ -666,9 +679,9 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <div>
-            <div style={{ fontWeight: 700, fontSize: 14 }}>e-Aadhaar PDF Auto-Crop (Front + Back)</div>
+            <div style={{ fontWeight: 700, fontSize: 14 }}>e-Aadhaar / e-PAN PDF Auto-Crop (Front + Back)</div>
             <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
-              Automatically finds the cut-line and crops both sides in one click. Processed privately in your browser — PDF never uploaded.
+              Extracts Front &amp; Back from UIDAI e-Aadhaar, NSDL/Protean e-PAN, UTIITSL &amp; Instant e-PAN PDFs — privately in your browser (never uploaded).
             </div>
           </div>
           <label
@@ -685,8 +698,27 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
               disabled={pdfBusy}
               onChange={(e) => void importAadhaarPdf(e.target.files?.[0] ?? null)}
             />
-            {pdfBusy ? 'Cropping PDF…' : 'Import e-Aadhaar PDF'}
+            {pdfBusy ? 'Cropping PDF…' : 'Import ID PDF'}
           </label>
+        </div>
+
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }} role="group" aria-label="PDF document type">
+          <span className="muted" style={{ fontSize: 12, marginRight: 2 }}>Document:</span>
+          {([
+            { id: 'auto', label: 'Auto-Detect' },
+            { id: 'aadhaar', label: 'e-Aadhaar' },
+            { id: 'epan', label: 'e-PAN' },
+          ] as const).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              className={`mini-chip ${pdfDocMode === opt.id ? 'selected' : ''}`}
+              disabled={pdfBusy}
+              onClick={() => setPdfDocMode(opt.id)}
+            >
+              {opt.label}
+            </button>
+          ))}
         </div>
 
         {pendingPdf && (
@@ -701,9 +733,9 @@ export function IdCardTool({ availablePaperSizes, busy, onSheetReady }: IdCardTo
               type="password"
               value={pdfPassword}
               onChange={(e) => setPdfPassword(e.target.value)}
-              placeholder="PDF password (e.g. ABCD1996)"
-              aria-label="e-Aadhaar PDF password"
-              style={{ flex: 1, minWidth: 180, padding: '6px 10px', borderRadius: 6, border: '1px solid #cbd5e1' }}
+              placeholder="e-Aadhaar: ABCD1996 • e-PAN: DDMMYYYY"
+              aria-label="ID PDF password"
+              style={{ flex: 1, minWidth: 200, padding: '6px 10px', borderRadius: 6, border: '1px solid #cbd5e1' }}
               required
             />
             <button type="submit" className="btn btn-primary" disabled={pdfBusy}>

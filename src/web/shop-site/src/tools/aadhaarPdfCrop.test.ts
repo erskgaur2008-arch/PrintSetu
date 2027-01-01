@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_AADHAAR_RATIOS,
+  DEFAULT_EPAN_RATIOS,
   detectAadhaarCardsFromRgba,
+  detectEPanCardsFromRgba,
+  detectIdCardsFromPdfRgba,
 } from './aadhaarPdfCrop';
 
 function makeSyntheticEAadhaar(width = 1224, height = 1584, options: {
@@ -84,11 +87,56 @@ function makeSyntheticEAadhaar(width = 1224, height = 1584, options: {
   return data;
 }
 
+function makeSyntheticEPan(width = 1200, height = 1697, tinted = true): Uint8ClampedArray {
+  const data = new Uint8ClampedArray(width * height * 4);
+  data.fill(255);
+
+  const setPx = (x: number, y: number, r: number, g: number, b: number) => {
+    if (x < 0 || y < 0 || x >= width || y >= height) return;
+    const i = (y * width + x) * 4;
+    data[i] = r;
+    data[i + 1] = g;
+    data[i + 2] = b;
+    data[i + 3] = 255;
+  };
+
+  const outerLeft = Math.round(width * DEFAULT_EPAN_RATIOS.outerLeft);
+  const innerLeft = Math.round(width * DEFAULT_EPAN_RATIOS.innerLeft);
+  const innerRight = Math.round(width * DEFAULT_EPAN_RATIOS.innerRight);
+  const outerRight = Math.round(width * DEFAULT_EPAN_RATIOS.outerRight);
+  const topY = Math.round(height * DEFAULT_EPAN_RATIOS.topY);
+  const bottomY = Math.round(height * DEFAULT_EPAN_RATIOS.bottomY);
+
+  if (tinted) {
+    for (let y = topY; y <= bottomY; y++) {
+      for (let x = outerLeft; x <= innerLeft; x++) setPx(x, y, 195, 224, 245);
+      for (let x = innerRight; x <= outerRight; x++) setPx(x, y, 195, 224, 245);
+    }
+  } else {
+    for (const [x0, x1] of [[outerLeft, innerLeft], [innerRight, outerRight]]) {
+      for (let x = x0; x <= x1; x++) {
+        setPx(x, topY, 35, 35, 35);
+        setPx(x, topY + 1, 35, 35, 35);
+        setPx(x, bottomY, 35, 35, 35);
+        setPx(x, bottomY - 1, 35, 35, 35);
+      }
+      for (let y = topY; y <= bottomY; y++) {
+        setPx(x0, y, 35, 35, 35);
+        setPx(x0 + 1, y, 35, 35, 35);
+        setPx(x1, y, 35, 35, 35);
+        setPx(x1 - 1, y, 35, 35, 35);
+      }
+    }
+  }
+  return data;
+}
+
 describe('aadhaarPdfCrop detector', () => {
   it('detects exact Front and Back e-Aadhaar cards from borders + dashed cut line despite decoy text row', () => {
     const data = makeSyntheticEAadhaar(1224, 1584);
     const res = detectAadhaarCardsFromRgba(data, 1224, 1584);
     expect(res).not.toBeNull();
+    expect(res!.documentType).toBe('aadhaar');
     expect(res!.method).toBe('borders_and_cutline');
     expect(Math.abs(res!.cutLineY - 1144)).toBeLessThanOrEqual(4);
     expect(Math.abs(res!.outerBottomY - 1468)).toBeLessThanOrEqual(4);
@@ -120,8 +168,42 @@ describe('aadhaarPdfCrop detector', () => {
     expect(res!.back.height).toBeGreaterThan(280);
   });
 
+  it('detects tinted NSDL/UTIITSL e-PAN Front and Back cards accurately', () => {
+    const data = makeSyntheticEPan(1200, 1697, true);
+    const res = detectEPanCardsFromRgba(data, 1200, 1697);
+    expect(res).not.toBeNull();
+    expect(res!.documentType).toBe('epan');
+    expect(res!.method).toBe('epan_tinted_cards');
+    const frontAspect = res!.front.width / res!.front.height;
+    const backAspect = res!.back.width / res!.back.height;
+    expect(frontAspect).toBeGreaterThan(1.45);
+    expect(frontAspect).toBeLessThan(1.75);
+    expect(backAspect).toBeGreaterThan(1.45);
+    expect(backAspect).toBeLessThan(1.75);
+    expect(res!.confidence).toBeGreaterThan(0.85);
+  });
+
+  it('detects bordered B&W e-PAN Front and Back cards accurately', () => {
+    const data = makeSyntheticEPan(1200, 1697, false);
+    const res = detectEPanCardsFromRgba(data, 1200, 1697);
+    expect(res).not.toBeNull();
+    expect(res!.documentType).toBe('epan');
+    expect(res!.method).toBe('epan_card_boxes');
+    expect(res!.front.width).toBeGreaterThan(480);
+    expect(res!.back.width).toBeGreaterThan(480);
+  });
+
+  it('auto mode selects e-Aadhaar or e-PAN correctly', () => {
+    const aadhaar = detectIdCardsFromPdfRgba(makeSyntheticEAadhaar(1224, 1584), 1224, 1584, 'auto');
+    expect(aadhaar?.documentType).toBe('aadhaar');
+
+    const epan = detectIdCardsFromPdfRgba(makeSyntheticEPan(1200, 1697, true), 1200, 1697, 'auto');
+    expect(epan?.documentType).toBe('epan');
+  });
+
   it('returns null for blank/non-Aadhaar pages', () => {
     const blank = new Uint8ClampedArray(800 * 1100 * 4).fill(255);
     expect(detectAadhaarCardsFromRgba(blank, 800, 1100)).toBeNull();
+    expect(detectEPanCardsFromRgba(blank, 800, 1100)).toBeNull();
   });
 });
