@@ -11,6 +11,28 @@ import { ScanModeTool } from '../tools/ScanModeTool';
 import { SignatureTool } from '../tools/SignatureTool';
 import { BUILT_IN_PHOTO_PRESETS } from '../tools/sheetLayout';
 import type { ShopSiteConfig } from '../types';
+import {
+  IconActivity,
+  IconArrowRight,
+  IconCheckCircle,
+  IconClock,
+  IconCopy,
+  IconCreditCard,
+  IconDownload,
+  IconInbox,
+  IconLogOut,
+  IconOverview,
+  IconPrinter,
+  IconQr,
+  IconRefresh,
+  IconRupee,
+  IconServer,
+  IconShield,
+  IconStore,
+  IconSync,
+  IconTools,
+  PrintSetuLogo,
+} from './DashboardIcons';
 import { filterPhysicalPrinters } from './printerFilter';
 import {
   CLOUD_API_BASE,
@@ -36,7 +58,7 @@ const TOOL_TABS: Array<{ id: StaffToolId; label: string }> = [
   { id: 'resume', label: 'Resume Maker' },
   { id: 'passport', label: 'Passport Photo' },
   { id: 'idcard', label: 'ID Card A4' },
-  { id: 'batch', label: 'Batch Name/Date' },
+  { id: 'batch', label: 'Name & Date' },
   { id: 'compress', label: 'KB Compressor' },
   { id: 'signature', label: 'Signature' },
 ];
@@ -312,76 +334,209 @@ export function ShopDashboard({
           ? { cls: 'dash-pill warn', label: `PC Offline (${lastSeenText})` }
           : { cls: 'dash-pill muted', label: 'PC Not Linked' };
 
-  return (
-    <div className="dash-shell no-print">
-      <header className="dash-header">
-        <div className="dash-brand">
-          <img src="./favicon.svg" alt="" width={30} height={30} style={{ borderRadius: 8, flexShrink: 0 }} />
-          <div>
-            <div className="dash-title-row">
-              <strong className="dash-shop-name">{shopDisplayName}</strong>
-              <span className="dash-plan-chip">{planName}</span>
-              <span className={pcStatusBadge.cls}>
+  const planPct = daysRemaining !== null ? Math.max(0, Math.min(100, Math.round((daysRemaining / 365) * 100))) : null;
+  const planTone = daysRemaining === null ? '' : daysRemaining <= 3 ? 'err' : daysRemaining <= 14 ? 'warn' : '';
+
+  const navItems: Array<{ id: DashboardTab; label: string; icon: React.ReactNode }> = [
+    { id: 'overview', label: 'Overview', icon: <IconOverview size={16} /> },
+    { id: 'queue', label: 'Queue & Printers', icon: <IconPrinter size={16} /> },
+    { id: 'tools', label: 'Tools Studio', icon: <IconTools size={16} /> },
+    { id: 'profile', label: 'Profile & QR', icon: <IconQr size={16} /> },
+    { id: 'sync', label: 'PC Sync', icon: <IconSync size={16} /> },
+  ];
+
+  const renderJobList = (jobs: SyncedJob[], allowActions: boolean) => (
+    <>
+      <div className="dash-table-wrap dash-jobs-desktop">
+        <table className="dash-table">
+          <thead>
+            <tr>
+              <th>Order</th>
+              <th>Channel</th>
+              <th>Status</th>
+              <th className="align-right">Amount</th>
+              <th>Payment</th>
+              {allowActions && <th className="align-right">Actions</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {jobs.map((job) => (
+              <tr key={job.jobId ?? job.jobNumber}>
+                <td className="mono"><strong>{job.jobNumber}</strong></td>
+                <td><span className="dash-tag">{formatJobStatus(job.sourceChannel)}</span></td>
+                <td>
+                  <span className={`dash-pill ${jobStatusTone(job.status)}`}>
+                    <span className="dash-dot" aria-hidden="true" />
+                    {formatJobStatus(job.status)}
+                  </span>
+                </td>
+                <td className="tabular align-right"><strong>{formatInrFromPaise(job.quotedAmountPaise)}</strong></td>
+                <td>{formatJobStatus(job.paymentStatus)}</td>
+                {allowActions && (
+                  <td className="align-right">
+                    {job.status !== 'completed' && job.status !== 'cancelled' && job.jobId && (
+                      <div style={{ display: 'inline-flex', gap: 10 }}>
+                        <button
+                          type="button"
+                          className="btn-link"
+                          disabled={busyAction}
+                          onClick={() => void handleLocalJobAction(job.jobId!, 'complete')}
+                        >
+                          Complete
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-link"
+                          style={{ color: 'var(--danger)' }}
+                          disabled={busyAction}
+                          onClick={() => void handleLocalJobAction(job.jobId!, 'cancel')}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    )}
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="dash-jobs-mobile">
+        {jobs.map((job) => (
+          <div className="dash-job-card" key={`m-${job.jobId ?? job.jobNumber}`}>
+            <div className="dash-job-card-row">
+              <strong className="mono">{job.jobNumber}</strong>
+              <span className={`dash-pill ${jobStatusTone(job.status)}`}>
                 <span className="dash-dot" aria-hidden="true" />
-                {pcStatusBadge.label}
+                {formatJobStatus(job.status)}
               </span>
             </div>
-            <div className="dash-sub">
-              {session.mode === 'cloud'
-                ? `Signed in as ${session.loginId ?? session.role}`
-                : session.mode === 'live'
-                  ? `Paired directly with local PC (${session.role})`
-                  : 'Browser-only preview (no server data connected)'}
+            <div className="dash-job-card-row">
+              <div className="dash-job-meta">
+                <span className="dash-tag">{formatJobStatus(job.sourceChannel)}</span>
+                <span>{formatJobStatus(job.paymentStatus)}</span>
+              </div>
+              <strong className="tabular">{formatInrFromPaise(job.quotedAmountPaise)}</strong>
+            </div>
+            {allowActions && job.status !== 'completed' && job.status !== 'cancelled' && job.jobId && (
+              <div className="dash-job-actions">
+                <button
+                  type="button"
+                  className="btn-link"
+                  disabled={busyAction}
+                  onClick={() => void handleLocalJobAction(job.jobId!, 'complete')}
+                >
+                  Complete
+                </button>
+                <button
+                  type="button"
+                  className="btn-link"
+                  style={{ color: 'var(--danger)' }}
+                  disabled={busyAction}
+                  onClick={() => void handleLocalJobAction(job.jobId!, 'cancel')}
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+
+  return (
+    <div className="dash-shell no-print">
+      <div className="dash-topbar-card">
+        <header className="dash-header">
+          <div className="dash-brand">
+            <div className="dash-logo-badge">
+              <PrintSetuLogo size={38} />
+            </div>
+            <div className="dash-identity">
+              <div className="dash-title-row">
+                <h1 className="dash-shop-name">{shopDisplayName}</h1>
+                {session.mode !== 'demo' && <span className="dash-plan-chip">{planName}</span>}
+              </div>
+              <div className="dash-sub-row">
+                <span className={pcStatusBadge.cls}>
+                  <span className="dash-dot" aria-hidden="true" />
+                  {pcStatusBadge.label}
+                </span>
+                {session.mode !== 'demo' && (
+                  <span className="dash-sub">
+                    {session.mode === 'cloud'
+                      ? session.loginId ?? session.role
+                      : `Local PC (${session.role})`}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className="dash-header-actions">
-          {session.mode !== 'demo' && (
-            <button type="button" className="btn btn-secondary" onClick={handleRefresh}>
-              Refresh
+          <div className="dash-header-actions">
+            {session.mode !== 'demo' && (
+              <button
+                type="button"
+                className="dash-icon-btn"
+                onClick={handleRefresh}
+                aria-label="Refresh dashboard"
+                title="Refresh"
+              >
+                <IconRefresh size={15} />
+                <span>Refresh</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="dash-icon-btn"
+              onClick={onOpenPublicSite}
+              aria-label="Open shop page"
+              title="Shop Page"
+            >
+              <IconStore size={15} />
+              <span>Shop Page</span>
             </button>
-          )}
-          <button type="button" className="btn btn-secondary" onClick={onOpenPublicSite}>
-            Shop Page
-          </button>
-          <button type="button" className="btn btn-secondary" onClick={onSignOut}>
-            Sign Out
-          </button>
-        </div>
-      </header>
+            <button
+              type="button"
+              className="dash-icon-btn danger"
+              onClick={onSignOut}
+              aria-label="Sign out"
+              title="Sign Out"
+            >
+              <IconLogOut size={15} />
+              <span>Sign Out</span>
+            </button>
+          </div>
+        </header>
 
-      <nav className="dash-tabs" role="tablist" aria-label="Dashboard sections">
-        {(
-          [
-            ['overview', 'Overview'],
-            ['queue', 'Queue & Printers'],
-            ['tools', 'Tools Studio'],
-            ['profile', 'Profile & QR'],
-            ['sync', 'PC Sync Setup'],
-          ] as Array<[DashboardTab, string]>
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            id={`dash-tab-${id}`}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            className={`dash-tab-btn ${tab === id ? 'active' : ''}`}
-            onClick={() => setTab(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
+        <nav className="dash-tabs" role="tablist" aria-label="Dashboard sections">
+          {navItems.map((item) => (
+            <button
+              key={item.id}
+              id={`dash-tab-${item.id}`}
+              type="button"
+              role="tab"
+              aria-selected={tab === item.id}
+              className={`dash-tab-btn ${tab === item.id ? 'active' : ''}`}
+              onClick={() => setTab(item.id)}
+            >
+              {item.icon}
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </nav>
+      </div>
 
       {refreshError && (
-        <div className="alert alert-err" role="alert">
+        <div className="alert alert-err" role="alert" style={{ marginBottom: 0 }}>
           {refreshError}
         </div>
       )}
       {toast && (
-        <div className="alert alert-ok" role="status">
+        <div className="alert alert-ok" role="status" style={{ marginBottom: 0 }}>
           {toast}
         </div>
       )}
@@ -389,50 +544,69 @@ export function ShopDashboard({
       {tab === 'overview' && (
         <div className="dash-stack">
           <section className="dash-kpi-grid" aria-label="Live shop metrics">
-            <div className="dash-kpi">
-              <span className="dash-kpi-label">Pending Jobs</span>
-              <strong className="dash-kpi-val tabular">{sync ? sync.pendingJobsCount : '—'}</strong>
-            </div>
-            <div className="dash-kpi">
-              <span className="dash-kpi-label">Printing Now</span>
-              <strong className="dash-kpi-val tabular">{sync ? sync.printingJobsCount : '—'}</strong>
-            </div>
-            <div className="dash-kpi accent">
-              <span className="dash-kpi-label">Completed Today</span>
-              <strong className="dash-kpi-val tabular">{sync ? sync.completedTodayCount : '—'}</strong>
-            </div>
-            <div className="dash-kpi accent">
-              <span className="dash-kpi-label">Today’s Revenue</span>
+            <div className="dash-kpi featured">
+              <div className="dash-kpi-top">
+                <span className="dash-kpi-label">Today’s Revenue</span>
+                <span className="dash-kpi-icon"><IconRupee size={16} /></span>
+              </div>
               <strong className="dash-kpi-val tabular">
                 {sync ? formatInrFromPaise(sync.revenueTodayPaise) : '—'}
               </strong>
+              <span className="dash-kpi-sub">
+                {sync ? `${sync.completedTodayCount} completed` : 'Waiting for PC sync'}
+              </span>
             </div>
+
             <div className="dash-kpi">
-              <span className="dash-kpi-label">Plan Validity</span>
-              <strong className="dash-kpi-val tabular">
-                {daysRemaining !== null ? `${Math.max(0, daysRemaining)}d` : '—'}
-              </strong>
+              <div className="dash-kpi-top">
+                <span className="dash-kpi-label">Pending Jobs</span>
+                <span className="dash-kpi-icon"><IconClock size={16} /></span>
+              </div>
+              <strong className="dash-kpi-val tabular">{sync ? sync.pendingJobsCount : '—'}</strong>
+              <span className="dash-kpi-sub">In counter queue</span>
+            </div>
+
+            <div className="dash-kpi">
+              <div className="dash-kpi-top">
+                <span className="dash-kpi-label">Printing Now</span>
+                <span className="dash-kpi-icon"><IconActivity size={16} /></span>
+              </div>
+              <strong className="dash-kpi-val tabular">{sync ? sync.printingJobsCount : '—'}</strong>
+              <span className="dash-kpi-sub">
+                {visiblePrinters.length} {visiblePrinters.length === 1 ? 'printer' : 'printers'} ready
+              </span>
+            </div>
+
+            <div className="dash-kpi">
+              <div className="dash-kpi-top">
+                <span className="dash-kpi-label">Completed</span>
+                <span className="dash-kpi-icon"><IconCheckCircle size={16} /></span>
+              </div>
+              <strong className="dash-kpi-val tabular">{sync ? sync.completedTodayCount : '—'}</strong>
+              <span className="dash-kpi-sub">
+                {sync && sync.failedJobsCount > 0 ? `${sync.failedJobsCount} need review` : 'Zero failures'}
+              </span>
             </div>
           </section>
 
           {!sync && !loading && (
-            <section className="sheet dash-onboard">
-              <div>
-                <span className="dash-kicker">Action Needed</span>
-                <h2 className="section-title" style={{ marginTop: 4 }}>
+            <section className="dash-onboard">
+              <div className="dash-onboard-copy">
+                <span className="dash-kicker">Setup Required</span>
+                <h2>
                   {session.mode === 'demo'
-                    ? 'Sign in with your Shop account to view live PC data'
-                    : 'Connect your Windows PC software to sync this dashboard'}
+                    ? 'Sign in to view live PC data'
+                    : 'Connect your Windows PC to start syncing'}
                 </h2>
                 <p className="muted">
                   {session.mode === 'demo'
-                    ? 'You are in Browser Demo Mode. Use Tools Studio right away, or sign in with your Shop Login ID & password to connect to your Windows PrintSetu server.'
-                    : 'Once linked, your dashboard automatically displays live queue counts, printer status, today’s revenue, and service health every 30 seconds — zero customer files leave your PC.'}
+                    ? 'Use Tools Studio right away, or sign in with your Shop Login ID to connect your Windows server.'
+                    : 'Links live queue counts, real printer status, and daily revenue every 30 seconds.'}
                 </p>
               </div>
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                 <button type="button" className="btn btn-primary" onClick={() => setTab('sync')}>
-                  Open PC Sync Setup →
+                  Open PC Sync Setup <IconArrowRight size={15} />
                 </button>
                 <a
                   href={WINDOWS_MSI_DOWNLOAD_URL}
@@ -440,17 +614,21 @@ export function ShopDashboard({
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Download Windows Installer
+                  <IconDownload size={15} />
+                  Windows Installer
                 </a>
               </div>
             </section>
           )}
 
           <div className="dash-two-col">
-            <section className="sheet">
+            <section className="dash-panel">
               <div className="dash-card-head">
-                <h2 className="section-title" style={{ margin: 0 }}>PC &amp; Service Health</h2>
-                <span className="muted">{lastSeenText}</span>
+                <div className="dash-card-title-group">
+                  <span className="dash-card-icon"><IconServer size={17} /></span>
+                  <h2 className="dash-card-title">PC &amp; Service Health</h2>
+                </div>
+                <span className="dash-count-badge">{lastSeenText}</span>
               </div>
               {sync ? (
                 <dl className="dash-meta-list">
@@ -459,34 +637,41 @@ export function ShopDashboard({
                     <dd>{sync.machineName}</dd>
                   </div>
                   <div>
-                    <dt>Service Version</dt>
+                    <dt>Version</dt>
                     <dd className="tabular">{sync.serviceVersion}</dd>
                   </div>
                   <div>
-                    <dt>SQLite Database</dt>
+                    <dt>Database</dt>
                     <dd className={sync.databaseStatus === 'ok' ? 'dash-ok-text' : 'dash-err-text'}>
                       {sync.databaseStatus}
                     </dd>
                   </div>
                   <div>
-                    <dt>Document Vault</dt>
+                    <dt>Vault</dt>
                     <dd className={sync.vaultStatus === 'ok' ? 'dash-ok-text' : 'dash-err-text'}>
                       {sync.vaultStatus}
                     </dd>
                   </div>
                   <div>
-                    <dt>Failed / Uncertain Jobs</dt>
+                    <dt>Failed Jobs</dt>
                     <dd className="tabular">{sync.failedJobsCount}</dd>
                   </div>
                 </dl>
               ) : (
-                <p className="muted">Waiting for first sync snapshot from PrintSetu Desktop.</p>
+                <div className="dash-empty">
+                  <span className="dash-empty-icon"><IconServer size={20} /></span>
+                  <strong>Waiting for first sync</strong>
+                  <p>Open PrintSetu Desktop on your PC to connect.</p>
+                </div>
               )}
             </section>
 
-            <section className="sheet">
+            <section className="dash-panel">
               <div className="dash-card-head">
-                <h2 className="section-title" style={{ margin: 0 }}>Subscription Plan</h2>
+                <div className="dash-card-title-group">
+                  <span className="dash-card-icon"><IconCreditCard size={17} /></span>
+                  <h2 className="dash-card-title">Subscription</h2>
+                </div>
                 <span className="dash-plan-chip">{planName}</span>
               </div>
               <dl className="dash-meta-list">
@@ -505,54 +690,44 @@ export function ShopDashboard({
                     {cloudData?.shop.maxPrinters ?? session.maxPrinters ?? '—'} printers
                   </dd>
                 </div>
-                <div>
-                  <dt>Features</dt>
-                  <dd>{(cloudData?.shop.features ?? session.features ?? ['all_local_tools']).join(', ')}</dd>
-                </div>
               </dl>
+              {daysRemaining !== null && planPct !== null && (
+                <div className="dash-plan-progress">
+                  <div className="dash-plan-progress-head">
+                    <span>Validity remaining</span>
+                    <span className="tabular">{Math.max(0, daysRemaining)} days</span>
+                  </div>
+                  <div className="dash-progress-track">
+                    <div
+                      className={`dash-progress-fill ${planTone}`}
+                      style={{ width: `${Math.max(4, planPct)}%` }}
+                    />
+                  </div>
+                </div>
+              )}
             </section>
           </div>
 
-          <section className="sheet">
+          <section className="dash-panel">
             <div className="dash-card-head">
-              <h2 className="section-title" style={{ margin: 0 }}>Recent Print Queue</h2>
+              <div className="dash-card-title-group">
+                <span className="dash-card-icon"><IconShield size={17} /></span>
+                <h2 className="dash-card-title">Recent Print Queue</h2>
+              </div>
               <button type="button" className="btn-link" onClick={() => setTab('queue')}>
                 View all →
               </button>
             </div>
             {sync && sync.recentJobs.length > 0 ? (
-              <div className="dash-table-wrap">
-                <table className="dash-table">
-                  <thead>
-                    <tr>
-                      <th>Job</th>
-                      <th>Channel</th>
-                      <th>Status</th>
-                      <th>Amount</th>
-                      <th>Payment</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sync.recentJobs.slice(0, 6).map((job) => (
-                      <tr key={job.jobNumber}>
-                        <td className="mono"><strong>{job.jobNumber}</strong></td>
-                        <td>{job.sourceChannel}</td>
-                        <td>
-                          <span className={`dash-pill ${jobStatusTone(job.status)}`}>
-                            {formatJobStatus(job.status)}
-                          </span>
-                        </td>
-                        <td className="tabular">{formatInrFromPaise(job.quotedAmountPaise)}</td>
-                        <td>{formatJobStatus(job.paymentStatus)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              renderJobList(sync.recentJobs.slice(0, 6), false)
             ) : (
-              <p className="muted">
-                {sync ? 'No print jobs recorded yet today.' : 'Link your Windows PC software to see live print orders here.'}
-              </p>
+              <div className="dash-empty">
+                <span className="dash-empty-icon"><IconInbox size={20} /></span>
+                <strong>No print jobs yet</strong>
+                <p>
+                  {sync ? 'Incoming customer orders will appear here.' : 'Link your Windows PC to see live orders.'}
+                </p>
+              </div>
             )}
           </section>
         </div>
@@ -560,127 +735,99 @@ export function ShopDashboard({
 
       {tab === 'queue' && (
         <div className="dash-stack">
-          <section className="sheet">
+          <section className="dash-panel">
             <div className="dash-card-head">
-              <h2 className="section-title" style={{ margin: 0 }}>Connected Printers</h2>
-              <span className="muted">{visiblePrinters.length} detected</span>
+              <div className="dash-card-title-group">
+                <span className="dash-card-icon"><IconPrinter size={17} /></span>
+                <h2 className="dash-card-title">Connected Printers</h2>
+              </div>
+              <span className="dash-count-badge tabular">
+                {visiblePrinters.length} {visiblePrinters.length === 1 ? 'printer' : 'printers'}
+              </span>
             </div>
+
             {visiblePrinters.length > 0 ? (
-              <div className="dash-table-wrap">
-                <table className="dash-table">
-                  <thead>
-                    <tr>
-                      <th>Printer Name</th>
-                      <th>Status</th>
-                      <th>Default</th>
-                      {session.mode === 'live' && <th>Action</th>}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visiblePrinters.map((p) => (
-                      <tr key={p.name}>
-                        <td><strong>{p.name}</strong></td>
-                        <td>
-                          <span className={`dash-pill ${p.status === 'online' ? 'ok' : p.status === 'offline' || p.status === 'error' ? 'err' : 'muted'}`}>
-                            {formatJobStatus(p.status)}
+              <div className="dash-printer-grid">
+                {visiblePrinters.map((p) => {
+                  const statusCls = p.status === 'online' ? 'ok' : p.status === 'offline' || p.status === 'error' ? 'err' : 'muted';
+                  return (
+                    <article className="dash-printer-card" key={p.name}>
+                      <div className="dash-printer-head">
+                        <div className="dash-printer-main">
+                          <span className={`dash-printer-icon ${p.status}`}>
+                            <IconPrinter size={18} />
                           </span>
-                        </td>
-                        <td>{p.isDefault ? 'Yes' : '—'}</td>
-                        {session.mode === 'live' && (
-                          <td>
-                            <button
-                              type="button"
-                              className="btn-link"
-                              disabled={busyAction}
-                              onClick={() => void handleLocalTestPage(p.name)}
-                            >
-                              Test Page
-                            </button>
-                          </td>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                          <div style={{ minWidth: 0 }}>
+                            <div className="dash-printer-name">{p.name}</div>
+                            <div className="dash-printer-tags">
+                              {p.isDefault && <span className="dash-tag primary">Default</span>}
+                              {p.isColourCapable && <span className="dash-tag">Colour</span>}
+                              {p.supportsDuplex && <span className="dash-tag">Duplex</span>}
+                              {typeof p.queueLength === 'number' && p.queueLength > 0 && (
+                                <span className="dash-tag tabular">{p.queueLength} queued</span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        <span className={`dash-pill ${statusCls}`}>
+                          <span className="dash-dot" aria-hidden="true" />
+                          {formatJobStatus(p.status)}
+                        </span>
+                      </div>
+                      {session.mode === 'live' && (
+                        <div className="dash-printer-foot">
+                          <span className="muted" style={{ fontSize: 12 }}>Hardware ready</span>
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            style={{ minHeight: 34, padding: '0 12px', fontSize: 12 }}
+                            disabled={busyAction}
+                            onClick={() => void handleLocalTestPage(p.name)}
+                          >
+                            Test Page
+                          </button>
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
               </div>
             ) : (
-              <p className="muted">No physical printers synced yet. Real printers connected to your Windows PC appear here automatically.</p>
+              <div className="dash-empty">
+                <span className="dash-empty-icon"><IconPrinter size={20} /></span>
+                <strong>No physical printers detected</strong>
+                <p>Connect a Canon, Epson, Brother, HP, Kyocera, or Konica Minolta printer to your Windows PC.</p>
+              </div>
             )}
           </section>
 
-          <section className="sheet">
+          <section className="dash-panel">
             <div className="dash-card-head">
-              <h2 className="section-title" style={{ margin: 0 }}>Print Jobs</h2>
-              <span className="muted">
-                {session.mode === 'live' ? 'Live counter controls enabled' : 'Synced read-only view (anonymized)'}
+              <div className="dash-card-title-group">
+                <span className="dash-card-icon"><IconActivity size={17} /></span>
+                <h2 className="dash-card-title">Print Jobs</h2>
+              </div>
+              <span className="dash-count-badge">
+                {session.mode === 'live' ? 'Live controls' : 'Read-only'}
               </span>
             </div>
             {sync && sync.recentJobs.length > 0 ? (
-              <div className="dash-table-wrap">
-                <table className="dash-table">
-                  <thead>
-                    <tr>
-                      <th>Job</th>
-                      <th>Channel</th>
-                      <th>Status</th>
-                      <th>Quote</th>
-                      <th>Payment</th>
-                      {session.mode === 'live' && <th>Actions</th>}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sync.recentJobs.map((job) => (
-                      <tr key={job.jobId ?? job.jobNumber}>
-                        <td className="mono"><strong>{job.jobNumber}</strong></td>
-                        <td>{job.sourceChannel}</td>
-                        <td>
-                          <span className={`dash-pill ${jobStatusTone(job.status)}`}>
-                            {formatJobStatus(job.status)}
-                          </span>
-                        </td>
-                        <td className="tabular">{formatInrFromPaise(job.quotedAmountPaise)}</td>
-                        <td>{formatJobStatus(job.paymentStatus)}</td>
-                        {session.mode === 'live' && (
-                          <td style={{ display: 'flex', gap: 10 }}>
-                            {job.status !== 'completed' && job.status !== 'cancelled' && job.jobId && (
-                              <>
-                                <button
-                                  type="button"
-                                  className="btn-link"
-                                  disabled={busyAction}
-                                  onClick={() => void handleLocalJobAction(job.jobId!, 'complete')}
-                                >
-                                  Complete
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn-link"
-                                  style={{ color: 'var(--danger)' }}
-                                  disabled={busyAction}
-                                  onClick={() => void handleLocalJobAction(job.jobId!, 'cancel')}
-                                >
-                                  Cancel
-                                </button>
-                              </>
-                            )}
-                          </td>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              renderJobList(sync.recentJobs, session.mode === 'live')
             ) : (
-              <p className="muted">No print jobs available yet.</p>
+              <div className="dash-empty">
+                <span className="dash-empty-icon"><IconInbox size={20} /></span>
+                <strong>Queue is empty</strong>
+                <p>Customer QR orders will show up here automatically.</p>
+              </div>
             )}
           </section>
         </div>
       )}
 
       {tab === 'tools' && (
-        <section className="sheet">
+        <section className="dash-panel">
           <div className="tool-panel">
-            <div className="staff-tabs" role="tablist" aria-label="Staff tools">
+            <div className="dash-tool-rail" role="tablist" aria-label="Staff tools">
               {TOOL_TABS.map((t) => (
                 <button
                   key={t.id}
@@ -688,14 +835,14 @@ export function ShopDashboard({
                   type="button"
                   role="tab"
                   aria-selected={activeTool === t.id}
-                  className={`mode-tab ${activeTool === t.id ? 'active' : ''}`}
+                  className={`dash-tool-pill ${activeTool === t.id ? 'active' : ''}`}
                   onClick={() => setActiveTool(t.id)}
                 >
                   {t.label}
                 </button>
               ))}
             </div>
-            <div style={{ marginTop: 6 }}>
+            <div style={{ marginTop: 4 }}>
               {activeTool === 'pdf' && <PdfEditorTool />}
               {activeTool === 'scan' && <ScanModeTool />}
               {activeTool === 'enhance' && <EnhanceTool />}
@@ -725,11 +872,15 @@ export function ShopDashboard({
 
       {tab === 'profile' && (
         <div className="dash-two-col">
-          <section className="sheet" style={{ textAlign: 'center' }}>
-            <h2 className="section-title">Counter QR Standee</h2>
-            <p className="muted">Customers scan this code to print directly without any app or signup.</p>
-            {qrDataUrl && <img className="qr-img" src={qrDataUrl} alt={`QR code for ${shopDisplayName}`} />}
-            <div className="qr-url">{qrUrl}</div>
+          <section className="dash-panel" style={{ textAlign: 'center' }}>
+            <div className="dash-card-head" style={{ justifyContent: 'center' }}>
+              <h2 className="dash-card-title">Counter QR Standee</h2>
+            </div>
+            <p className="muted">Customers scan to upload and print directly.</p>
+            <div className="dash-qr-frame">
+              {qrDataUrl && <img className="qr-img" src={qrDataUrl} alt={`QR code for ${shopDisplayName}`} />}
+              <div className="qr-url">{qrUrl}</div>
+            </div>
             <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
               <button
                 type="button"
@@ -739,7 +890,8 @@ export function ShopDashboard({
                   window.setTimeout(() => window.print(), 250);
                 }}
               >
-                Print QR Standee
+                <IconPrinter size={16} />
+                Print Standee
               </button>
               <button
                 type="button"
@@ -749,13 +901,19 @@ export function ShopDashboard({
                   showToast('Copied Customer QR URL.');
                 }}
               >
+                <IconCopy size={15} />
                 Copy Link
               </button>
             </div>
           </section>
 
-          <section className="sheet">
-            <h2 className="section-title">Shop Rate Card</h2>
+          <section className="dash-panel">
+            <div className="dash-card-head">
+              <div className="dash-card-title-group">
+                <span className="dash-card-icon"><IconRupee size={17} /></span>
+                <h2 className="dash-card-title">Rate Card</h2>
+              </div>
+            </div>
             <ul className="rate-list">
               {config.priceRules.map((rule) => (
                 <li className="row-item" key={rule.id}>
@@ -773,21 +931,21 @@ export function ShopDashboard({
 
       {tab === 'sync' && (
         <div className="dash-two-col">
-          <section className="sheet">
-            <h2 className="section-title">Windows PC Sync Status</h2>
+          <section className="dash-panel">
+            <div className="dash-card-head">
+              <div className="dash-card-title-group">
+                <span className="dash-card-icon"><IconSync size={17} /></span>
+                <h2 className="dash-card-title">PC Sync Status</h2>
+              </div>
+              <span className={pcStatusBadge.cls}>
+                <span className="dash-dot" aria-hidden="true" />
+                {pcStatusBadge.label}
+              </span>
+            </div>
             <dl className="dash-meta-list">
               <div>
-                <dt>Connection State</dt>
-                <dd>
-                  <span className={pcStatusBadge.cls}>
-                    <span className="dash-dot" aria-hidden="true" />
-                    {pcStatusBadge.label}
-                  </span>
-                </dd>
-              </div>
-              <div>
                 <dt>Shop ID</dt>
-                <dd className="mono">{cloudData?.shop.id ?? session.shopId ?? '—'}</dd>
+                <dd className="mono">{cloudData?.shop.id ?? session.shopId ?? config.slug}</dd>
               </div>
               <div>
                 <dt>Login ID</dt>
@@ -803,13 +961,14 @@ export function ShopDashboard({
               </div>
             </dl>
 
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 16 }}>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 18 }}>
               <a
                 href={WINDOWS_MSI_DOWNLOAD_URL}
                 className="btn btn-primary"
                 target="_blank"
                 rel="noopener noreferrer"
               >
+                <IconDownload size={16} />
                 Download PC Software (.msi)
               </a>
               {session.mode === 'cloud' && pcLinked && (
@@ -825,28 +984,35 @@ export function ShopDashboard({
             </div>
           </section>
 
-          <section className="sheet">
-            <h2 className="section-title">How to link PrintSetu Desktop</h2>
-            <ol className="steps-list" style={{ marginTop: 10 }}>
-              <li className="step-row">
-                <span className="step-num">1</span>
-                <span>Install and open <strong>PrintSetu Desktop</strong> on your shop’s Windows 10/11 PC.</span>
+          <section className="dash-panel">
+            <div className="dash-card-head">
+              <h2 className="dash-card-title">Link PrintSetu Desktop</h2>
+            </div>
+            <ol className="dash-timeline">
+              <li className="dash-timeline-step">
+                <span className="dash-timeline-num">1</span>
+                <span>Install and open <strong>PrintSetu Desktop</strong> on your Windows 10/11 PC.</span>
               </li>
-              <li className="step-row">
-                <span className="step-num">2</span>
-                <span>Click the <strong>Dashboard Sync</strong> tab in PrintSetu Desktop.</span>
+              <li className="dash-timeline-step">
+                <span className="dash-timeline-num">2</span>
+                <span>Open the <strong>Dashboard Sync</strong> tab inside the desktop app.</span>
               </li>
-              <li className="step-row">
-                <span className="step-num">3</span>
+              <li className="dash-timeline-step">
+                <span className="dash-timeline-num">3</span>
                 <span>
-                  Enter your Login ID (<strong>{session.loginId ?? 'your shop ID'}</strong>) and password, then click{' '}
-                  <strong>Connect PC to Shop Dashboard</strong>.
+                  {session.loginId ? (
+                    <>
+                      Enter Login ID <strong className="mono">{session.loginId}</strong> and password, then click{' '}
+                      <strong>Connect PC</strong>.
+                    </>
+                  ) : (
+                    <>
+                      Enter your Shop Login ID and password, then click <strong>Connect PC</strong>.
+                    </>
+                  )}
                 </span>
               </li>
             </ol>
-            <p className="muted" style={{ marginTop: 14 }}>
-              Your password is exchanged once over HTTPS for a scoped sync token and is never saved on the PC. Only queue counts, printer statuses, and today’s revenue sync here — customer files never leave your shop PC.
-            </p>
           </section>
         </div>
       )}
