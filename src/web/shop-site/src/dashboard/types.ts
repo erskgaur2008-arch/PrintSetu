@@ -1,6 +1,6 @@
 export const CLOUD_API_BASE = 'https://printsetu-admin-cloud-556215778605.asia-east1.run.app';
 export const WINDOWS_MSI_DOWNLOAD_URL =
-  'https://github.com/erskgaur2008-arch/PrintSetu/releases/download/v0.2.5/PrintSetu-Setup-unsigned.msi';
+  'https://github.com/erskgaur2008-arch/PrintSetu/releases/download/v0.2.6/PrintSetu-Setup-unsigned.msi';
 export const SESSION_KEY = 'printsetu_staff_session_v1';
 
 export type StaffToolId = 'pdf' | 'scan' | 'enhance' | 'resume' | 'passport' | 'idcard' | 'batch' | 'compress' | 'signature' | 'converter';
