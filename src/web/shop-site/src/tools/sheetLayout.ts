@@ -463,12 +463,53 @@ function drawTransformedImageInBox(
   ctx.restore();
 }
 
+export interface PassportSheetItem {
+  img: DrawableImage;
+  framing: PhotoFraming;
+  backgroundHex: string;
+}
+
+/**
+ * Splits requested copies of multiple distinct photos across one or more sheets
+ * of capacity `maxPerSheet`, preserving photo order.
+ */
+export function paginateMultiPhotoSlots(
+  items: Array<{ id: string; copies: number }>,
+  maxPerSheet: number,
+): string[][] {
+  const cap = Math.max(1, Math.floor(maxPerSheet));
+  const flat: string[] = [];
+  for (const item of items) {
+    const count = Math.max(0, Math.floor(item.copies));
+    for (let i = 0; i < count; i += 1) {
+      flat.push(item.id);
+    }
+  }
+  if (flat.length === 0) return [];
+  const sheets: string[][] = [];
+  for (let i = 0; i < flat.length; i += cap) {
+    sheets.push(flat.slice(i, i + cap));
+  }
+  return sheets;
+}
+
 export function drawPassportSheet(
   canvas: HTMLCanvasElement,
   layout: PassportSheetLayout,
   img: DrawableImage,
   framing: PhotoFraming,
   backgroundHex: string,
+  showCutGuides: boolean,
+  scaleFactor = 1,
+): void {
+  const slots: PassportSheetItem[] = layout.placements.map(() => ({ img, framing, backgroundHex }));
+  drawPassportSheetItems(canvas, layout, slots, showCutGuides, scaleFactor);
+}
+
+export function drawPassportSheetItems(
+  canvas: HTMLCanvasElement,
+  layout: PassportSheetLayout,
+  slots: PassportSheetItem[],
   showCutGuides: boolean,
   scaleFactor = 1,
 ): void {
@@ -485,8 +526,11 @@ export function drawPassportSheet(
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, layout.sheetWidthPx, layout.sheetHeightPx);
 
-  for (const box of layout.placements) {
-    drawTransformedImageInBox(ctx, img, box, 'cover', framing, backgroundHex, false);
+  const count = Math.min(layout.placements.length, slots.length);
+  for (let i = 0; i < count; i += 1) {
+    const box = layout.placements[i];
+    const item = slots[i];
+    drawTransformedImageInBox(ctx, item.img, box, 'cover', item.framing, item.backgroundHex, false);
 
     if (showCutGuides) {
       ctx.save();

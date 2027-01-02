@@ -3,6 +3,7 @@ import { BatchPhotoTool } from './BatchPhotoTool';
 import { EnhanceTool } from './EnhanceTool';
 import { FileCompressorTool } from './FileCompressorTool';
 import { IdCardTool } from './IdCardTool';
+import { ImageConverterTool } from './ImageConverterTool';
 import { PassportPhotoTool } from './PassportPhotoTool';
 import { PdfEditorTool } from './PdfEditorTool';
 import { ResumeMakerTool } from './ResumeMakerTool';
@@ -10,7 +11,7 @@ import { ScanModeTool } from './ScanModeTool';
 import { SignatureTool } from './SignatureTool';
 import { BUILT_IN_PHOTO_PRESETS } from './sheetLayout';
 
-export type StaffToolId = 'pdf' | 'scan' | 'enhance' | 'resume' | 'passport' | 'idcard' | 'batch' | 'compress' | 'signature';
+export type StaffToolId = 'pdf' | 'scan' | 'enhance' | 'resume' | 'passport' | 'idcard' | 'batch' | 'compress' | 'signature' | 'converter';
 
 type AuthModeTab = 'cloud' | 'pair';
 
@@ -43,6 +44,7 @@ const TOOL_TABS: Array<{ id: StaffToolId; label: string }> = [
   { id: 'batch', label: 'Batch Name/Date' },
   { id: 'compress', label: 'KB Compressor' },
   { id: 'signature', label: 'Signature' },
+  { id: 'converter', label: 'Image Converter' },
 ];
 
 function loadSavedSession(): StaffSession | null {
@@ -474,6 +476,7 @@ export function StaffToolsWorkspace({ initialTool = 'pdf', onClose }: StaffTools
             {activeTool === 'batch' && <BatchPhotoTool />}
             {activeTool === 'compress' && <FileCompressorTool />}
             {activeTool === 'signature' && <SignatureTool />}
+            {activeTool === 'converter' && <ImageConverterTool />}
           </div>
         </div>
       )}

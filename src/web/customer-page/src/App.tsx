@@ -12,6 +12,7 @@ import { BatchPhotoTool } from './BatchPhotoTool';
 import { DocumentScanPanel, type DocumentScanOptions } from './DocumentScanPanel';
 import { FileCompressorTool } from './FileCompressorTool';
 import { IdCardTool } from './IdCardTool';
+import { ImageConverterTool } from './ImageConverterTool';
 import { PassportPhotoTool } from './PassportPhotoTool';
 import { RemoteRelayPanel } from './RemoteRelayPanel';
 import { SignatureTool } from './SignatureTool';
@@ -44,7 +45,7 @@ interface SavedActiveJob {
 }
 
 type WorkflowStep = 'upload' | 'quote' | 'receipt';
-type ToolMode = 'document' | 'passport' | 'id_card' | 'batch_photo' | 'compressor' | 'signature';
+type ToolMode = 'document' | 'passport' | 'id_card' | 'batch_photo' | 'compressor' | 'signature' | 'converter';
 
 const SESSION_KEY = 'printsetu_active_job_v1';
 const ACCEPTED_TYPES = ['.pdf', '.jpg', '.jpeg', '.png'];
@@ -572,6 +573,19 @@ export function App() {
             >
               Signature
             </button>
+            <button
+              id="tab-converter"
+              type="button"
+              role="tab"
+              aria-selected={toolMode === 'converter'}
+              className={`mode-tab ${toolMode === 'converter' ? 'active' : ''}`}
+              onClick={() => {
+                setError(null);
+                setToolMode('converter');
+              }}
+            >
+              Converter
+            </button>
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -586,7 +600,9 @@ export function App() {
                       ? 'Batch Name & Date Photo'
                       : toolMode === 'compressor'
                         ? 'File Compressor (KB)'
-                        : 'Signature Crop & Compress'}
+                        : toolMode === 'signature'
+                          ? 'Signature Crop & Compress'
+                          : 'Image Converter'}
             </h2>
             <button
               id="btn-toggle-rates"
@@ -640,6 +656,8 @@ export function App() {
           {toolMode === 'compressor' && <FileCompressorTool />}
 
           {toolMode === 'signature' && <SignatureTool />}
+
+          {toolMode === 'converter' && <ImageConverterTool />}
 
           {toolMode === 'document' && (
             <>

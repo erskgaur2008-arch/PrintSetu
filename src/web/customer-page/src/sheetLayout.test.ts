@@ -6,6 +6,7 @@ import {
   computeImageDrawRect,
   computePassportSheet,
   mmToPx,
+  paginateMultiPhotoSlots,
 } from './sheetLayout';
 
 describe('sheetLayout 300-DPI calculators', () => {
@@ -121,5 +122,35 @@ describe('sheetLayout 300-DPI calculators', () => {
     expect(contain.drawH).toBe(200);
     expect(contain.drawX).toBe(0);
     expect(contain.drawY).toBe(100);
+  });
+
+  it('paginates multiple photos across sheets preserving order and skipping zero copies', () => {
+    expect(
+      paginateMultiPhotoSlots(
+        [
+          { id: 'a', copies: 3 },
+          { id: 'b', copies: 0 },
+          { id: 'c', copies: 2 },
+        ],
+        6,
+      ),
+    ).toEqual([['a', 'a', 'a', 'c', 'c']]);
+
+    expect(
+      paginateMultiPhotoSlots(
+        [
+          { id: 'a', copies: 4 },
+          { id: 'b', copies: 5 },
+          { id: 'c', copies: 2 },
+        ],
+        6,
+      ),
+    ).toEqual([
+      ['a', 'a', 'a', 'a', 'b', 'b'],
+      ['b', 'b', 'b', 'c', 'c'],
+    ]);
+
+    expect(paginateMultiPhotoSlots([{ id: 'a', copies: 0 }], 6)).toEqual([]);
+    expect(paginateMultiPhotoSlots([], 6)).toEqual([]);
   });
 });
