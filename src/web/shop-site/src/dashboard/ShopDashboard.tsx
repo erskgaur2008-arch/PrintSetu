@@ -4,6 +4,7 @@ import { BatchPhotoTool } from '../tools/BatchPhotoTool';
 import { EnhanceTool } from '../tools/EnhanceTool';
 import { FileCompressorTool } from '../tools/FileCompressorTool';
 import { IdCardTool } from '../tools/IdCardTool';
+import { ImageConverterTool } from '../tools/ImageConverterTool';
 import { PassportPhotoTool } from '../tools/PassportPhotoTool';
 import { PdfEditorTool } from '../tools/PdfEditorTool';
 import { ResumeMakerTool } from '../tools/ResumeMakerTool';
@@ -61,6 +62,7 @@ const TOOL_TABS: Array<{ id: StaffToolId; label: string }> = [
   { id: 'batch', label: 'Name & Date' },
   { id: 'compress', label: 'KB Compressor' },
   { id: 'signature', label: 'Signature' },
+  { id: 'converter', label: 'Image Converter' },
 ];
 
 interface ShopDashboardProps {
@@ -865,6 +867,7 @@ export function ShopDashboard({
               {activeTool === 'batch' && <BatchPhotoTool />}
               {activeTool === 'compress' && <FileCompressorTool />}
               {activeTool === 'signature' && <SignatureTool />}
+              {activeTool === 'converter' && <ImageConverterTool />}
             </div>
           </div>
         </section>
