@@ -5,6 +5,87 @@ export const SESSION_KEY = 'printsetu_staff_session_v1';
 
 export type StaffToolId = 'pdf' | 'scan' | 'enhance' | 'resume' | 'passport' | 'idcard' | 'batch' | 'compress' | 'signature' | 'converter';
 
+export type CustomerServiceKey =
+  | 'document'
+  | 'passport'
+  | 'id_card'
+  | 'batch_photo'
+  | 'compressor'
+  | 'signature'
+  | 'converter';
+
+export type CustomerServicesMap = Record<CustomerServiceKey, boolean>;
+
+export interface CustomerServiceItem {
+  key: CustomerServiceKey;
+  label: string;
+  description: string;
+}
+
+export const CUSTOMER_SERVICE_ITEMS: CustomerServiceItem[] = [
+  { key: 'document', label: 'Document Print', description: 'PDF, JPG & PNG upload, scan crop & quote' },
+  { key: 'passport', label: 'Passport Photo', description: 'Multi-photo sheets, sizes & background remover' },
+  { key: 'id_card', label: 'ID Card A4', description: 'Aadhaar, PAN, Voter ID front + back layout' },
+  { key: 'batch_photo', label: 'Name & Date Photo', description: 'Add name and click date on multiple photos' },
+  { key: 'compressor', label: 'KB Compressor', description: 'Compress images & PDFs to target KB size' },
+  { key: 'signature', label: 'Signature Tool', description: 'Crop, clean and compress exam signatures' },
+  { key: 'converter', label: 'Image Converter', description: 'Convert JPG, PNG, WebP, BMP, TIFF, ICO, SVG & PDF' },
+];
+
+export const DEFAULT_CUSTOMER_SERVICES: CustomerServicesMap = {
+  document: true,
+  passport: true,
+  id_card: true,
+  batch_photo: true,
+  compressor: true,
+  signature: true,
+  converter: true,
+};
+
+export function normalizeCustomerServices(raw?: Partial<Record<string, unknown>> | null): CustomerServicesMap {
+  const source = raw && typeof raw === 'object' ? raw : {};
+  return {
+    document: typeof source.document === 'boolean' ? source.document : true,
+    passport: typeof source.passport === 'boolean' ? source.passport : true,
+    id_card: typeof source.id_card === 'boolean' ? source.id_card : true,
+    batch_photo: typeof source.batch_photo === 'boolean' ? source.batch_photo : true,
+    compressor: typeof source.compressor === 'boolean' ? source.compressor : true,
+    signature: typeof source.signature === 'boolean' ? source.signature : true,
+    converter: typeof source.converter === 'boolean' ? source.converter : true,
+  };
+}
+
+export function countEnabledCustomerServices(services: CustomerServicesMap): number {
+  return CUSTOMER_SERVICE_ITEMS.filter((item) => services[item.key]).length;
+}
+
+export function areCustomerServicesEqual(a: CustomerServicesMap, b: CustomerServicesMap): boolean {
+  return CUSTOMER_SERVICE_ITEMS.every((item) => a[item.key] === b[item.key]);
+}
+
+const CUSTOMER_SERVICES_LOCAL_PREFIX = 'printsetu_customer_services_v1:';
+
+export function loadLocalCustomerServices(slug: string): CustomerServicesMap | null {
+  try {
+    const raw = window.localStorage.getItem(`${CUSTOMER_SERVICES_LOCAL_PREFIX}${slug.trim().toLowerCase() || 'demo'}`);
+    if (!raw) return null;
+    return normalizeCustomerServices(JSON.parse(raw) as Partial<Record<string, unknown>>);
+  } catch {
+    return null;
+  }
+}
+
+export function saveLocalCustomerServices(slug: string, services: CustomerServicesMap): void {
+  try {
+    window.localStorage.setItem(
+      `${CUSTOMER_SERVICES_LOCAL_PREFIX}${slug.trim().toLowerCase() || 'demo'}`,
+      JSON.stringify(normalizeCustomerServices(services)),
+    );
+  } catch {
+    // Ignore storage unavailability in restricted browser modes.
+  }
+}
+
 export interface StaffSession {
   mode: 'cloud' | 'live' | 'demo';
   role: string;
@@ -21,6 +102,7 @@ export interface StaffSession {
   maxCounters?: number;
   maxPrinters?: number;
   features?: string[];
+  customerServices?: CustomerServicesMap;
   loginId?: string;
 }
 
@@ -75,6 +157,7 @@ export interface CloudDashboardResponse {
     maxCounters: number;
     maxPrinters: number;
     features: string[];
+    customerServices?: CustomerServicesMap;
     loginId: string;
   };
   sessionExpiresAtIso: string;

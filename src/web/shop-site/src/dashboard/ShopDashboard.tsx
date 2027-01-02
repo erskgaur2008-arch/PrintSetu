@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatMoney } from '../config';
 import { BatchPhotoTool } from '../tools/BatchPhotoTool';
 import { EnhanceTool } from '../tools/EnhanceTool';
@@ -36,13 +36,22 @@ import {
 } from './DashboardIcons';
 import { filterPhysicalPrinters } from './printerFilter';
 import {
+  areCustomerServicesEqual,
   CLOUD_API_BASE,
+  countEnabledCustomerServices,
+  CUSTOMER_SERVICE_ITEMS,
+  DEFAULT_CUSTOMER_SERVICES,
   formatInrFromPaise,
   formatJobStatus,
   formatRelativeSeconds,
   jobStatusTone,
+  loadLocalCustomerServices,
+  normalizeCustomerServices,
+  saveLocalCustomerServices,
   WINDOWS_MSI_DOWNLOAD_URL,
   type CloudDashboardResponse,
+  type CustomerServiceKey,
+  type CustomerServicesMap,
   type PcSyncSnapshot,
   type StaffSession,
   type StaffToolId,
@@ -98,6 +107,17 @@ export function ShopDashboard({
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
+  const serviceSlug = session.shopSlug ?? config.slug;
+  const [savedServices, setSavedServices] = useState<CustomerServicesMap>(() =>
+    normalizeCustomerServices(session.customerServices ?? loadLocalCustomerServices(serviceSlug) ?? DEFAULT_CUSTOMER_SERVICES),
+  );
+  const [draftServices, setDraftServices] = useState<CustomerServicesMap>(() =>
+    normalizeCustomerServices(session.customerServices ?? loadLocalCustomerServices(serviceSlug) ?? DEFAULT_CUSTOMER_SERVICES),
+  );
+  const [savingServices, setSavingServices] = useState(false);
+  const [serviceError, setServiceError] = useState<string | null>(null);
+  const savedServicesRef = useRef<CustomerServicesMap>(savedServices);
+  savedServicesRef.current = savedServices;
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -120,7 +140,11 @@ export function ShopDashboard({
         return;
       }
       const data = (await res.json()) as CloudDashboardResponse;
+      const remoteServices = normalizeCustomerServices(data.shop.customerServices);
+      const prevSaved = savedServicesRef.current;
       setCloudData(data);
+      setSavedServices(remoteServices);
+      setDraftServices((prevDraft) => (areCustomerServicesEqual(prevDraft, prevSaved) ? remoteServices : prevDraft));
       setRefreshError(null);
       onUpdateSession({
         ...session,
@@ -135,6 +159,7 @@ export function ShopDashboard({
         maxCounters: data.shop.maxCounters,
         maxPrinters: data.shop.maxPrinters,
         features: data.shop.features,
+        customerServices: remoteServices,
         loginId: data.shop.loginId,
       });
     } catch {
@@ -311,6 +336,79 @@ export function ShopDashboard({
     showToast(`Saved print-ready 300-DPI sheet "${file.name}".`);
   };
 
+  const handleToggleCustomerService = (key: CustomerServiceKey) => {
+    setServiceError(null);
+    setDraftServices((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      if (countEnabledCustomerServices(next) < 1) {
+        setServiceError('Keep at least one service enabled for customers.');
+        return prev;
+      }
+      return next;
+    });
+  };
+
+  const handleEnableAllServices = () => {
+    setServiceError(null);
+    setDraftServices({ ...DEFAULT_CUSTOMER_SERVICES });
+  };
+
+  const handleSaveCustomerServices = async () => {
+    if (countEnabledCustomerServices(draftServices) < 1) {
+      setServiceError('Keep at least one service enabled for customers.');
+      return;
+    }
+    setSavingServices(true);
+    setServiceError(null);
+    try {
+      const normalized = normalizeCustomerServices(draftServices);
+      const activeSlug = cloudData?.shop.slug ?? session.shopSlug ?? config.slug;
+      if (session.mode === 'cloud' && session.token) {
+        const res = await fetch(`${CLOUD_API_BASE}/api/v1/shop/customer-services`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${session.token}`,
+          },
+          body: JSON.stringify({ customerServices: normalized }),
+        });
+        if (res.status === 401 || res.status === 403) {
+          const body = (await res.json().catch(() => null)) as { error?: string } | null;
+          onSessionExpired(body?.error ?? 'Your shop session expired. Please sign in again.');
+          return;
+        }
+        const payload = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          customerServices?: CustomerServicesMap;
+        };
+        if (!res.ok) {
+          setServiceError(payload.error ?? `Could not save customer services (HTTP ${res.status}).`);
+          return;
+        }
+        const saved = normalizeCustomerServices(payload.customerServices ?? normalized);
+        setSavedServices(saved);
+        setDraftServices(saved);
+        saveLocalCustomerServices(activeSlug, saved);
+        onUpdateSession({ ...session, customerServices: saved });
+        showToast('Customer services saved. Changes apply on your QR page immediately.');
+      } else {
+        saveLocalCustomerServices(activeSlug, normalized);
+        setSavedServices(normalized);
+        setDraftServices(normalized);
+        onUpdateSession({ ...session, customerServices: normalized });
+        showToast('Saved locally for preview. Sign in with Shop Login ID to sync across all customer phones.');
+      }
+    } catch {
+      setServiceError('Network error while saving customer services. Please try again.');
+    } finally {
+      setSavingServices(false);
+    }
+  };
+
+  const enabledSavedCount = countEnabledCustomerServices(savedServices);
+  const enabledDraftCount = countEnabledCustomerServices(draftServices);
+  const servicesDirty = !areCustomerServicesEqual(draftServices, savedServices);
+
   const sync = session.mode === 'cloud' ? cloudData?.sync ?? null : localSync;
   const visiblePrinters = filterPhysicalPrinters(sync?.printers ?? []);
   const pcLinked = session.mode === 'live' ? true : Boolean(cloudData?.pcLinked);
@@ -343,7 +441,7 @@ export function ShopDashboard({
     { id: 'overview', label: 'Overview', icon: <IconOverview size={16} /> },
     { id: 'queue', label: 'Queue & Printers', icon: <IconPrinter size={16} /> },
     { id: 'tools', label: 'Tools Studio', icon: <IconTools size={16} /> },
-    { id: 'profile', label: 'Profile & QR', icon: <IconQr size={16} /> },
+    { id: 'profile', label: 'Services & QR', icon: <IconQr size={16} /> },
     { id: 'sync', label: 'PC Sync', icon: <IconSync size={16} /> },
   ];
 
@@ -623,6 +721,23 @@ export function ShopDashboard({
             </section>
           )}
 
+          <div className="svc-summary-banner">
+            <div>
+              <strong>Customer QR Services</strong>
+              <p className="muted" style={{ margin: '2px 0 0', fontSize: 13 }}>
+                {enabledSavedCount} of {CUSTOMER_SERVICE_ITEMS.length} services enabled for customers scanning your QR code.
+              </p>
+            </div>
+            <button
+              id="btn-manage-customer-services"
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setTab('profile')}
+            >
+              Manage Services <IconArrowRight size={14} />
+            </button>
+          </div>
+
           <div className="dash-two-col">
             <section className="dash-panel">
               <div className="dash-card-head">
@@ -874,7 +989,92 @@ export function ShopDashboard({
       )}
 
       {tab === 'profile' && (
-        <div className="dash-two-col">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <section className="dash-panel" aria-labelledby="customer-services-heading">
+            <div className="dash-card-head">
+              <div className="dash-card-title-group">
+                <span className="dash-card-icon"><IconTools size={17} /></span>
+                <div>
+                  <h2 id="customer-services-heading" className="dash-card-title">Customer Services</h2>
+                  <p className="muted" style={{ margin: '2px 0 0', fontSize: 12.5 }}>
+                    Choose which tools customers see after scanning your shop QR code.
+                  </p>
+                </div>
+              </div>
+              <span className={`dash-pill ${servicesDirty ? 'warn' : 'ok'}`}>
+                <span className="dash-dot" aria-hidden="true" />
+                {enabledDraftCount} / {CUSTOMER_SERVICE_ITEMS.length} enabled
+              </span>
+            </div>
+
+            {serviceError && (
+              <div className="alert alert-err" role="alert" style={{ marginTop: 10, marginBottom: 0 }}>
+                {serviceError}
+              </div>
+            )}
+
+            <div className="svc-grid">
+              {CUSTOMER_SERVICE_ITEMS.map((item) => {
+                const enabled = draftServices[item.key];
+                return (
+                  <div className={`svc-row ${enabled ? 'is-enabled' : ''}`} key={item.key}>
+                    <div className="svc-meta">
+                      <div className="svc-title-line">
+                        <strong>{item.label}</strong>
+                        <span className={`dash-pill ${enabled ? 'ok' : 'muted'}`} style={{ fontSize: 11, padding: '2px 8px' }}>
+                          {enabled ? 'Visible' : 'Hidden'}
+                        </span>
+                      </div>
+                      <p>{item.description}</p>
+                    </div>
+                    <button
+                      id={`toggle-svc-${item.key}`}
+                      type="button"
+                      role="switch"
+                      aria-checked={enabled}
+                      aria-label={`Enable ${item.label} for customers`}
+                      className="svc-switch"
+                      disabled={savingServices}
+                      onClick={() => handleToggleCustomerService(item.key)}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="svc-footer">
+              <span className="muted" style={{ fontSize: 12.5 }}>
+                {session.mode === 'cloud'
+                  ? servicesDirty
+                    ? 'Unsaved changes — save to update your live QR page.'
+                    : 'Synced with your live Customer QR Page.'
+                  : 'Preview mode: saved in this browser. Sign in with Shop Login ID to sync across all phones.'}
+              </span>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                {enabledDraftCount < CUSTOMER_SERVICE_ITEMS.length && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={savingServices}
+                    onClick={handleEnableAllServices}
+                  >
+                    Enable All
+                  </button>
+                )}
+                <button
+                  id="btn-save-customer-services"
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={savingServices || !servicesDirty}
+                  onClick={() => void handleSaveCustomerServices()}
+                >
+                  {savingServices ? 'Saving…' : 'Save Changes'}
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <div className="dash-two-col">
           <section className="dash-panel" style={{ textAlign: 'center' }}>
             <div className="dash-card-head" style={{ justifyContent: 'center' }}>
               <h2 className="dash-card-title">Counter QR Standee</h2>
@@ -929,6 +1129,7 @@ export function ShopDashboard({
               ))}
             </ul>
           </section>
+          </div>
         </div>
       )}
 

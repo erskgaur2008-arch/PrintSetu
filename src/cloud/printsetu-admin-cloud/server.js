@@ -436,8 +436,48 @@ async function resolvePlanFeatures(ownerId, planCode) {
   return details.features;
 }
 
+const CUSTOMER_SERVICE_KEYS = [
+  'document',
+  'passport',
+  'id_card',
+  'batch_photo',
+  'compressor',
+  'signature',
+  'converter',
+];
+
+const DEFAULT_CUSTOMER_SERVICES = Object.freeze({
+  document: true,
+  passport: true,
+  id_card: true,
+  batch_photo: true,
+  compressor: true,
+  signature: true,
+  converter: true,
+});
+
+function normalizeCustomerServices(raw, fallback = DEFAULT_CUSTOMER_SERVICES) {
+  const source = raw && typeof raw === 'object' ? raw : {};
+  const result = {};
+  for (const key of CUSTOMER_SERVICE_KEYS) {
+    if (typeof source[key] === 'boolean') {
+      result[key] = source[key];
+    } else if (typeof fallback?.[key] === 'boolean') {
+      result[key] = fallback[key];
+    } else {
+      result[key] = true;
+    }
+  }
+  return result;
+}
+
+function countEnabledCustomerServices(services) {
+  return CUSTOMER_SERVICE_KEYS.filter((k) => services?.[k] === true).length;
+}
+
 async function syncPublicShopStatus(shop, ownerId) {
   const features = await resolvePlanFeatures(ownerId, shop.planCode);
+  const customerServices = normalizeCustomerServices(shop.customerServices);
   await db.collection('shop_status_public').doc(shop.id).set({
     shopId: shop.id,
     slug: shop.slug,
@@ -448,6 +488,7 @@ async function syncPublicShopStatus(shop, ownerId) {
     maxPrinters: shop.maxPrinters,
     suspended: Boolean(shop.suspended),
     features,
+    customerServices,
     updatedAt: new Date().toISOString(),
   });
 }
@@ -618,6 +659,9 @@ function normalizeShopInput(body, ownerId, existing = null) {
   if (existing?.relayUpdatedAtIso) {
     shop.relayUpdatedAtIso = sanitizeStr(existing.relayUpdatedAtIso, 40);
   }
+  if (existing?.customerServices && typeof existing.customerServices === 'object') {
+    shop.customerServices = normalizeCustomerServices(existing.customerServices);
+  }
   return { shop };
 }
 
@@ -638,6 +682,7 @@ function buildPublicShopSessionPayload(shop, loginId, planDetails, sessionExpire
       maxCounters: shop.maxCounters,
       maxPrinters: shop.maxPrinters,
       features: planDetails.features,
+      customerServices: normalizeCustomerServices(shop.customerServices),
       loginId,
     },
     sessionExpiresAtIso: new Date(sessionExpiresAtMs).toISOString(),
@@ -708,6 +753,46 @@ app.get('/api/v1/public/license-status', async (req, res) => {
   } catch (err) {
     console.error('public/license-status error:', err);
     return res.status(500).json({ error: 'Failed to read license status.' });
+  }
+});
+
+// Public read-only customer services config for Customer QR Page (zero PII returned!)
+app.get('/api/v1/public/customer-services', async (req, res) => {
+  try {
+    const shopId = sanitizeStr(req.query.shopId, 80);
+    const slug = sanitizeStr(req.query.slug, 80).toLowerCase();
+    let docData = null;
+
+    if (shopId && ID_RE.test(shopId)) {
+      const snap = await db.collection('shop_status_public').doc(shopId).get();
+      if (snap.exists) docData = snap.data();
+    } else if (slug && SLUG_RE.test(slug)) {
+      const q = await db.collection('shop_status_public').where('slug', '==', slug).limit(1).get();
+      if (!q.empty) docData = q.docs[0].data();
+    } else {
+      return res.status(400).json({ error: 'Provide shopId or slug query parameter.' });
+    }
+
+    if (!docData) {
+      return res.json({
+        shopId: shopId || null,
+        slug: slug || null,
+        configured: false,
+        customerServices: { ...DEFAULT_CUSTOMER_SERVICES },
+        updatedAt: null,
+      });
+    }
+
+    return res.json({
+      shopId: docData.shopId,
+      slug: docData.slug,
+      configured: true,
+      customerServices: normalizeCustomerServices(docData.customerServices),
+      updatedAt: docData.updatedAt || null,
+    });
+  } catch (err) {
+    console.error('public/customer-services error:', err);
+    return res.status(500).json({ error: 'Failed to read customer services.' });
   }
 });
 
@@ -1111,6 +1196,36 @@ app.get('/api/v1/shop/dashboard', async (req, res) => {
   } catch (err) {
     console.error('shop/dashboard error:', err);
     return res.status(500).json({ error: 'Could not load shop dashboard.' });
+  }
+});
+
+// Update which services are enabled for customers scanning this shop's QR code
+app.post('/api/v1/shop/customer-services', async (req, res) => {
+  try {
+    const authResult = await resolveActiveShopSession(req);
+    if (!authResult.ok) {
+      return res.status(authResult.status).json({ error: authResult.error });
+    }
+    const { shop } = authResult;
+    const raw = req.body?.customerServices;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return res.status(400).json({ error: 'Provide a customerServices object.' });
+    }
+    const customerServices = normalizeCustomerServices(raw, shop.customerServices);
+    if (countEnabledCustomerServices(customerServices) < 1) {
+      return res.status(400).json({ error: 'Keep at least one customer service enabled.' });
+    }
+    const updatedAt = new Date().toISOString();
+    const updatedShop = { ...shop, customerServices, updatedAt };
+    await db.collection('shops').doc(shop.id).set(
+      { customerServices, updatedAt },
+      { merge: true },
+    );
+    await syncPublicShopStatus(updatedShop, shop.ownerId);
+    return res.json({ ok: true, customerServices, updatedAt });
+  } catch (err) {
+    console.error('shop/customer-services error:', err);
+    return res.status(500).json({ error: 'Could not save customer services.' });
   }
 });
 

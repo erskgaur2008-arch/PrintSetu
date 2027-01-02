@@ -10,13 +10,16 @@ import {
   BUILT_IN_PHOTO_PRESETS,
   type PassportPhotoPreset,
 } from './sheetLayout';
-import type {
-  ApiErrorPayload,
-  JobReceipt,
-  JobStatus,
-  PrintConfig,
-  PublicShop,
-  UploadedDocument,
+import {
+  DEFAULT_CUSTOMER_SERVICES,
+  normalizeCustomerServices,
+  type ApiErrorPayload,
+  type CustomerServicesMap,
+  type JobReceipt,
+  type JobStatus,
+  type PrintConfig,
+  type PublicShop,
+  type UploadedDocument,
 } from './types';
 
 export class ApiRequestError extends Error {
@@ -31,6 +34,46 @@ export class ApiRequestError extends Error {
 }
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '';
+const CLOUD_API_BASE =
+  import.meta.env.VITE_CLOUD_API_BASE_URL ?? 'https://printsetu-admin-cloud-556215778605.asia-east1.run.app';
+const CUSTOMER_SERVICES_LOCAL_PREFIX = 'printsetu_customer_services_v1:';
+
+function readLocalPreviewCustomerServices(slug: string): CustomerServicesMap | null {
+  try {
+    const raw = window.localStorage.getItem(`${CUSTOMER_SERVICES_LOCAL_PREFIX}${slug.trim().toLowerCase() || 'demo'}`);
+    if (!raw) return null;
+    return normalizeCustomerServices(JSON.parse(raw) as Partial<Record<string, unknown>>);
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchPublicCustomerServices(slug: string): Promise<CustomerServicesMap> {
+  const safeSlug = slug.trim().toLowerCase() || 'demo';
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 5000);
+  try {
+    const response = await fetch(
+      `${CLOUD_API_BASE}/api/v1/public/customer-services?slug=${encodeURIComponent(safeSlug)}`,
+      { headers: { Accept: 'application/json' }, signal: controller.signal },
+    );
+    if (response.ok) {
+      const data = (await response.json()) as {
+        configured?: boolean;
+        customerServices?: Partial<Record<string, unknown>>;
+      };
+      if (data.configured && data.customerServices) {
+        return normalizeCustomerServices(data.customerServices);
+      }
+    }
+  } catch {
+    // Gracefully fall back if offline or backend unavailable.
+  } finally {
+    window.clearTimeout(timeout);
+  }
+
+  return readLocalPreviewCustomerServices(safeSlug) ?? { ...DEFAULT_CUSTOMER_SERVICES };
+}
 
 async function parseError(response: Response): Promise<ApiRequestError> {
   try {

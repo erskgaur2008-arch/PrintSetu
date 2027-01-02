@@ -5,6 +5,7 @@ import {
   createQuotedJob,
   fetchJobStatus,
   fetchPhotoPresets,
+  fetchPublicCustomerServices,
   fetchPublicShop,
   uploadDocumentWithProgress,
 } from './api';
@@ -27,13 +28,17 @@ import {
   formatMoney,
   isTerminalJobStatus,
 } from './pricing';
-import type {
-  JobReceipt,
-  JobStatus,
-  PrintConfig,
-  PublicShop,
-  QuoteBreakdownSnapshot,
-  UploadedDocument,
+import {
+  DEFAULT_CUSTOMER_SERVICES,
+  getFirstEnabledService,
+  type CustomerServiceKey,
+  type CustomerServicesMap,
+  type JobReceipt,
+  type JobStatus,
+  type PrintConfig,
+  type PublicShop,
+  type QuoteBreakdownSnapshot,
+  type UploadedDocument,
 } from './types';
 
 interface SavedActiveJob {
@@ -45,7 +50,7 @@ interface SavedActiveJob {
 }
 
 type WorkflowStep = 'upload' | 'quote' | 'receipt';
-type ToolMode = 'document' | 'passport' | 'id_card' | 'batch_photo' | 'compressor' | 'signature' | 'converter';
+type ToolMode = CustomerServiceKey;
 
 const SESSION_KEY = 'printsetu_active_job_v1';
 const ACCEPTED_TYPES = ['.pdf', '.jpg', '.jpeg', '.png'];
@@ -103,6 +108,7 @@ export function App() {
 
   const [step, setStep] = useState<WorkflowStep>('upload');
   const [toolMode, setToolMode] = useState<ToolMode>('document');
+  const [customerServices, setCustomerServices] = useState<CustomerServicesMap>(DEFAULT_CUSTOMER_SERVICES);
   const [photoPresets, setPhotoPresets] = useState<PassportPhotoPreset[]>(BUILT_IN_PHOTO_PRESETS);
   const [uploadedDoc, setUploadedDoc] = useState<UploadedDocument | null>(null);
   const [scanOptions, setScanOptions] = useState<DocumentScanOptions>({
@@ -134,11 +140,20 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [showRates, setShowRates] = useState(false);
 
-  // Load shop profile, photo presets, and resume any non-expired active receipt in sessionStorage.
+  // Load shop profile, enabled customer services, photo presets, and resume any active receipt.
   useEffect(() => {
     let cancelled = false;
     setLoadingShop(true);
     setShopError(null);
+
+    void fetchPublicCustomerServices(shopSlug).then((services) => {
+      if (cancelled) return;
+      setCustomerServices(services);
+      setToolMode((prev) => {
+        if (services[prev]) return prev;
+        return getFirstEnabledService(services) ?? prev;
+      });
+    });
 
     void fetchPhotoPresets().then((presets) => {
       if (!cancelled && presets.length > 0) {
@@ -495,114 +510,53 @@ export function App() {
       {!loadingShop && shop && step === 'upload' && (
         <section className="sheet">
           <div className="mode-tabs" role="tablist" aria-label="Choose print service">
-            <button
-              id="tab-document"
-              type="button"
-              role="tab"
-              aria-selected={toolMode === 'document'}
-              className={`mode-tab ${toolMode === 'document' ? 'active' : ''}`}
-              onClick={() => {
-                setError(null);
-                setToolMode('document');
-              }}
-            >
-              Document Print
-            </button>
-            <button
-              id="tab-passport"
-              type="button"
-              role="tab"
-              aria-selected={toolMode === 'passport'}
-              className={`mode-tab ${toolMode === 'passport' ? 'active' : ''}`}
-              onClick={() => {
-                setError(null);
-                setToolMode('passport');
-              }}
-            >
-              Passport Photo
-            </button>
-            <button
-              id="tab-id-card"
-              type="button"
-              role="tab"
-              aria-selected={toolMode === 'id_card'}
-              className={`mode-tab ${toolMode === 'id_card' ? 'active' : ''}`}
-              onClick={() => {
-                setError(null);
-                setToolMode('id_card');
-              }}
-            >
-              ID Card A4
-            </button>
-            <button
-              id="tab-batch-photo"
-              type="button"
-              role="tab"
-              aria-selected={toolMode === 'batch_photo'}
-              className={`mode-tab ${toolMode === 'batch_photo' ? 'active' : ''}`}
-              onClick={() => {
-                setError(null);
-                setToolMode('batch_photo');
-              }}
-            >
-              Name &amp; Date
-            </button>
-            <button
-              id="tab-compressor"
-              type="button"
-              role="tab"
-              aria-selected={toolMode === 'compressor'}
-              className={`mode-tab ${toolMode === 'compressor' ? 'active' : ''}`}
-              onClick={() => {
-                setError(null);
-                setToolMode('compressor');
-              }}
-            >
-              KB Compressor
-            </button>
-            <button
-              id="tab-signature"
-              type="button"
-              role="tab"
-              aria-selected={toolMode === 'signature'}
-              className={`mode-tab ${toolMode === 'signature' ? 'active' : ''}`}
-              onClick={() => {
-                setError(null);
-                setToolMode('signature');
-              }}
-            >
-              Signature
-            </button>
-            <button
-              id="tab-converter"
-              type="button"
-              role="tab"
-              aria-selected={toolMode === 'converter'}
-              className={`mode-tab ${toolMode === 'converter' ? 'active' : ''}`}
-              onClick={() => {
-                setError(null);
-                setToolMode('converter');
-              }}
-            >
-              Converter
-            </button>
+            {(
+              [
+                { id: 'document', tabId: 'tab-document', label: 'Document Print' },
+                { id: 'passport', tabId: 'tab-passport', label: 'Passport Photo' },
+                { id: 'id_card', tabId: 'tab-id-card', label: 'ID Card A4' },
+                { id: 'batch_photo', tabId: 'tab-batch-photo', label: 'Name & Date' },
+                { id: 'compressor', tabId: 'tab-compressor', label: 'KB Compressor' },
+                { id: 'signature', tabId: 'tab-signature', label: 'Signature' },
+                { id: 'converter', tabId: 'tab-converter', label: 'Converter' },
+              ] as Array<{ id: ToolMode; tabId: string; label: string }>
+            )
+              .filter((tab) => customerServices[tab.id])
+              .map((tab) => (
+                <button
+                  key={tab.id}
+                  id={tab.tabId}
+                  type="button"
+                  role="tab"
+                  aria-selected={toolMode === tab.id}
+                  className={`mode-tab ${toolMode === tab.id ? 'active' : ''}`}
+                  onClick={() => {
+                    setError(null);
+                    setToolMode(tab.id);
+                  }}
+                >
+                  {tab.label}
+                </button>
+              ))}
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <h2 className="section-heading">
-              {toolMode === 'document'
-                ? 'Upload Document'
-                : toolMode === 'passport'
-                  ? 'Photo Print & Sizes'
-                  : toolMode === 'id_card'
-                    ? 'ID Card Front + Back'
-                    : toolMode === 'batch_photo'
-                      ? 'Batch Name & Date Photo'
-                      : toolMode === 'compressor'
-                        ? 'File Compressor (KB)'
-                        : toolMode === 'signature'
-                          ? 'Signature Crop & Compress'
-                          : 'Image Converter'}
+              {!getFirstEnabledService(customerServices)
+                ? 'Services Unavailable'
+                : toolMode === 'document'
+                  ? 'Upload Document'
+                  : toolMode === 'passport'
+                    ? 'Photo Print & Sizes'
+                    : toolMode === 'id_card'
+                      ? 'ID Card Front + Back'
+                      : toolMode === 'batch_photo'
+                        ? 'Batch Name & Date Photo'
+                        : toolMode === 'compressor'
+                          ? 'File Compressor (KB)'
+                          : toolMode === 'signature'
+                            ? 'Signature Crop & Compress'
+                            : 'Image Converter'}
             </h2>
             <button
               id="btn-toggle-rates"
@@ -634,7 +588,13 @@ export function App() {
             </div>
           )}
 
-          {toolMode === 'passport' && (
+          {!getFirstEnabledService(customerServices) && (
+            <div className="alert alert-warn" role="status">
+              No online services are currently enabled by this shop. Please ask at the counter.
+            </div>
+          )}
+
+          {customerServices.passport && toolMode === 'passport' && (
             <PassportPhotoTool
               presets={photoPresets}
               availablePaperSizes={availablePaperSizes}
@@ -643,7 +603,7 @@ export function App() {
             />
           )}
 
-          {toolMode === 'id_card' && (
+          {customerServices.id_card && toolMode === 'id_card' && (
             <IdCardTool
               availablePaperSizes={availablePaperSizes}
               busy={busy}
@@ -651,15 +611,15 @@ export function App() {
             />
           )}
 
-          {toolMode === 'batch_photo' && <BatchPhotoTool />}
+          {customerServices.batch_photo && toolMode === 'batch_photo' && <BatchPhotoTool />}
 
-          {toolMode === 'compressor' && <FileCompressorTool />}
+          {customerServices.compressor && toolMode === 'compressor' && <FileCompressorTool />}
 
-          {toolMode === 'signature' && <SignatureTool />}
+          {customerServices.signature && toolMode === 'signature' && <SignatureTool />}
 
-          {toolMode === 'converter' && <ImageConverterTool />}
+          {customerServices.converter && toolMode === 'converter' && <ImageConverterTool />}
 
-          {toolMode === 'document' && (
+          {customerServices.document && toolMode === 'document' && (
             <>
           {!uploadedDoc ? (
             <label
