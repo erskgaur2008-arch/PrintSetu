@@ -78,9 +78,9 @@ jobs:
           New-Item -ItemType Directory -Force -Path artifacts | Out-Null
           Push-Location build/windows
           try {
-            wix build PrintSetu.wxs -arch x64 -ext WixToolset.Util.wixext -d ProductVersion=0.2.5.0 -o ../../artifacts/PrintSetu-Setup-unsigned.msi
+            wix build PrintSetu.wxs -arch x64 -ext WixToolset.Util.wixext -d ProductVersion=0.2.6.0 -o ../../artifacts/PrintSetu-Setup-unsigned.msi
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            wix build PrintSetu.wxs -arch x64 -ext WixToolset.Util.wixext -d ProductVersion=0.2.6.0 -o ../../artifacts/PrintSetu-Setup-upgrade-test.msi
+            wix build PrintSetu.wxs -arch x64 -ext WixToolset.Util.wixext -d ProductVersion=0.2.7.0 -o ../../artifacts/PrintSetu-Setup-upgrade-test.msi
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           } finally {
             Pop-Location
@@ -347,7 +347,7 @@ jobs:
           cat release-assets/out/SHA256SUMS.txt
 
           NOTES=$(cat <<EOF
-          PrintSetu **${TAG_NAME}** compiled from commit \`${GITHUB_SHA}\` (Actions run \`${GITHUB_RUN_ID}\`).
+          PrintMantra **${TAG_NAME}** compiled from commit \`${GITHUB_SHA}\` (Actions run \`${GITHUB_RUN_ID}\`).
 
           - **Windows PC Software:** \`PrintSetu-Setup-unsigned.msi\` (Windows 10/11 64-bit, self-contained local print server + Desktop app)
           - **Shop Counter App (Android, signed):** \`app-counter-release.apk\` (Android 8.0+)
@@ -355,7 +355,7 @@ jobs:
           - **Super Admin App (Android, signed):** \`app-superadmin-release.apk\` (Android 8.0+)
           - **Checksums:** \`SHA256SUMS.txt\`
 
-          > Android APKs are signed with the persistent PrintSetu release key and do not request REQUEST_INSTALL_PACKAGES; in-app update checks open this verified GitHub Release page in your browser. On Windows, click **More info → Run anyway** if SmartScreen prompts.
+          > Android APKs are signed with the persistent PrintMantra release key and do not request REQUEST_INSTALL_PACKAGES; in-app update checks open this verified GitHub Release page in your browser. On Windows, click **More info → Run anyway** if SmartScreen prompts.
           EOF
           )
 
@@ -371,7 +371,7 @@ jobs:
               --repo "$REPO" \
               --target "$GITHUB_SHA" \
               $PRERELEASE_FLAG \
-              --title "PrintSetu ${TAG_NAME} (Windows PC & Signed Android Apps)" \
+              --title "PrintMantra ${TAG_NAME} (Windows PC & Signed Android Apps)" \
               --notes "$NOTES"
           fi
 

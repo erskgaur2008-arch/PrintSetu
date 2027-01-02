@@ -9,7 +9,7 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
   <?ifndef ProductVersion?>
-  <?define ProductVersion = "0.2.5.0" ?>
+  <?define ProductVersion = "0.2.6.0" ?>
   <?endif?>
   <Package Name="PrintMantra Local Print Server"
            Manufacturer="PrintMantra"
