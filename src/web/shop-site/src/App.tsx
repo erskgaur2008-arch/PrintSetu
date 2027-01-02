@@ -20,7 +20,7 @@ import {
   type StaffToolId,
 } from './dashboard/types';
 
-const VALID_TOOLS: StaffToolId[] = ['pdf', 'scan', 'enhance', 'resume', 'passport', 'idcard', 'batch', 'compress', 'signature'];
+const VALID_TOOLS: StaffToolId[] = ['pdf', 'scan', 'enhance', 'resume', 'passport', 'idcard', 'batch', 'compress', 'signature', 'converter'];
 
 function readInitialTool(): StaffToolId | null {
   if (typeof window === 'undefined') return null;
@@ -88,9 +88,10 @@ export function App() {
       });
   }, []);
 
+  const activeSlug = session?.shopSlug?.trim() || config.slug;
   const qrUrl = useMemo(
-    () => buildCustomerQrUrl(config.customerPageBaseUrl, config.slug, selectedCounterCode || null),
-    [config.customerPageBaseUrl, config.slug, selectedCounterCode],
+    () => buildCustomerQrUrl(config.customerPageBaseUrl, activeSlug, selectedCounterCode || null),
+    [config.customerPageBaseUrl, activeSlug, selectedCounterCode],
   );
 
   // Generate QR locally with zero external QR API requests.

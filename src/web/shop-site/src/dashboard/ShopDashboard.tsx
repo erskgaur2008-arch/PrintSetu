@@ -382,7 +382,11 @@ export function ShopDashboard({
           customerServices?: CustomerServicesMap;
         };
         if (!res.ok) {
-          setServiceError(payload.error ?? `Could not save customer services (HTTP ${res.status}).`);
+          setServiceError(
+            res.status === 404
+              ? 'Cloud server needs an update to enable Customer Services sync (HTTP 404).'
+              : payload.error ?? `Could not save customer services (HTTP ${res.status}).`,
+          );
           return;
         }
         const saved = normalizeCustomerServices(payload.customerServices ?? normalized);
