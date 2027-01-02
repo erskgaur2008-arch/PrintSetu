@@ -1169,12 +1169,12 @@ export function App() {
   }
 
   // ---------- Signed-In SaaS Console ----------
-  const navItems: Array<{ id: TabId; label: string; count?: number }> = [
-    { id: 'overview', label: 'Overview' },
-    { id: 'shops', label: 'Shops', count: shops.length },
-    { id: 'plans', label: 'Plans', count: plans.length },
-    { id: 'licenses', label: 'Offline Licenses' },
-    { id: 'backup', label: 'Backup & Audit', count: auditLog.length },
+  const navItems: Array<{ id: TabId; label: string; shortLabel: string; count?: number }> = [
+    { id: 'overview', label: 'Overview', shortLabel: 'Overview' },
+    { id: 'shops', label: 'Shops', shortLabel: 'Shops', count: shops.length },
+    { id: 'plans', label: 'Plans', shortLabel: 'Plans', count: plans.length },
+    { id: 'licenses', label: 'Offline Licenses', shortLabel: 'Keys' },
+    { id: 'backup', label: 'Backup & Audit', shortLabel: 'Audit', count: auditLog.length },
   ];
 
   const meta = PAGE_META[tab];
@@ -1216,8 +1216,12 @@ export function App() {
               className={`side-nav-btn ${tab === item.id ? 'active' : ''}`}
               onClick={() => setTab(item.id)}
             >
-              <NavIcon id={item.id} />
-              <span>{item.label}</span>
+              <span className="nav-icon-wrap">
+                <NavIcon id={item.id} />
+                {typeof item.count === 'number' && <span className="nav-mobile-badge">{item.count}</span>}
+              </span>
+              <span className="nav-label-full">{item.label}</span>
+              <span className="nav-label-short">{item.shortLabel}</span>
               {typeof item.count === 'number' && <span className="side-count">{item.count}</span>}
             </button>
           ))}
@@ -1362,80 +1366,132 @@ export function App() {
                       )}
                     </div>
                   ) : (
-                    <div className="table-wrap">
-                      <table className="data-table">
-                        <thead>
-                          <tr>
-                            <th>Shop</th>
-                            <th>Status</th>
-                            <th>Expiry</th>
-                            <th>Quick Action</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {attentionShops.slice(0, 6).map((shop) => {
-                            const st = getShopStatus(shop);
-                            const days = getDaysRemaining(shop.expiresAtIso);
-                            return (
-                              <tr key={shop.id}>
-                                <td>
+                    <>
+                      <div className="table-wrap desktop-only-table">
+                        <table className="data-table">
+                          <thead>
+                            <tr>
+                              <th>Shop</th>
+                              <th>Status</th>
+                              <th>Expiry</th>
+                              <th>Quick Action</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {attentionShops.slice(0, 6).map((shop) => {
+                              const st = getShopStatus(shop);
+                              const days = getDaysRemaining(shop.expiresAtIso);
+                              return (
+                                <tr key={shop.id}>
+                                  <td>
+                                    <strong>{shop.name}</strong>
+                                    <div className="sub">{shop.city || shop.ownerName || shop.slug}</div>
+                                  </td>
+                                  <td>
+                                    <span className={`pill pill-${st}`}>{STATUS_LABELS[st]}</span>
+                                  </td>
+                                  <td className="tabular">
+                                    <div>{shop.expiresAtIso}</div>
+                                    <div className="sub">{days >= 0 ? `${days}d left` : `${Math.abs(days)}d overdue`}</div>
+                                  </td>
+                                  <td>
+                                    <div className="action-row">
+                                      <button type="button" className="mini-btn primary" disabled={busy} onClick={() => void handleExtend(shop, 30)}>
+                                        +30d
+                                      </button>
+                                      {(() => {
+                                        const msg = buildRenewalReminderMessage(shop, planMap.get(shop.planCode));
+                                        const waUrl = buildWhatsAppUrl(shop.phone, msg);
+                                        return (
+                                          <>
+                                            {waUrl && (
+                                              <a
+                                                href={waUrl}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="mini-btn"
+                                              >
+                                                WhatsApp
+                                              </a>
+                                            )}
+                                            <button
+                                              type="button"
+                                              className="mini-btn"
+                                              onClick={() => {
+                                                void navigator.clipboard?.writeText(msg)
+                                                  .then(() => notify('ok', `Copied renewal reminder for ${shop.name}.`))
+                                                  .catch(() => notify('err', 'Could not copy reminder message.'));
+                                              }}
+                                            >
+                                              Remind
+                                            </button>
+                                          </>
+                                        );
+                                      })()}
+                                      {shop.suspended && (
+                                        <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleToggleSuspend(shop)}>
+                                          Activate
+                                        </button>
+                                      )}
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      <div className="mobile-card-list">
+                        {attentionShops.slice(0, 6).map((shop) => {
+                          const st = getShopStatus(shop);
+                          const days = getDaysRemaining(shop.expiresAtIso);
+                          const msg = buildRenewalReminderMessage(shop, planMap.get(shop.planCode));
+                          const waUrl = buildWhatsAppUrl(shop.phone, msg);
+                          return (
+                            <article className="m-card" key={`m-att-${shop.id}`}>
+                              <div className="m-card-head">
+                                <div>
                                   <strong>{shop.name}</strong>
                                   <div className="sub">{shop.city || shop.ownerName || shop.slug}</div>
-                                </td>
-                                <td>
-                                  <span className={`pill pill-${st}`}>{STATUS_LABELS[st]}</span>
-                                </td>
-                                <td className="tabular">
-                                  <div>{shop.expiresAtIso}</div>
-                                  <div className="sub">{days >= 0 ? `${days}d left` : `${Math.abs(days)}d overdue`}</div>
-                                </td>
-                                <td>
-                                  <div className="action-row">
-                                    <button type="button" className="mini-btn primary" disabled={busy} onClick={() => void handleExtend(shop, 30)}>
-                                      +30d
-                                    </button>
-                                    {(() => {
-                                      const msg = buildRenewalReminderMessage(shop, planMap.get(shop.planCode));
-                                      const waUrl = buildWhatsAppUrl(shop.phone, msg);
-                                      return (
-                                        <>
-                                          {waUrl && (
-                                            <a
-                                              href={waUrl}
-                                              target="_blank"
-                                              rel="noopener noreferrer"
-                                              className="mini-btn"
-                                            >
-                                              WhatsApp
-                                            </a>
-                                          )}
-                                          <button
-                                            type="button"
-                                            className="mini-btn"
-                                            onClick={() => {
-                                              void navigator.clipboard?.writeText(msg)
-                                                .then(() => notify('ok', `Copied renewal reminder for ${shop.name}.`))
-                                                .catch(() => notify('err', 'Could not copy reminder message.'));
-                                            }}
-                                          >
-                                            Remind
-                                          </button>
-                                        </>
-                                      );
-                                    })()}
-                                    {shop.suspended && (
-                                      <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleToggleSuspend(shop)}>
-                                        Activate
-                                      </button>
-                                    )}
-                                  </div>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
+                                </div>
+                                <span className={`pill pill-${st}`}>{STATUS_LABELS[st]}</span>
+                              </div>
+                              <div className="m-card-meta tabular">
+                                <span>Expiry: <strong>{shop.expiresAtIso}</strong></span>
+                                <span>{days >= 0 ? `${days}d left` : `${Math.abs(days)}d overdue`}</span>
+                              </div>
+                              <div className="m-card-actions">
+                                <button type="button" className="mini-btn primary" disabled={busy} onClick={() => void handleExtend(shop, 30)}>
+                                  +30d
+                                </button>
+                                {waUrl && (
+                                  <a href={waUrl} target="_blank" rel="noopener noreferrer" className="mini-btn">
+                                    WhatsApp
+                                  </a>
+                                )}
+                                <button
+                                  type="button"
+                                  className="mini-btn"
+                                  onClick={() => {
+                                    void navigator.clipboard?.writeText(msg)
+                                      .then(() => notify('ok', `Copied renewal reminder for ${shop.name}.`))
+                                      .catch(() => notify('err', 'Could not copy reminder message.'));
+                                  }}
+                                >
+                                  Remind
+                                </button>
+                                {shop.suspended && (
+                                  <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleToggleSuspend(shop)}>
+                                    Activate
+                                  </button>
+                                )}
+                              </div>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    </>
                   )}
                 </section>
 
@@ -1582,126 +1638,232 @@ export function App() {
                   )}
                 </div>
               ) : (
-                <div className="table-wrap">
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>Shop</th>
-                        <th>Plan</th>
-                        <th>Status</th>
-                        <th>Expiry</th>
-                        <th>Limits</th>
-                        <th>Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredShops.map((shop) => {
-                        const st = getShopStatus(shop);
-                        const days = getDaysRemaining(shop.expiresAtIso);
-                        const plan = planMap.get(shop.planCode);
-                        const statusUrl = `/api/v1/public/license-status?shopId=${encodeURIComponent(shop.id)}`;
-                        return (
-                          <tr key={shop.id}>
-                            <td>
-                              <div className="shop-cell">
-                                <div className="shop-avatar">{getInitials(shop.name)}</div>
-                                <div>
-                                  <strong>{shop.name}</strong>
-                                  <div className="sub">
-                                    {shop.ownerName || '—'}
-                                    {shop.phone ? ` • ${shop.phone}` : ''}
-                                    {shop.city ? ` • ${shop.city}` : ''}
-                                  </div>
-                                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4, alignItems: 'center' }}>
-                                    {shop.loginId ? (
-                                      <span className={`login-chip ${shop.loginEnabled === false ? 'off' : 'on'}`}>
-                                        Login: {shop.loginId}{shop.loginEnabled === false ? ' (off)' : ''}
-                                      </span>
-                                    ) : (
-                                      <span className="login-chip">No login</span>
-                                    )}
-                                    {shop.relayEnabled && (
-                                      <span className="login-chip on">4G/5G Relay</span>
-                                    )}
-                                    <a href={statusUrl} target="_blank" rel="noopener noreferrer" className="mono sub" style={{ fontSize: 11 }}>
-                                      status API
-                                    </a>
+                <>
+                  <div className="table-wrap desktop-only-table">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Shop</th>
+                          <th>Plan</th>
+                          <th>Status</th>
+                          <th>Expiry</th>
+                          <th>Limits</th>
+                          <th>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredShops.map((shop) => {
+                          const st = getShopStatus(shop);
+                          const days = getDaysRemaining(shop.expiresAtIso);
+                          const plan = planMap.get(shop.planCode);
+                          const statusUrl = `/api/v1/public/license-status?shopId=${encodeURIComponent(shop.id)}`;
+                          return (
+                            <tr key={shop.id}>
+                              <td>
+                                <div className="shop-cell">
+                                  <div className="shop-avatar">{getInitials(shop.name)}</div>
+                                  <div>
+                                    <strong>{shop.name}</strong>
+                                    <div className="sub">
+                                      {shop.ownerName || '—'}
+                                      {shop.phone ? ` • ${shop.phone}` : ''}
+                                      {shop.city ? ` • ${shop.city}` : ''}
+                                    </div>
+                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4, alignItems: 'center' }}>
+                                      {shop.loginId ? (
+                                        <span className={`login-chip ${shop.loginEnabled === false ? 'off' : 'on'}`}>
+                                          Login: {shop.loginId}{shop.loginEnabled === false ? ' (off)' : ''}
+                                        </span>
+                                      ) : (
+                                        <span className="login-chip">No login</span>
+                                      )}
+                                      {shop.relayEnabled && (
+                                        <span className="login-chip on">4G/5G Relay</span>
+                                      )}
+                                      <a href={statusUrl} target="_blank" rel="noopener noreferrer" className="mono sub" style={{ fontSize: 11 }}>
+                                        status API
+                                      </a>
+                                    </div>
                                   </div>
                                 </div>
+                              </td>
+                              <td>
+                                <strong>{plan?.name ?? shop.planCode}</strong>
+                                <div className="sub tabular">{formatInr(plan?.priceMonthlyInr ?? 0)}/mo</div>
+                              </td>
+                              <td>
+                                <span className={`pill pill-${st}`}>{STATUS_LABELS[st]}</span>
+                              </td>
+                              <td className="tabular">
+                                <div><strong>{shop.expiresAtIso}</strong></div>
+                                <div className="sub">{days >= 0 ? `${days}d left` : `${Math.abs(days)}d overdue`}</div>
+                              </td>
+                              <td className="tabular sub">
+                                {shop.maxCounters} ctr • {shop.maxPrinters} prt
+                              </td>
+                              <td>
+                                <div className="action-row">
+                                  <button type="button" className="mini-btn primary" disabled={busy} onClick={() => openCredModal(shop)}>
+                                    Login
+                                  </button>
+                                  <button type="button" className="mini-btn" disabled={busy} onClick={() => void openRelayModal(shop)}>
+                                    4G/5G
+                                  </button>
+                                  {(() => {
+                                    const msg = buildRenewalReminderMessage(shop, plan);
+                                    const waUrl = buildWhatsAppUrl(shop.phone, msg);
+                                    return waUrl ? (
+                                      <a href={waUrl} target="_blank" rel="noopener noreferrer" className="mini-btn">
+                                        WhatsApp
+                                      </a>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        className="mini-btn"
+                                        onClick={() => {
+                                          void navigator.clipboard?.writeText(msg)
+                                            .then(() => notify('ok', `Copied renewal reminder for ${shop.name}.`))
+                                            .catch(() => notify('err', 'Could not copy reminder message.'));
+                                        }}
+                                      >
+                                        Remind
+                                      </button>
+                                    );
+                                  })()}
+                                  <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleExtend(shop, 30)}>
+                                    +30d
+                                  </button>
+                                  <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleExtend(shop, 90)}>
+                                    +90d
+                                  </button>
+                                  <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleExtend(shop, 365)}>
+                                    +1yr
+                                  </button>
+                                  <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleIssueLicense(shop)}>
+                                    Key
+                                  </button>
+                                  <button type="button" className="mini-btn" onClick={() => openEditShopForm(shop)}>
+                                    Edit
+                                  </button>
+                                  <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleToggleSuspend(shop)}>
+                                    {shop.suspended ? 'Activate' : 'Suspend'}
+                                  </button>
+                                  <button type="button" className="mini-btn danger" disabled={busy} onClick={() => void handleDeleteShop(shop)}>
+                                    Del
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="mobile-card-list">
+                    {filteredShops.map((shop) => {
+                      const st = getShopStatus(shop);
+                      const days = getDaysRemaining(shop.expiresAtIso);
+                      const plan = planMap.get(shop.planCode);
+                      const statusUrl = `/api/v1/public/license-status?shopId=${encodeURIComponent(shop.id)}`;
+                      const msg = buildRenewalReminderMessage(shop, plan);
+                      const waUrl = buildWhatsAppUrl(shop.phone, msg);
+                      return (
+                        <article className="m-card" key={`m-shop-${shop.id}`}>
+                          <div className="m-card-head">
+                            <div className="shop-cell">
+                              <div className="shop-avatar">{getInitials(shop.name)}</div>
+                              <div style={{ minWidth: 0 }}>
+                                <strong className="m-card-title">{shop.name}</strong>
+                                <div className="sub">
+                                  {shop.ownerName || '—'}
+                                  {shop.city ? ` • ${shop.city}` : ''}
+                                </div>
                               </div>
-                            </td>
-                            <td>
-                              <strong>{plan?.name ?? shop.planCode}</strong>
-                              <div className="sub tabular">{formatInr(plan?.priceMonthlyInr ?? 0)}/mo</div>
-                            </td>
-                            <td>
-                              <span className={`pill pill-${st}`}>{STATUS_LABELS[st]}</span>
-                            </td>
-                            <td className="tabular">
-                              <div><strong>{shop.expiresAtIso}</strong></div>
-                              <div className="sub">{days >= 0 ? `${days}d left` : `${Math.abs(days)}d overdue`}</div>
-                            </td>
-                            <td className="tabular sub">
-                              {shop.maxCounters} ctr • {shop.maxPrinters} prt
-                            </td>
-                            <td>
-                              <div className="action-row">
-                                <button type="button" className="mini-btn primary" disabled={busy} onClick={() => openCredModal(shop)}>
-                                  Login
-                                </button>
-                                <button type="button" className="mini-btn" disabled={busy} onClick={() => void openRelayModal(shop)}>
-                                  4G/5G
-                                </button>
-                                {(() => {
-                                  const msg = buildRenewalReminderMessage(shop, plan);
-                                  const waUrl = buildWhatsAppUrl(shop.phone, msg);
-                                  return waUrl ? (
-                                    <a href={waUrl} target="_blank" rel="noopener noreferrer" className="mini-btn">
-                                      WhatsApp
-                                    </a>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      className="mini-btn"
-                                      onClick={() => {
-                                        void navigator.clipboard?.writeText(msg)
-                                          .then(() => notify('ok', `Copied renewal reminder for ${shop.name}.`))
-                                          .catch(() => notify('err', 'Could not copy reminder message.'));
-                                      }}
-                                    >
-                                      Remind
-                                    </button>
-                                  );
-                                })()}
-                                <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleExtend(shop, 30)}>
-                                  +30d
-                                </button>
-                                <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleExtend(shop, 90)}>
-                                  +90d
-                                </button>
-                                <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleExtend(shop, 365)}>
-                                  +1yr
-                                </button>
-                                <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleIssueLicense(shop)}>
-                                  Key
-                                </button>
-                                <button type="button" className="mini-btn" onClick={() => openEditShopForm(shop)}>
-                                  Edit
-                                </button>
-                                <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleToggleSuspend(shop)}>
-                                  {shop.suspended ? 'Activate' : 'Suspend'}
-                                </button>
-                                <button type="button" className="mini-btn danger" disabled={busy} onClick={() => void handleDeleteShop(shop)}>
-                                  Del
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                            </div>
+                            <span className={`pill pill-${st}`}>{STATUS_LABELS[st]}</span>
+                          </div>
+
+                          <div className="m-card-chips">
+                            {shop.loginId ? (
+                              <span className={`login-chip ${shop.loginEnabled === false ? 'off' : 'on'}`}>
+                                {shop.loginId}{shop.loginEnabled === false ? ' (off)' : ''}
+                              </span>
+                            ) : (
+                              <span className="login-chip">No login</span>
+                            )}
+                            {shop.relayEnabled && <span className="login-chip on">4G/5G Relay</span>}
+                            <a href={statusUrl} target="_blank" rel="noopener noreferrer" className="login-chip mono">
+                              API
+                            </a>
+                          </div>
+
+                          <div className="m-card-stats tabular">
+                            <div>
+                              <span>Plan</span>
+                              <strong>{plan?.name ?? shop.planCode} ({formatInr(plan?.priceMonthlyInr ?? 0)}/mo)</strong>
+                            </div>
+                            <div>
+                              <span>Expiry</span>
+                              <strong>{shop.expiresAtIso} ({days >= 0 ? `${days}d` : `-${Math.abs(days)}d`})</strong>
+                            </div>
+                            <div>
+                              <span>Limits</span>
+                              <strong>{shop.maxCounters} ctr • {shop.maxPrinters} prt</strong>
+                            </div>
+                          </div>
+
+                          <div className="m-card-actions">
+                            <button type="button" className="mini-btn primary" disabled={busy} onClick={() => openCredModal(shop)}>
+                              Login
+                            </button>
+                            <button type="button" className="mini-btn" disabled={busy} onClick={() => void openRelayModal(shop)}>
+                              4G/5G
+                            </button>
+                            {waUrl ? (
+                              <a href={waUrl} target="_blank" rel="noopener noreferrer" className="mini-btn">
+                                WhatsApp
+                              </a>
+                            ) : (
+                              <button
+                                type="button"
+                                className="mini-btn"
+                                onClick={() => {
+                                  void navigator.clipboard?.writeText(msg)
+                                    .then(() => notify('ok', `Copied renewal reminder for ${shop.name}.`))
+                                    .catch(() => notify('err', 'Could not copy reminder message.'));
+                                }}
+                              >
+                                Remind
+                              </button>
+                            )}
+                            <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleExtend(shop, 30)}>
+                              +30d
+                            </button>
+                            <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleExtend(shop, 90)}>
+                              +90d
+                            </button>
+                            <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleExtend(shop, 365)}>
+                              +1yr
+                            </button>
+                            <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleIssueLicense(shop)}>
+                              Key
+                            </button>
+                            <button type="button" className="mini-btn" onClick={() => openEditShopForm(shop)}>
+                              Edit
+                            </button>
+                            <button type="button" className="mini-btn" disabled={busy} onClick={() => void handleToggleSuspend(shop)}>
+                              {shop.suspended ? 'Activate' : 'Suspend'}
+                            </button>
+                            <button type="button" className="mini-btn danger" disabled={busy} onClick={() => void handleDeleteShop(shop)}>
+                              Del
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </>
               )}
             </section>
           )}
@@ -1905,30 +2067,50 @@ export function App() {
                 {auditLog.length === 0 ? (
                   <p className="muted">No audit entries yet.</p>
                 ) : (
-                  <div className="table-wrap">
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          <th>Time (IST)</th>
-                          <th>Action</th>
-                          <th>Target</th>
-                          <th>Details</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {auditLog.map((entry) => (
-                          <tr key={entry.id}>
-                            <td className="mono sub">{formatIstTimestamp(entry.timestampIso, true)}</td>
-                            <td>
-                              <span className="login-chip mono">{entry.action}</span>
-                            </td>
-                            <td><strong>{entry.target}</strong></td>
-                            <td className="sub">{entry.details}</td>
+                  <>
+                    <div className="table-wrap desktop-only-table">
+                      <table className="data-table">
+                        <thead>
+                          <tr>
+                            <th>Time (IST)</th>
+                            <th>Action</th>
+                            <th>Target</th>
+                            <th>Details</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                        </thead>
+                        <tbody>
+                          {auditLog.map((entry) => (
+                            <tr key={entry.id}>
+                              <td className="mono sub">{formatIstTimestamp(entry.timestampIso, true)}</td>
+                              <td>
+                                <span className="login-chip mono">{entry.action}</span>
+                              </td>
+                              <td><strong>{entry.target}</strong></td>
+                              <td className="sub">{entry.details}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <ul className="activity-list mobile-card-list">
+                      {auditLog.map((entry) => (
+                        <li key={`m-audit-${entry.id}`} className="activity-item">
+                          <span className="activity-dot" aria-hidden="true" />
+                          <div className="activity-content">
+                            <div className="activity-top">
+                              <strong>{entry.target}</strong>
+                              <span className="mono activity-time">{formatIstTimestamp(entry.timestampIso, true)}</span>
+                            </div>
+                            <div className="activity-meta">
+                              <span className="login-chip mono">{entry.action}</span>
+                              <span className="sub">{entry.details}</span>
+                            </div>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
                 )}
               </section>
             </div>
