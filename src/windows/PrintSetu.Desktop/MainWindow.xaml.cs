@@ -814,7 +814,7 @@ public partial class MainWindow : Window
     {
         CheckUpdatesButton.IsEnabled = false;
         UpdateStatusText.Foreground = Brushes.DimGray;
-        UpdateStatusText.Text = "Checking official PrintSetu releases...";
+        UpdateStatusText.Text = "Checking official PrintMantra releases...";
         UpdateCurrentVersionText.Text = $"v{_currentVersion}";
 
         try
@@ -887,9 +887,9 @@ public partial class MainWindow : Window
 
         MessageBoxResult confirm = MessageBox.Show(
             this,
-            $"Download and verify PrintSetu {_latestUpdate.TagName}?\n\n" +
+            $"Download and verify PrintMantra {_latestUpdate.TagName}?\n\n" +
             "Your SQLite database, printers, and document vault are preserved automatically during upgrade.",
-            "Install PrintSetu Update",
+            "Install PrintMantra Update",
             MessageBoxButton.YesNo,
             MessageBoxImage.Information);
         if (confirm != MessageBoxResult.Yes)

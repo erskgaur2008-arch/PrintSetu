@@ -140,11 +140,11 @@ jobs:
               throw "Unexpected health payload: $($health | ConvertTo-Json -Compress)"
             }
             $customer = Invoke-WebRequest -Uri "http://127.0.0.1:5140/" -UseBasicParsing
-            if ($customer.StatusCode -ne 200 -or $customer.Content -notmatch "PrintSetu") {
+            if ($customer.StatusCode -ne 200 -or $customer.Content -notmatch "PrintMantra") {
               throw "Customer page check failed: HTTP $($customer.StatusCode)"
             }
             $site = Invoke-WebRequest -Uri "http://127.0.0.1:5140/site/" -UseBasicParsing
-            if ($site.StatusCode -ne 200 -or $site.Content -notmatch "PrintSetu") {
+            if ($site.StatusCode -ne 200 -or $site.Content -notmatch "PrintMantra") {
               throw "Shop site check failed: HTTP $($site.StatusCode)"
             }
           }

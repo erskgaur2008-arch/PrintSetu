@@ -79,7 +79,7 @@ const STATUS_LABELS: Record<ShopEffectiveStatus, string> = {
 const PAGE_META: Record<TabId, { title: string; subtitle: string }> = {
   overview: {
     title: 'Executive Overview',
-    subtitle: 'Real-time snapshot of PrintSetu subscriptions, renewals, and shop health.',
+    subtitle: 'Real-time snapshot of PrintMantra subscriptions, renewals, and shop health.',
   },
   shops: {
     title: 'Managed Shops',
@@ -169,10 +169,10 @@ function buildRenewalReminderMessage(shop: ManagedShop, plan: SubscriptionPlan |
         : `expired ${Math.abs(days)} day${Math.abs(days) === 1 ? '' : 's'} ago (${shop.expiresAtIso})`;
   return [
     `Hello ${shop.ownerName || shop.name},`,
-    `Friendly reminder from PrintSetu: your ${planName} subscription for "${shop.name}" ${statusLine}.`,
+    `Friendly reminder from PrintMantra: your ${planName} subscription for "${shop.name}" ${statusLine}.`,
     `Renewal amount: ${priceText}/month.`,
     `Please reply after payment so we can extend your service immediately.`,
-    `Thank you — PrintSetu Support`,
+    `Thank you — PrintMantra Support`,
   ].join('\n');
 }
 
@@ -792,7 +792,7 @@ export function App() {
   const handleCopyCredentials = async () => {
     if (!credHandoff || !credShop) return;
     const text = [
-      `PrintSetu Shop Login — ${credShop.name}`,
+      `PrintMantra Shop Login — ${credShop.name}`,
       `Portal URL: ${SHOP_PORTAL_URL}?view=login`,
       `Login ID: ${credHandoff.loginId}`,
       `Password: ${credHandoff.password}`,
@@ -1085,7 +1085,7 @@ export function App() {
             <div>
               <h1 className="auth-heading">Super Admin Console</h1>
               <p className="auth-copy" style={{ marginTop: 8 }}>
-                Private cloud console for managing PrintSetu shops, subscription plans, shop logins &amp; passwords, and offline license keys.
+                Private cloud console for managing PrintMantra shops, subscription plans, shop logins &amp; passwords, and offline license keys.
               </p>
             </div>
 
@@ -1160,7 +1160,7 @@ export function App() {
             </ul>
 
             <div className="auth-side-foot">
-              PrintSetu Cloud • Secured in asia-east1 • Zero customer files stored
+              PrintMantra Cloud • Secured in asia-east1 • Zero customer files stored
             </div>
           </aside>
         </div>
@@ -1186,7 +1186,7 @@ export function App() {
           <div className="sidebar-brand">
             <PrintSetuLogo size={34} />
             <div>
-              <div className="sidebar-brand-title">PrintSetu</div>
+              <div className="sidebar-brand-title">PrintMantra</div>
               <div className="sidebar-brand-role">Super Admin</div>
             </div>
           </div>
@@ -2425,7 +2425,7 @@ export function App() {
                   Connect Android Super Admin App
                 </h2>
                 <p className="muted">
-                  Generate a one-time 5-minute code to sync your PrintSetu Super Admin phone app live with Cloud Firestore.
+                  Generate a one-time 5-minute code to sync your PrintMantra Super Admin phone app live with Cloud Firestore.
                 </p>
               </div>
               <button type="button" className="btn btn-secondary" onClick={() => setShowPhoneModal(false)}>
@@ -2482,7 +2482,7 @@ export function App() {
                     )}
                   </div>
                   <div className="sub" style={{ lineHeight: 1.5 }}>
-                    Open <strong>PrintSetu Super Admin</strong> on your Android phone → <strong>Cloud</strong> tab → enter this code → tap <strong>Connect &amp; Sync</strong>.
+                    Open <strong>PrintMantra Super Admin</strong> on your Android phone → <strong>Cloud</strong> tab → enter this code → tap <strong>Connect &amp; Sync</strong>.
                   </div>
                 </div>
               )}
@@ -2582,7 +2582,7 @@ export function App() {
                   </>
                 ) : relayStatus?.enabled ? (
                   <>
-                    <strong>Enabled (Waiting for PC Key)</strong> — Paste the Shop Token below into the Windows PrintSetu Desktop app (<strong>4G/5G Relay</strong> tab) and click <strong>Enable 4G/5G Relay</strong>.
+                    <strong>Enabled (Waiting for PC Key)</strong> — Paste the Shop Token below into the Windows PrintMantra Desktop app (<strong>4G/5G Relay</strong> tab) and click <strong>Enable 4G/5G Relay</strong>.
                   </>
                 ) : (
                   <>
@@ -2614,7 +2614,7 @@ export function App() {
                       onClick={() =>
                         void handleCopyRelayText(
                           [
-                            `PrintSetu 4G/5G Relay — ${relayShop.name}`,
+                            `PrintMantra 4G/5G Relay — ${relayShop.name}`,
                             `Relay URL: ${relayHandoff.relayUrl}`,
                             `Shop ID: ${relayHandoff.shopId}`,
                             `Shop Token: ${relayHandoff.shopToken}`,

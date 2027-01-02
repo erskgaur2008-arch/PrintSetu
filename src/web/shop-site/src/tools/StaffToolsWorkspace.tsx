@@ -130,7 +130,7 @@ export function StaffToolsWorkspace({ initialTool = 'pdf', onClose }: StaffTools
     e.preventDefault();
     const trimmedId = loginId.trim().toLowerCase();
     if (!trimmedId || !password) {
-      setAuthError('Enter your Shop Login ID and password provided by PrintSetu.');
+      setAuthError('Enter your Shop Login ID and password provided by PrintMantra.');
       return;
     }
 
@@ -163,7 +163,7 @@ export function StaffToolsWorkspace({ initialTool = 'pdf', onClose }: StaffTools
       });
       setPassword('');
     } catch {
-      setAuthError('Could not reach PrintSetu Cloud Login. Check your internet connection or use Browser Demo Mode.');
+      setAuthError('Could not reach PrintMantra Cloud Login. Check your internet connection or use Browser Demo Mode.');
     } finally {
       setBusy(false);
     }
@@ -183,7 +183,7 @@ export function StaffToolsWorkspace({ initialTool = 'pdf', onClose }: StaffTools
     e.preventDefault();
     const code = pairingCode.trim();
     if (!code) {
-      setAuthError('Enter the 5-minute pairing code generated inside PrintSetu Desktop.');
+      setAuthError('Enter the 5-minute pairing code generated inside PrintMantra Desktop.');
       return;
     }
 
@@ -328,7 +328,7 @@ export function StaffToolsWorkspace({ initialTool = 'pdf', onClose }: StaffTools
                 <div>
                   <h3 style={{ margin: '0 0 4px', fontSize: 15 }}>Sign In with Shop Account</h3>
                   <p className="muted">
-                    Use the Login ID and password created for your shop by PrintSetu.
+                    Use the Login ID and password created for your shop by PrintMantra.
                   </p>
                 </div>
 
@@ -364,7 +364,7 @@ export function StaffToolsWorkspace({ initialTool = 'pdf', onClose }: StaffTools
                 <div>
                   <h3 style={{ margin: '0 0 4px', fontSize: 15 }}>Sign In to Windows Print Server</h3>
                   <p className="muted">
-                    Generate a single-use 5-minute pairing code inside <strong>PrintSetu Desktop → Diagnostics</strong>{' '}
+                    Generate a single-use 5-minute pairing code inside <strong>PrintMantra Desktop → Diagnostics</strong>{' '}
                     and enter it here.
                   </p>
                 </div>

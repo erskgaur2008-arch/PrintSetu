@@ -234,7 +234,7 @@ private fun SuperAdminScreen(storage: SuperAdminStorage) {
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        "PrintSetu Super Admin",
+                        "PrintMantra Super Admin",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
@@ -413,7 +413,7 @@ private fun SuperAdminScreen(storage: SuperAdminStorage) {
                                     if (it.id == shop.id) it.copy(lastLicenseId = licId, lastLicenseToken = token) else it
                                 },
                             )
-                            copyToClipboard(context, "PrintSetu License", token)
+                            copyToClipboard(context, "PrintMantra License", token)
                             verifyInput = token
                             bannerMsg = false to "Issued key $licId (copied to clipboard)."
                             val device = pairedDevice
@@ -433,7 +433,7 @@ private fun SuperAdminScreen(storage: SuperAdminStorage) {
                             }
                             shareText(
                                 context,
-                                "PrintSetu License for ${shop.name}",
+                                "PrintMantra License for ${shop.name}",
                                 "Shop: ${shop.name}\nPlan: ${plan.name}\nExpires: ${shop.expiresAtIso}\n\nLicense Key:\n$token",
                             )
                         },
@@ -483,14 +483,14 @@ private fun SuperAdminScreen(storage: SuperAdminStorage) {
                         },
                         onCopyPublicKey = {
                             keyBundle?.let {
-                                copyToClipboard(context, "PrintSetu Public Key", it.publicKeySpkiBase64)
+                                copyToClipboard(context, "PrintMantra Public Key", it.publicKeySpkiBase64)
                                 bannerMsg = false to "Copied public verification key (SPKI base64)."
                             }
                         },
                         onShareKeyBackup = {
                             keyBundle?.let {
                                 val json = """{"keyId":"${it.keyId}","publicKeySpkiBase64":"${it.publicKeySpkiBase64}","privateKeyPkcs8Base64":"${it.privateKeyPkcs8Base64}","createdAtIso":"${it.createdAtIso}"}"""
-                                shareText(context, "PrintSetu Private Signing Key Backup", json)
+                                shareText(context, "PrintMantra Private Signing Key Backup", json)
                             }
                         },
                         onVerify = {
@@ -589,7 +589,7 @@ private fun SuperAdminScreen(storage: SuperAdminStorage) {
                         },
                         onExportBackup = {
                             val json = storage.exportBackupJson(shops, plans)
-                            shareText(context, "PrintSetu Super Admin Backup", json)
+                            shareText(context, "PrintMantra Super Admin Backup", json)
                         },
                         onImportBackup = {
                             runCatching {
@@ -826,7 +826,7 @@ private fun KeysTab(
     PrintSetuSheet {
         Text("Offline License Signing Key", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(
-            "ECDSA P-256 (IEEE P1363) keys are generated strictly on this phone and compatible with Windows PrintSetu and Web Super Admin.",
+            "ECDSA P-256 (IEEE P1363) keys are generated strictly on this phone and compatible with Windows PrintMantra and Web Super Admin.",
             style = MaterialTheme.typography.bodySmall,
             color = PrintSetuColors.InkSecondary,
         )

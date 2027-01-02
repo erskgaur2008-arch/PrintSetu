@@ -231,7 +231,7 @@ export function App() {
       <div className="topbar no-print">
         <div className="brand-mark">
           <img src="./favicon.svg" alt="" width={24} height={24} style={{ borderRadius: 6, flexShrink: 0 }} />
-          <span>PrintSetu Shop Profile</span>
+          <span>PrintMantra Shop Profile</span>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button
@@ -266,7 +266,7 @@ export function App() {
           <h2 className="section-title">Admin Edit &amp; Offline Config Export/Import</h2>
           <p className="muted" style={{ marginBottom: 14 }}>
             Edits preview immediately here. Cloud-disabled shops exchange signed JSON envelopes via the Windows
-            PrintSetu Admin API (this static page never bypasses authentication to write shop data).
+            PrintMantra Admin API (this static page never bypasses authentication to write shop data).
           </p>
 
           {statusMessage && (
@@ -502,7 +502,7 @@ export function App() {
       </section>
 
       <footer className="footer no-print">
-        Powered by PrintSetu • Local-first printing with zero mandatory customer registration
+        Powered by PrintMantra • Local-first printing with zero mandatory customer registration
       </footer>
     </main>
   );

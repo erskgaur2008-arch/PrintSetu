@@ -185,7 +185,7 @@ public static class ReceiptAndGstFormatter
 
         sb.AppendLine(sep);
         sb.AppendLine(Center(doc.FooterMessage, width));
-        sb.AppendLine(Center("Powered by PrintSetu", width));
+        sb.AppendLine(Center("Powered by PrintMantra", width));
         return sb.ToString();
     }
 
@@ -274,7 +274,7 @@ public static class ReceiptAndGstFormatter
                     <tr class="total"><td colspan="4" class="num">Grand Total</td><td class="num">{{H(FormatInr(doc.Gst.GrandTotalPaise))}}</td></tr>
                   </tbody>
                 </table>
-                <div class="foot">{{H(doc.FooterMessage)}} • Powered by PrintSetu</div>
+                <div class="foot">{{H(doc.FooterMessage)}} • Powered by PrintMantra</div>
               </div>
             </body>
             </html>
@@ -316,7 +316,7 @@ public static class ReceiptAndGstFormatter
         sb.AppendLine(LeftRight("Refunded", FormatInr(refundedPaise), width));
         sb.AppendLine(LeftRight("NET COLLECTED", FormatInr(netPaise), width));
         sb.AppendLine(sep);
-        sb.AppendLine(Center("Offline SQLite Ledger • PrintSetu", width));
+        sb.AppendLine(Center("Offline SQLite Ledger • PrintMantra", width));
         return sb.ToString();
     }
 

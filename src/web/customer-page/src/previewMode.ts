@@ -59,7 +59,7 @@ export function buildPreviewShop(slug: string): PublicShop {
   return {
     id: 'preview-shop-1',
     slug: safeSlug,
-    name: safeSlug === 'demo' ? 'PrintSetu Demo Shop (Preview)' : `${safeSlug} (Preview)`,
+    name: safeSlug === 'demo' ? 'PrintMantra Demo Shop (Preview)' : `${safeSlug} (Preview)`,
     address: 'Static public preview — files stay in your browser',
     phone: '',
     whatsApp: '',

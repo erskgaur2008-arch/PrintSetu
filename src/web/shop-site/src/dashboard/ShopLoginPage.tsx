@@ -28,7 +28,7 @@ export function ShopLoginPage({ onSignedIn, onBackToShop }: ShopLoginPageProps) 
     e.preventDefault();
     const trimmedId = loginId.trim().toLowerCase();
     if (!trimmedId || !password) {
-      setAuthError('Enter your Shop Login ID and password provided by PrintSetu.');
+      setAuthError('Enter your Shop Login ID and password provided by PrintMantra.');
       return;
     }
 
@@ -84,7 +84,7 @@ export function ShopLoginPage({ onSignedIn, onBackToShop }: ShopLoginPageProps) 
       });
       setPassword('');
     } catch {
-      setAuthError('Could not reach PrintSetu Login Server. Check your internet connection or use Browser Demo Mode.');
+      setAuthError('Could not reach PrintMantra Login Server. Check your internet connection or use Browser Demo Mode.');
     } finally {
       setBusy(false);
     }
@@ -94,7 +94,7 @@ export function ShopLoginPage({ onSignedIn, onBackToShop }: ShopLoginPageProps) 
     e.preventDefault();
     const code = pairingCode.trim();
     if (!code) {
-      setAuthError('Enter the 5-minute pairing code generated inside PrintSetu Desktop.');
+      setAuthError('Enter the 5-minute pairing code generated inside PrintMantra Desktop.');
       return;
     }
 
@@ -151,7 +151,7 @@ export function ShopLoginPage({ onSignedIn, onBackToShop }: ShopLoginPageProps) 
       <div className="login-page-topbar">
         <div className="brand-mark">
           <img src="./favicon.svg" alt="" width={28} height={28} style={{ borderRadius: 7, flexShrink: 0 }} />
-          <span>PrintSetu Shop Portal</span>
+          <span>PrintMantra Shop Portal</span>
         </div>
         <button type="button" className="btn btn-secondary" onClick={onBackToShop}>
           ← Back to Shop Page
@@ -244,7 +244,7 @@ export function ShopLoginPage({ onSignedIn, onBackToShop }: ShopLoginPageProps) 
           ) : (
             <form onSubmit={(e) => void handlePairSignIn(e)} className="login-form">
               <p className="muted">
-                Generate a single-use 5-minute pairing code inside <strong>PrintSetu Desktop → Service &amp; Pairing</strong> to control your local PC directly on Wi-Fi.
+                Generate a single-use 5-minute pairing code inside <strong>PrintMantra Desktop → Service &amp; Pairing</strong> to control your local PC directly on Wi-Fi.
               </p>
 
               <div className="field">
@@ -281,7 +281,7 @@ export function ShopLoginPage({ onSignedIn, onBackToShop }: ShopLoginPageProps) 
               Your print counter at a glance — anywhere
             </h2>
             <p className="muted">
-              Once your Windows PC is connected from <strong>PrintSetu Desktop → Dashboard Sync</strong>, your dashboard updates automatically every 30 seconds.
+              Once your Windows PC is connected from <strong>PrintMantra Desktop → Dashboard Sync</strong>, your dashboard updates automatically every 30 seconds.
             </p>
           </div>
 

@@ -66,7 +66,7 @@ export interface PhotoFraming {
 }
 
 export const ACCEPTANCE_DISCLAIMER =
-  'Verify dimensions, background colour, and head framing against current official guidelines before submission. PrintSetu cannot guarantee official acceptance.';
+  'Verify dimensions, background colour, and head framing against current official guidelines before submission. PrintMantra cannot guarantee official acceptance.';
 
 export const BUILT_IN_PHOTO_PRESETS: PassportPhotoPreset[] = [
   {

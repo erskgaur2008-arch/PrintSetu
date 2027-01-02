@@ -171,7 +171,7 @@ public partial class MainWindow
         {
             Directory.CreateDirectory(Path.GetDirectoryName(DefaultPrinterPath)!);
             File.WriteAllText(DefaultPrinterPath, printer.SystemName);
-            InboxMessageText.Text = $"{printer.DisplayName} is now the default printer in PrintSetu.";
+            InboxMessageText.Text = $"{printer.DisplayName} is now the default printer in PrintMantra.";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -253,7 +253,7 @@ public partial class MainWindow
             ScalingMode: setup.Scaling,
             Copies: copies,
             PageRange: pageRange,
-            DocumentName: $"PrintSetu {row.FileName}");
+            DocumentName: $"PrintMantra {row.FileName}");
 
         // Rendering and spooling are blocking, so keep them off the UI thread.
         SpoolerDispatchResult result = await Task.Run(() => _printProvider.SubmitJobAsync(printer, request));
