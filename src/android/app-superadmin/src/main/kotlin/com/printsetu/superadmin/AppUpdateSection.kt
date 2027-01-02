@@ -36,7 +36,7 @@ fun AppUpdateSection(assetName: String = AppUpdateClient.ASSET_SUPERADMIN_APK) {
             busy = true
             if (!silent) {
                 errorText = null
-                statusText = "Checking official PrintSetu releases..."
+                statusText = "Checking official PrintMantra releases..."
             }
             try {
                 val info = withContext(Dispatchers.IO) {
@@ -81,7 +81,7 @@ fun AppUpdateSection(assetName: String = AppUpdateClient.ASSET_SUPERADMIN_APK) {
                 }
                 if (opened.isSuccess) {
                     errorText = null
-                    statusText = "Opened official PrintSetu release page in your browser."
+                    statusText = "Opened official PrintMantra release page in your browser."
                 } else {
                     errorText = "No browser app found to open the release page."
                 }

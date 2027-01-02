@@ -447,9 +447,9 @@ export function App() {
         <div>
           <div className="brand-mark">
             <img src="./favicon.svg" alt="" width={24} height={24} style={{ borderRadius: 6, flexShrink: 0 }} />
-            <span>PrintSetu Local</span>
+            <span>PrintMantra Local</span>
           </div>
-          <h1 className="shop-title">{shop ? shop.name : 'PrintSetu'}</h1>
+          <h1 className="shop-title">{shop ? shop.name : 'PrintMantra'}</h1>
           <p className="shop-subtitle">
             {shop ? (shop.address || 'Upload & print directly on shop Wi-Fi') : 'Connecting to local print server…'}
           </p>

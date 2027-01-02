@@ -11,7 +11,7 @@ public static class TestPageGenerator
 {
     public static byte[] CreateTestPagePdf(string shopName, string printerName, DateTimeOffset utcNow)
     {
-        string safeShop = EscapePdfText(string.IsNullOrWhiteSpace(shopName) ? "PrintSetu Shop" : shopName);
+        string safeShop = EscapePdfText(string.IsNullOrWhiteSpace(shopName) ? "PrintMantra Shop" : shopName);
         string safePrinter = EscapePdfText(string.IsNullOrWhiteSpace(printerName) ? "Unknown Printer" : printerName);
         string safeTimestamp = EscapePdfText(utcNow.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture));
 
@@ -20,7 +20,7 @@ public static class TestPageGenerator
             '\n',
             "0.5 w 36 36 523 770 re S",
             "BT",
-            "/F1 20 Tf 72 740 Td (PrintSetu Diagnostic Test Page) Tj",
+            "/F1 20 Tf 72 740 Td (PrintMantra Diagnostic Test Page) Tj",
             "/F1 12 Tf 0 -30 Td (Shop: " + safeShop + ") Tj",
             "0 -20 Td (Printer: " + safePrinter + ") Tj",
             "0 -20 Td (Generated: " + safeTimestamp + ") Tj",

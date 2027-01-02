@@ -782,7 +782,7 @@ export function ShopDashboard({
                 <div className="dash-empty">
                   <span className="dash-empty-icon"><IconServer size={20} /></span>
                   <strong>Waiting for first sync</strong>
-                  <p>Open PrintSetu Desktop on your PC to connect.</p>
+                  <p>Open PrintMantra Desktop on your PC to connect.</p>
                 </div>
               )}
             </section>
@@ -1194,12 +1194,12 @@ export function ShopDashboard({
 
           <section className="dash-panel">
             <div className="dash-card-head">
-              <h2 className="dash-card-title">Link PrintSetu Desktop</h2>
+              <h2 className="dash-card-title">Link PrintMantra Desktop</h2>
             </div>
             <ol className="dash-timeline">
               <li className="dash-timeline-step">
                 <span className="dash-timeline-num">1</span>
-                <span>Install and open <strong>PrintSetu Desktop</strong> on your Windows 10/11 PC.</span>
+                <span>Install and open <strong>PrintMantra Desktop</strong> on your Windows 10/11 PC.</span>
               </li>
               <li className="dash-timeline-step">
                 <span className="dash-timeline-num">2</span>

@@ -92,7 +92,7 @@ private fun AdminScreen() {
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("PrintSetu Admin", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text("PrintMantra Admin", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text("Role-based checks are enforced strictly on the Windows print server.", style = MaterialTheme.typography.bodySmall)
 
             errorMsg?.let { PrintSetuSheet { StatusPill("Error", isError = true); Text(it, color = MaterialTheme.colorScheme.error) } }

@@ -68,7 +68,7 @@ function detectDefaultCustomerPageBaseUrl(): string {
 
 export const DEFAULT_SHOP_CONFIG: ShopSiteConfig = {
   slug: 'demo',
-  name: 'PrintSetu Local Print Shop',
+  name: 'PrintMantra Local Print Shop',
   address: 'Update shop address in Edit & Preview',
   phone: '',
   whatsApp: '',

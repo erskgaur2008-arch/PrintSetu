@@ -11,13 +11,13 @@
   <?ifndef ProductVersion?>
   <?define ProductVersion = "0.2.5.0" ?>
   <?endif?>
-  <Package Name="PrintSetu Local Print Server"
-           Manufacturer="PrintSetu"
+  <Package Name="PrintMantra Local Print Server"
+           Manufacturer="PrintMantra"
            Version="$(var.ProductVersion)"
            UpgradeCode="7A9F4D2E-8C11-4E56-9B0A-4F62C3D8E901"
            Compressed="yes"
            Scope="perMachine">
-    <MajorUpgrade DowngradeErrorMessage="A newer version of PrintSetu is already installed." />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of PrintMantra is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
     <StandardDirectory Id="ProgramFiles6432Folder">
@@ -32,7 +32,7 @@
     </StandardDirectory>
 
     <StandardDirectory Id="ProgramMenuFolder">
-      <Directory Id="ApplicationProgramsFolder" Name="PrintSetu" />
+      <Directory Id="ApplicationProgramsFolder" Name="PrintMantra" />
     </StandardDirectory>
 
     <StandardDirectory Id="CommonAppDataFolder">
@@ -44,8 +44,8 @@
         <File Id="PrintSetuLocalServiceExe" Source="publish/service/PrintSetu.LocalService.exe" KeyPath="yes" />
         <ServiceInstall Id="PrintSetuServiceInstall"
                         Name="PrintSetu.LocalService"
-                        DisplayName="PrintSetu Local Print Service"
-                        Description="Local-first authoritative print server and durable job queue for PrintSetu."
+                        DisplayName="PrintMantra Local Print Service"
+                        Description="Local-first authoritative print server and durable job queue for PrintMantra."
                         Start="auto"
                         Type="ownProcess"
                         ErrorControl="normal"
@@ -77,8 +77,8 @@
         <File Id="PrintSetuDesktopExe" Source="publish/desktop/PrintSetu.Desktop.exe" KeyPath="yes">
           <Shortcut Id="DesktopStartMenuShortcut"
                     Directory="ApplicationProgramsFolder"
-                    Name="PrintSetu"
-                    Description="PrintSetu Local Print Server Console"
+                    Name="PrintMantra"
+                    Description="PrintMantra Local Print Server Console"
                     WorkingDirectory="DesktopDir"
                     Advertise="no" />
         </File>
@@ -103,7 +103,7 @@
       <Files Include="publish/web/site/**" />
     </ComponentGroup>
 
-    <Feature Id="MainFeature" Title="PrintSetu" Level="1">
+    <Feature Id="MainFeature" Title="PrintMantra" Level="1">
       <ComponentGroupRef Id="ServiceComponents" />
       <ComponentGroupRef Id="DataDirectoryComponents" />
       <ComponentGroupRef Id="DesktopComponents" />

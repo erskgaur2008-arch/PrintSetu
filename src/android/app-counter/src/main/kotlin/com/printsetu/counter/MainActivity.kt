@@ -98,7 +98,7 @@ private fun CounterScreen() {
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("PrintSetu Counter", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text("PrintMantra Counter", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(
                 "Controls the Windows print server through authenticated APIs (never directly drives Windows USB printers).",
                 style = MaterialTheme.typography.bodySmall,

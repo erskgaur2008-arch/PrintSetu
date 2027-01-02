@@ -1,8 +1,8 @@
-# PrintSetu
+# PrintMantra
 
-**PrintSetu** is an independent, local-first digital-printing platform designed for print shops. A Windows shop PC acts as the authoritative local print server with SQLite persistence, while customers print seamlessly by scanning a shop or counter QR code from their mobile browser — **no app installation, no customer registration, and no mandatory cloud dependency**.
+**PrintMantra** is an independent, local-first digital-printing platform designed for print shops. A Windows shop PC acts as the authoritative local print server with SQLite persistence, while customers print seamlessly by scanning a shop or counter QR code from their mobile browser — **no app installation, no customer registration, and no mandatory cloud dependency**.
 
-> **Product boundary:** PrintSetu is a standalone commercial project with its own repository, database, credentials, identifiers, and optional cloud infrastructure. It has zero dependency on Ashiana Attendance.
+> **Product boundary:** PrintMantra is a standalone commercial project with its own repository, database, credentials, identifiers, and optional cloud infrastructure. It has zero dependency on Ashiana Attendance.
 
 ## Current Status
 

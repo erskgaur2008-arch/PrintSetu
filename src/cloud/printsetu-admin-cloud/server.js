@@ -859,11 +859,11 @@ app.post('/api/v1/shop/login', async (req, res) => {
     const shop = shopSnap.data();
     const status = computeEffectiveStatus(shop, nowMs);
     if (status === 'suspended') {
-      return res.status(403).json({ error: 'This shop account is suspended. Contact PrintSetu Super Admin.' });
+      return res.status(403).json({ error: 'This shop account is suspended. Contact PrintMantra Super Admin.' });
     }
     if (status === 'expired') {
       return res.status(403).json({
-        error: `This shop subscription expired on ${shop.expiresAtIso}. Contact PrintSetu Super Admin to renew.`,
+        error: `This shop subscription expired on ${shop.expiresAtIso}. Contact PrintMantra Super Admin to renew.`,
       });
     }
 
